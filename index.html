@@ -5243,6 +5243,9 @@ async function confirmarImportacao(total) {
     });
   }
   if (inserts.length === 0) { toast('Nenhuma transação selecionada', 'erro'); return; }
+  // created_at crescente na ordem do arquivo: o Extrato mostra o dia na mesma sequência do banco
+  const _base = Date.now();
+  inserts.forEach((l, k) => { l.created_at = new Date(_base + k * 10).toISOString(); });
   const { error } = await sb.from('lancamentos').insert(inserts);
   if (error) { toast('Erro ao importar', 'erro'); return; }
   toast(`${inserts.length} lançamentos importados!`, 'ok');
@@ -6773,6 +6776,14 @@ function verRateio(rateioGrupoId) {
   abrirModal('modal-rateio');
 }
 
+function _extratoOrdem() {
+  try { return localStorage.getItem('extratoOrdem') === 'receitas' ? 'receitas' : 'banco'; } catch (e) { return 'banco'; }
+}
+function trocarOrdemExtrato(v) {
+  try { localStorage.setItem('extratoOrdem', v); } catch (e) {}
+  renderizarExtrato({ preservarScroll: true });
+}
+
 async function renderizarExtrato(opts = {}) {
   const el = document.getElementById('extrato-conta-content');
   const wrap = document.getElementById('extrato-sel-conta-wrap');
@@ -6843,13 +6854,14 @@ async function renderizarExtrato(opts = {}) {
     return s + (l.tipo === 'receita' ? Number(l.valor) : -Number(l.valor));
   }, 0);
 
-  // Ordem estável dentro do dia: receitas primeiro, depois despesas e transferências.
-  // Desempate por created_at e id — sem isso, lançamentos com o mesmo created_at
-  // (ex.: importados juntos) trocavam de posição a cada atualização (marcar conferido).
+  // Ordem estável dentro do dia (marcar conferido não muda mais a posição).
+  // "banco": a sequência do extrato do banco — a importação grava cada linha com
+  // created_at crescente na ordem do arquivo. "receitas": receitas primeiro, depois saídas.
   const _ordemTipo = { receita: 0, despesa: 1, transferencia: 2 };
+  const ordemExtrato = _extratoOrdem();
   const lancamentos = (lancMes || []).slice().sort((a, b) =>
     String(a.data).localeCompare(String(b.data)) ||
-    ((_ordemTipo[a.tipo] ?? 1) - (_ordemTipo[b.tipo] ?? 1)) ||
+    (ordemExtrato === 'receitas' ? ((_ordemTipo[a.tipo] ?? 1) - (_ordemTipo[b.tipo] ?? 1)) : 0) ||
     String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
     String(a.id).localeCompare(String(b.id)));
   extratoLancCache = lancamentos;
@@ -6885,7 +6897,13 @@ async function renderizarExtrato(opts = {}) {
   const chaveFiltro = `${conta.id}|${anoAtual}-${mesAtual}`;
   const diaFiltro = (extratoFiltroDia.chave === chaveFiltro && grupos[extratoFiltroDia.dia]) ? extratoFiltroDia.dia : '';
   const diasMes = Object.keys(grupos).sort();
-  const htmlFiltroDia = diasMes.length > 1 ? `
+  const _chipOrdem = (v, rot) => `<button onclick="trocarOrdemExtrato('${v}')" style="padding:4px 10px;border-radius:999px;font-size:12px;cursor:pointer;border:1.5px solid ${ordemExtrato === v ? '#4f46e5' : '#e2e8f0'};background:${ordemExtrato === v ? '#eef2ff' : 'white'};color:${ordemExtrato === v ? '#4338ca' : '#64748b'};font-weight:600;">${rot}</button>`;
+  const htmlOrdem = lancamentos.length > 1 ? `
+    <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
+      <span style="font-size:13px;color:#64748b;">↕️ Ordem no dia</span>
+      ${_chipOrdem('banco', '🏦 Como no banco')}${_chipOrdem('receitas', '💰 Receitas primeiro')}
+    </div>` : '';
+  const htmlFiltroDia = htmlOrdem + (diasMes.length > 1 ? `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
       <span style="font-size:13px;color:#64748b;white-space:nowrap;">📅 Dia</span>
       <select onchange="filtrarDiaExtrato(this.value)" style="flex:1;margin:0;">
@@ -6897,7 +6915,7 @@ async function renderizarExtrato(opts = {}) {
           return `<option value="${d}" ${d === diaFiltro ? 'selected' : ''}>${d.slice(8,10)}/${d.slice(5,7)} · ${sem} · ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}</option>`;
         }).join('')}
       </select>
-    </div>` : '';
+    </div>` : '');
 
   if (lancamentos.length === 0) {
     htmlLanc = `<div style="text-align:center;padding:40px;color:#94a3b8;">
