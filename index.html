@@ -6719,7 +6719,15 @@ async function renderizarExtrato(opts = {}) {
     return s + (l.tipo === 'receita' ? Number(l.valor) : -Number(l.valor));
   }, 0);
 
-  const lancamentos = lancMes || [];
+  // Ordem estável dentro do dia: receitas primeiro, depois despesas e transferências.
+  // Desempate por created_at e id — sem isso, lançamentos com o mesmo created_at
+  // (ex.: importados juntos) trocavam de posição a cada atualização (marcar conferido).
+  const _ordemTipo = { receita: 0, despesa: 1, transferencia: 2 };
+  const lancamentos = (lancMes || []).slice().sort((a, b) =>
+    String(a.data).localeCompare(String(b.data)) ||
+    ((_ordemTipo[a.tipo] ?? 1) - (_ordemTipo[b.tipo] ?? 1)) ||
+    String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
+    String(a.id).localeCompare(String(b.id)));
   extratoLancCache = lancamentos;
   const receitasMes = lancamentos.filter(l => l.tipo === 'receita').reduce((s, l) => s + Number(l.valor), 0);
   const despesasMes = lancamentos.filter(l => l.tipo === 'despesa').reduce((s, l) => s + Number(l.valor), 0);
