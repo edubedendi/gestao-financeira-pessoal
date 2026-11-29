@@ -2664,6 +2664,8 @@ function regraCasa(padrao, descricao) {
   const palavrasD = new Set(_normRegra(descricao).split(' ').filter(Boolean));
   const palavrasP = _normRegra(padrao).split(' ').filter(w => w && !_RUIDO_REGRA.has(w));
   if (!palavrasP.length) return false;
+  const pC = palavrasP.join(''), dC = [...palavrasD].join('');
+  if (pC.length >= 6 && dC.includes(pC)) return true;
   return palavrasP.every(w => palavrasD.has(w) || [...palavrasD].some(x => x.length > w.length && x.startsWith(w)));
 }
 
@@ -4819,7 +4821,8 @@ function favorecidoPorDescricao(desc) {
   for (const f of favorecidos) {
     const n = _semAcentoImp(f.nome).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
     if (n.length < 4) continue;
-    if (d === n || d.includes(n)) {
+    const nC = n.replace(/ /g, ''), dC = d.replace(/ /g, '');
+    if (d === n || d.includes(n) || (nC.length >= 6 && dC.includes(nC))) {
       if (!melhor || n.length > melhor.n.length) melhor = { f, n };
     } else if (d.length >= 6 && n.includes(d)) {
       reversos.push(f);
@@ -4996,6 +4999,112 @@ function detectarForma(descricao) {
   return 'debito';
 }
 
+// ============================================================
+// IMPORTAÇÃO QUE APRENDE
+// O banco manda textos próprios ("99 Tecnologia restu", "41.677.893 Everton fe").
+// Ao importar, o app guarda o que você escolheu para aquele texto (regra automática)
+// e, na próxima vez, o mesmo texto já vem com favorecido, categoria e subcategoria.
+// ============================================================
+const _TEXTOS_GENERICOS_IMP = new Set(['compra cartao visa', 'compra cartao v', 'compra visa', 'compra debito',
+  'lancamento', 'pix enviado', 'pix recebido', 'pix', 'transferencia', 'pagamento', 'tarifa', 'debito', 'credito']);
+
+// Texto do banco → padrão da regra aprendida (palavras normalizadas, sem datas soltas)
+function _padraoAprendido(desc) {
+  const n = _normRegra(String(desc || '').replace(/\b\d{2}\/\d{2}(\/\d{2,4})?\b/g, ' '));
+  if (n.replace(/[^a-z]/g, '').length < 3) return '';
+  if (_TEXTOS_GENERICOS_IMP.has(n)) return '';
+  return n;
+}
+
+// Texto original do banco gravado na nota do lançamento ("banco: ...")
+function _textoBancoDaObs(obs) {
+  const m = String(obs || '').match(/(?:^|·\s*)banco:\s*([^·]+)/i);
+  return m ? m[1].trim() : '';
+}
+
+// Histórico: último lançamento categorizado para cada texto do banco
+let _histImport = {};
+async function _carregarHistoricoImport() {
+  _histImport = {};
+  const desde = new Date(); desde.setFullYear(desde.getFullYear() - 1);
+  const linhas = [];
+  for (let de = 0; de < 20000; de += 1000) {
+    const { data, error } = await sb.from('lancamentos')
+      .select('descricao, observacao, categoria_id, favorecido_id, data')
+      .gte('data', desde.toISOString().slice(0, 10))
+      .not('categoria_id', 'is', null)
+      .order('data', { ascending: false }).range(de, de + 999);
+    if (error || !data) break;
+    linhas.push(...data);
+    if (data.length < 1000) break;
+  }
+  for (const l of linhas) {
+    for (const txt of [l.descricao, _textoBancoDaObs(l.observacao)]) {
+      const k = _padraoAprendido(txt);
+      if (k && !_histImport[k]) _histImport[k] = { categoria_id: l.categoria_id, favorecido_id: l.favorecido_id };
+    }
+  }
+}
+
+function _selecionarCategoriaImport(i, catId) {
+  const cat = categorias.find(c => c.id === catId);
+  const selCat = document.getElementById(`tr-cat-${i}`);
+  if (!cat || !selCat) return false;
+  const paiId = cat.parent_id || cat.id;
+  if (!Array.from(selCat.options).some(o => o.value === paiId)) return false;
+  selCat.value = paiId;
+  atualizarSubcatImport(i);
+  if (cat.parent_id) { const ss = document.getElementById(`tr-subcat-${i}`); if (ss) ss.value = cat.id; }
+  return true;
+}
+
+// Sem regra: usa o que foi escolhido da última vez para o mesmo texto do banco
+function aplicarHistoricoNaLinha(i, descricao) {
+  const h = _histImport[_padraoAprendido(descricao)];
+  if (!h) return false;
+  const selCat = document.getElementById(`tr-cat-${i}`);
+  const temCat = !!(selCat && selCat.value);
+  const temFav = !!document.getElementById(`tr-fav-${i}`)?.value;
+  if (temCat && temFav) return false;
+  let usou = false;
+  if (!temCat && h.categoria_id) usou = _selecionarCategoriaImport(i, h.categoria_id) || usou;
+  if (!temFav && h.favorecido_id && favorecidos.some(f => f.id === h.favorecido_id)) { setFavCombo(`tr-fav-${i}`, h.favorecido_id); usou = true; }
+  const badge = document.getElementById(`tr-regra-${i}`);
+  if (usou && badge) badge.insertAdjacentHTML('afterbegin',
+    `<span style="background:#fef3c7;color:#92400e;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px;">🕘 como da última vez</span>`);
+  return usou;
+}
+
+// Depois de importar: grava (ou corrige) a regra do texto do banco com o que você escolheu
+async function aprenderRegrasDaImportacao(itens) {
+  const uid = (await sb.auth.getUser()).data.user.id;
+  let novas = 0, ajustadas = 0;
+  const vistos = new Set();
+  for (const it of itens) {
+    if (!it.categoria_id) continue;   // só aprende quando a categoria foi escolhida
+    const padrao = _padraoAprendido(it.textoBanco);
+    if (!padrao || vistos.has(padrao)) continue;
+    vistos.add(padrao);
+    const atual = regraPara(it.textoBanco);
+    const igual = atual && (atual.categoria_id || null) === (it.categoria_id || null)
+      && (!it.favorecido_id || atual.favorecido_id === it.favorecido_id);
+    if (igual) continue;   // a regra que já existe acertou
+    const dados = { categoria_id: it.categoria_id, favorecido_id: it.favorecido_id, forma_pagamento: it.forma_pagamento || null };
+    const mesma = regras.find(r => _normRegra(r.padrao) === padrao);
+    const { error } = mesma
+      ? await sb.from('regras_categorizacao').update(dados).eq('id', mesma.id)
+      : await sb.from('regras_categorizacao').insert({ user_id: uid, padrao, prioridade: 100, ativa: true, ...dados });
+    if (!error) { if (mesma) ajustadas++; else novas++; }
+  }
+  if (novas || ajustadas) {
+    await carregarRegras();
+    const p = [];
+    if (novas) p.push(`${novas} ${novas === 1 ? 'texto novo aprendido' : 'textos novos aprendidos'}`);
+    if (ajustadas) p.push(`${ajustadas} ${ajustadas === 1 ? 'regra corrigida' : 'regras corrigidas'}`);
+    toast('🧠 ' + p.join(' · '), 'ok');
+  }
+}
+
 function renderizarTransacoesImportadas(transacoes) {
   const el = document.getElementById('extrato-resultado');
   el.classList.remove('hidden');
@@ -5083,13 +5192,23 @@ function renderizarTransacoesImportadas(transacoes) {
   transacoes.forEach((t, i) => { aplicarRegraNaLinha(i, t.descricao); aplicarFavorecidoNaLinha(i, t.descricao); });
   if (transacoes.meta) _conferirSaldoImportacao(transacoes);
   const casadas = transacoes.filter(t => regraPara(t.descricao)).length;
-  if (casadas > 0) toast(`${casadas} de ${transacoes.length} categorizadas por regra`, 'ok');
+  // Depois, o histórico completa o que as regras não cobriram
+  _carregarHistoricoImport().then(() => {
+    let pelaHist = 0;
+    transacoes.forEach((t, i) => { if (!regraPara(t.descricao) && aplicarHistoricoNaLinha(i, t.descricao)) pelaHist++; });
+    const total = casadas + pelaHist;
+    if (total > 0) toast(`${total} de ${transacoes.length} já vieram preenchidas${pelaHist ? ` (${pelaHist} pelo histórico)` : ''}`, 'ok');
+  }).catch(e => {
+    console.error('Histórico da importação:', e);
+    if (casadas > 0) toast(`${casadas} de ${transacoes.length} categorizadas por regra`, 'ok');
+  });
 }
 
 async function confirmarImportacao(total) {
   const uid = (await sb.auth.getUser()).data.user.id;
   const contaIdImport = document.getElementById('import-conta')?.value || null;
   const inserts = [];
+  const aprender = [];
   for (let i = 0; i < total; i++) {
     if (!document.getElementById(`tr-${i}`).checked) continue;
     const catId = document.getElementById(`tr-cat-${i}`).value || null;
@@ -5104,7 +5223,11 @@ async function confirmarImportacao(total) {
     const descEl = document.getElementById(`tr-${i}`).closest('.card').querySelector('[data-desc]');
     const descOriginal = descEl?.dataset.desc || `Transação ${i+1}`;
     const desc = favNome || descOriginal || catNome;
-    const obs = document.getElementById(`tr-obs-${i}`).value.trim() || null;
+    let obs = document.getElementById(`tr-obs-${i}`).value.trim();
+    // Guarda o texto original do banco quando a descrição muda (o histórico usa isso)
+    if (descOriginal && desc !== descOriginal && !/banco:/i.test(obs)) obs = (obs ? obs + ' · ' : '') + 'banco: ' + descOriginal;
+    obs = obs || null;
+    aprender.push({ textoBanco: descOriginal, categoria_id: catIdFinal, favorecido_id: favId, forma_pagamento: forma });
     inserts.push({
       user_id: uid,
       data: document.getElementById(`tr-data-${i}`).value,
@@ -5124,6 +5247,7 @@ async function confirmarImportacao(total) {
   if (error) { toast('Erro ao importar', 'erro'); return; }
   toast(`${inserts.length} lançamentos importados!`, 'ok');
   fecharModal('modal-importar');
+  try { await aprenderRegrasDaImportacao(aprender); } catch (e) { console.error('Aprender regras:', e); }
   if (paginaAtual === 'lancamentos') renderizarLancamentos();
   if (paginaAtual === 'dashboard') renderizarDashboard();
   if (paginaAtual === 'contas') renderizarContasFuturas();
