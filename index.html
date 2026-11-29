@@ -6860,10 +6860,10 @@ async function renderizarExtrato(opts = {}) {
   const _ordemTipo = { receita: 0, despesa: 1, transferencia: 2 };
   const ordemExtrato = _extratoOrdem();
   const lancamentos = (lancMes || []).slice().sort((a, b) =>
-    String(a.data).localeCompare(String(b.data)) ||
+    (a.data < b.data ? -1 : a.data > b.data ? 1 : 0) ||
     (ordemExtrato === 'receitas' ? ((_ordemTipo[a.tipo] ?? 1) - (_ordemTipo[b.tipo] ?? 1)) : 0) ||
-    String(a.created_at || '').localeCompare(String(b.created_at || '')) ||
-    String(a.id).localeCompare(String(b.id)));
+    ((Date.parse(a.created_at) || 0) - (Date.parse(b.created_at) || 0)) ||
+    (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0));
   extratoLancCache = lancamentos;
   const receitasMes = lancamentos.filter(l => l.tipo === 'receita').reduce((s, l) => s + Number(l.valor), 0);
   const despesasMes = lancamentos.filter(l => l.tipo === 'despesa').reduce((s, l) => s + Number(l.valor), 0);
