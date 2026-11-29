@@ -1564,6 +1564,36 @@ let cfContaId = null;
 let cfDe = null, cfAte = null; // período personalizado (ISO)
 let cfMesCal = null;           // 'YYYY-MM' exibido no calendário
 let cfDiaSel = null;           // dia tocado no calendário
+// Padrão: só o que ainda falta acontecer; "tudo" volta a mostrar também o já realizado
+let cfSoFalta = (() => { try { return localStorage.getItem('cfVisao') !== 'tudo'; } catch (e) { return true; } })();
+function cfMudarVisao(soFalta) {
+  cfSoFalta = soFalta;
+  try { localStorage.setItem('cfVisao', soFalta ? 'falta' : 'tudo'); } catch (e) {}
+  cfDiaSel = null; cfMesCal = null;
+  renderizarContasFuturas();
+}
+// Recorta a projeção para "só o que falta": de hoje em diante, sem os eventos já realizados
+function _cfVisaoFalta(d) {
+  if (d.soPassado) return { ...d, dias: [], vazio: true };
+  const futuros = d.dias.filter(p => p.data >= d.hoje);
+  // Ponto de partida: saldo de hoje já descontando o que o banco debitou com data futura
+  const jaSaiu = futuros.reduce((t, p) => t + p.eventos.filter(e => e.realizado && p.data > d.hoje).reduce((s, e) => s + e.valor, 0), 0);
+  const inicio = (d.soFuturo ? d.saldoInicio : (d.saldoHoje ?? d.saldoInicio)) + jaSaiu;
+  let saldo = inicio;
+  const dias = futuros.map(p => {
+    const eventos = p.eventos.filter(e => !e.realizado).map(e => { saldo += e.valor; return { ...e, saldoApos: saldo }; });
+    const soma = f => eventos.filter(f).reduce((t, e) => t + Math.abs(e.valor), 0);
+    return { ...p, passado: false, eventos, saldo, entradas: soma(e => e.valor > 0), saidas: soma(e => e.valor < 0) };
+  });
+  const menor = dias.reduce((a, b) => (b.saldo < a.saldo ? b : a), dias[0] || { saldo: inicio, data: d.hoje });
+  const nEntr = dias.reduce((t, p) => t + p.entradas, 0), nSai = dias.reduce((t, p) => t + p.saidas, 0);
+  return { ...d, dias, menor, de: dias[0]?.data || d.de, saldoInicio: inicio,
+    entradasPrev: nEntr, saidasPrev: nSai,
+    saldoFinal: dias.length ? dias[dias.length - 1].saldo : inicio,
+    primeiroNegativo: dias.find(p => p.saldo < 0),
+    primeiroAbaixoColchao: d.colchao > 0 ? dias.find(p => p.saldo < d.colchao) : null,
+    soFuturo: true, soPassado: false };
+}
 let _cfDados = null;
 
 const _MESES_ABREV = ['jan','fev','mar','abr','mai','jun','jul','ago','set','out','nov','dez'];
@@ -1620,7 +1650,7 @@ async function projetarContas(contaId, { hoje, de, ate }) {
   const [anteriores, daConta, doCartao, geradas] = await Promise.all([
     _cfTodos(() => sb.from('lancamentos').select('valor,tipo,observacao').eq('conta_id', contaId).lt('data', inicio).order('id')),
     _cfTodos(() => sb.from('lancamentos')
-      .select('id,data,descricao,valor,tipo,categoria_id,observacao,recorrencia_id,parcela_atual,total_parcelas,favorecidos(nome),categorias(nome,icone)')
+      .select('id,data,descricao,valor,tipo,categoria_id,observacao,conciliado,recorrencia_id,parcela_atual,total_parcelas,favorecidos(nome),categorias(nome,icone)')
       .eq('conta_id', contaId).gte('data', iniConsulta).lte('data', temFuturo ? fimMesAte : ate).order('id')),
     (temFuturo && cartoesConta.length)
       ? _cfTodos(() => sb.from('lancamentos').select('id,data,descricao,valor,cartao_id,parcela_atual,total_parcelas')
@@ -1645,10 +1675,13 @@ async function projetarContas(contaId, { hoje, de, ate }) {
   });
 
   const eventos = [];
-  // 1) Lançamentos da conta: até hoje = realizado; depois de hoje = agendado
+  // 1) Lançamentos da conta: até hoje = realizado; depois de hoje = agendado.
+  // Exceção: o que veio do extrato do banco (nota "doc …") ou já foi conferido já saiu da conta,
+  // mesmo com data futura (os "Últimos Lançamentos" do Bradesco vêm datados no próximo dia útil).
+  const jaNoBanco = l => !!l.conciliado || /(^|·\s*)doc \d/.test(l.observacao || '');
   for (const l of daConta) {
     if (l.observacao === '__hol__' || l.data < inicio || l.data > ate) continue;
-    eventos.push(eventoDe(l, l.data <= hoje));
+    eventos.push(eventoDe(l, l.data <= hoje || jaNoBanco(l)));
   }
 
   if (temFuturo) {
@@ -1779,10 +1812,17 @@ async function renderizarContasFuturas() {
   let d;
   try { d = await projetarContas(cfContaId, _cfJanela()); }
   catch (e) { el.innerHTML = `<div class="card" style="padding:16px;color:#dc2626;">Erro ao projetar: ${_cfEsc(e.message || e)}</div>`; return; }
-  _cfDados = d;
+  const v = cfSoFalta ? _cfVisaoFalta(d) : d;
+  _cfDados = v;
   if (!cfMesCal || cfMesCal < d.de.slice(0, 7) || cfMesCal > d.ate.slice(0, 7)) {
     cfMesCal = (d.hoje >= d.de && d.hoje <= d.ate) ? d.hoje.slice(0, 7) : d.de.slice(0, 7);
   }
+  if (cfSoFalta && cfMesCal < v.de.slice(0, 7)) cfMesCal = v.de.slice(0, 7);
+  const nFalta = v.dias.reduce((t, p) => t + p.eventos.length, 0);
+  const chipVisao = (on, rot, val) => `<button onclick="cfMudarVisao(${val})" style="padding:4px 10px;border-radius:999px;font-size:12px;cursor:pointer;font-weight:600;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
+  const htmlVisao = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
+      ${chipVisao(cfSoFalta, '⏳ Só o que falta', 'true')}${chipVisao(!cfSoFalta, '📋 Tudo, com o realizado', 'false')}
+    </div>`;
 
   const cor = v => v < 0 ? '#dc2626' : (d.colchao > 0 && v < d.colchao ? '#b45309' : '#0f766e');
   const rotIni = d.de === d.hoje ? 'Saldo hoje' : `Saldo em ${_cfBR(_cfAddDias(d.de, -1))}`;
@@ -1790,14 +1830,30 @@ async function renderizarContasFuturas() {
   const prev = (v) => (!d.soPassado && !d.soFuturo && v > 0) ? `<div style="font-size:11px;color:#94a3b8;">${R$(v)} ainda previsto</div>` : '';
   let alerta = '';
   if (d.soPassado) alerta = `<div class="cf-alerta" style="background:#f1f5f9;color:#475569;">Período encerrado — tudo aqui já aconteceu.</div>`;
-  else if (d.primeiroNegativo) alerta = `<div class="cf-alerta" style="background:#fee2e2;color:#991b1b;">🔴 Em <b>${_cfBR(d.primeiroNegativo.data)}</b> o saldo fica <b>negativo</b> (${R$(d.primeiroNegativo.saldo)}).</div>`;
-  else if (d.primeiroAbaixoColchao) alerta = `<div class="cf-alerta" style="background:#fef3c7;color:#92400e;">🟡 Em <b>${_cfBR(d.primeiroAbaixoColchao.data)}</b> o saldo fica abaixo do colchão de ${R$(d.colchao)} (${R$(d.primeiroAbaixoColchao.saldo)}).</div>`;
+  else if (v.primeiroNegativo) alerta = `<div class="cf-alerta" style="background:#fee2e2;color:#991b1b;">🔴 Em <b>${_cfBR(v.primeiroNegativo.data)}</b> o saldo fica <b>negativo</b> (${R$(v.primeiroNegativo.saldo)}).</div>`;
+  else if (v.primeiroAbaixoColchao) alerta = `<div class="cf-alerta" style="background:#fef3c7;color:#92400e;">🟡 Em <b>${_cfBR(v.primeiroAbaixoColchao.data)}</b> o saldo fica abaixo do colchão de ${R$(d.colchao)} (${R$(v.primeiroAbaixoColchao.saldo)}).</div>`;
   else alerta = `<div class="cf-alerta" style="background:#d1fae5;color:#065f46;">🟢 O saldo fica ${d.colchao > 0 ? 'acima do colchão' : 'positivo'} até ${_cfBR(d.ate)}.</div>`;
   if (d.temVencida) alerta += `<div class="cf-alerta" style="background:#fff7ed;color:#9a3412;">⚠️ Há fatura com vencimento passado sem pagamento registrado — ela foi colocada em hoje.</div>`;
   const linhaHoje = (d.saldoHoje !== null && d.de < d.hoje && !d.soPassado)
     ? `<div style="margin-top:8px;font-size:12px;color:#64748b;">Hoje (${_cfBR(d.hoje)}): <b style="color:${cor(d.saldoHoje)};">${R$(d.saldoHoje)}</b></div>` : '';
 
-  el.innerHTML = `
+  const cardFalta = `
+    <div class="card" style="padding:16px;margin-bottom:12px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><div class="cf-rot">${d.soFuturo ? `Saldo em ${_cfBR(_cfAddDias(d.de, -1))}` : 'Saldo hoje'}</div><div class="cf-val" style="color:${cor(v.saldoInicio)};">${R$(v.saldoInicio)}</div></div>
+        <div><div class="cf-rot">Saldo previsto em ${_cfBR(d.ate)}</div><div class="cf-val" style="color:${cor(v.saldoFinal)};">${R$(v.saldoFinal)}</div></div>
+        <div><div class="cf-rot">↓ Falta pagar</div><div class="cf-val" style="font-size:15px;color:#dc2626;">${R$(v.saidasPrev)}</div></div>
+        <div><div class="cf-rot">↑ Falta receber</div><div class="cf-val" style="font-size:15px;color:#059669;">${R$(v.entradasPrev)}</div></div>
+      </div>
+      <div style="margin-top:8px;font-size:12px;color:#64748b;">${nFalta} ${nFalta === 1 ? 'item pendente' : 'itens pendentes'} até ${_cfBR(d.ate)}</div>
+      <div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo previsto: <b style="color:${cor(v.menor.saldo)};">${R$(v.menor.saldo)}</b> em ${_cfBR(v.menor.data)}${d.colchao > 0 ? ` · colchão ${R$(d.colchao)}` : ''}</div>
+      ${alerta}
+    </div>`;
+  if (cfSoFalta && d.soPassado) {
+    el.innerHTML = htmlVisao + `<div class="card" style="padding:16px;font-size:13px;color:#64748b;">Esse período já terminou — não falta nada. Toque em <b>📋 Tudo, com o realizado</b> para ver o que aconteceu.</div>`;
+    return;
+  }
+  el.innerHTML = htmlVisao + (cfSoFalta ? cardFalta : `
     <div class="card" style="padding:16px;margin-bottom:12px;">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div><div class="cf-rot">${rotIni}</div><div class="cf-val" style="color:${cor(d.saldoInicio)};">${R$(d.saldoInicio)}</div></div>
@@ -1808,18 +1864,18 @@ async function renderizarContasFuturas() {
       ${linhaHoje}
       ${d.soPassado ? '' : `<div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo previsto: <b style="color:${cor(d.menor.saldo)};">${R$(d.menor.saldo)}</b> em ${_cfBR(d.menor.data)}${d.colchao > 0 ? ` · colchão ${R$(d.colchao)}` : ''}</div>`}
       ${alerta}
-    </div>
+    </div>`) + `
     <div id="cf-sugestoes"></div>
     <div class="card" style="padding:12px 12px 6px;margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;margin:2px 4px 6px;">
         <span style="font-size:13px;font-weight:700;color:#374151;">📉 Saldo dia a dia</span>
-        ${d.soPassado || d.soFuturo ? '' : `<span style="font-size:10px;color:#94a3b8;">━ realizado &nbsp; ┅ previsto</span>`}
+        ${v.soPassado || v.soFuturo ? '' : `<span style="font-size:10px;color:#94a3b8;">━ realizado &nbsp; ┅ previsto</span>`}
       </div>
-      <div id="cf-grafico">${_cfSvgGrafico(d)}</div>
+      <div id="cf-grafico">${v.dias.length ? _cfSvgGrafico(v) : ''}</div>
     </div>
-    <div class="card" style="padding:12px;margin-bottom:12px;" id="cf-calendario">${_cfHtmlCalendario(d)}</div>
-    <div id="cf-lista">${_cfHtmlLista(d)}</div>
-    <p style="font-size:11px;color:#94a3b8;margin:8px 4px 0;">Até hoje: lançamentos reais da conta. Depois de hoje: agendados, recorrências e faturas dos cartões pagos por esta conta. Gastos do dia a dia sem data (o que ainda resta do orçamento) ainda não entram na previsão.</p>`;
+    <div class="card" style="padding:12px;margin-bottom:12px;" id="cf-calendario">${_cfHtmlCalendario(v)}</div>
+    <div id="cf-lista">${_cfHtmlLista(v)}</div>
+    <p style="font-size:11px;color:#94a3b8;margin:8px 4px 0;">${cfSoFalta ? 'Mostrando só o que ainda vai acontecer (de hoje em diante, sem o que já foi lançado na conta). ' : ''}Até hoje: lançamentos reais da conta. Depois de hoje: agendados, recorrências e faturas dos cartões pagos por esta conta. Gastos do dia a dia sem data (o que ainda resta do orçamento) ainda não entram na previsão.</p>`;
   _cfLigarGrafico();
   if (!d.soPassado) _cfRenderSugestoes();
 }
@@ -1974,7 +2030,7 @@ function _cfHtmlCalendario(d) {
     </div>
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">${cel}</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:10px;color:#64748b;margin-top:8px;">
-      <span><span style="display:inline-block;width:10px;height:10px;background:#f1f5f9;border-radius:2px;"></span> já aconteceu</span>
+      ${cfSoFalta ? '' : `<span><span style="display:inline-block;width:10px;height:10px;background:#f1f5f9;border-radius:2px;"></span> já aconteceu</span>`}
       <span><span style="display:inline-block;width:10px;height:10px;background:#fef3c7;border-radius:2px;"></span> abaixo do colchão</span>
       <span><span style="display:inline-block;width:10px;height:10px;background:#fee2e2;border-radius:2px;"></span> saldo negativo</span>
       <span><span style="display:inline-block;width:10px;height:3px;background:#dc2626;vertical-align:middle;"></span> mais forte = dia mais pesado</span>
@@ -2003,7 +2059,7 @@ function cfAlternarFatura(idx) {
 
 function _cfHtmlLista(d) {
   const comEventos = d.dias.filter(p => p.eventos.length);
-  if (!comEventos.length) return `<div class="card" style="padding:16px;font-size:13px;color:#94a3b8;">Nada neste período.</div>`;
+  if (!comEventos.length) return `<div class="card" style="padding:16px;font-size:13px;color:#94a3b8;">${cfSoFalta ? '✅ Nada pendente neste período.' : 'Nada neste período.'}</div>`;
   let idxFat = 0;
   return comEventos.map(p => {
     const dt = _cfData(p.data);
