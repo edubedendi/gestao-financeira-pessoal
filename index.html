@@ -6907,12 +6907,16 @@ async function renderizarExtrato(opts = {}) {
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
       <span style="font-size:13px;color:#64748b;white-space:nowrap;">📅 Dia</span>
       <select onchange="filtrarDiaExtrato(this.value)" style="flex:1;margin:0;">
-        <option value="">Todos os dias (${diasMes.length})</option>
+        <option value="">Todos os dias (${diasMes.length}) · ${diasMes.filter(d => grupos[d].every(l => l.conciliado)).length} conferidos</option>
         ${diasMes.map(d => {
           const dt = new Date(d + 'T12:00:00');
           const sem = dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
           const n = grupos[d].length;
-          return `<option value="${d}" ${d === diaFiltro ? 'selected' : ''}>${d.slice(8,10)}/${d.slice(5,7)} · ${sem} · ${n} ${n === 1 ? 'lançamento' : 'lançamentos'}</option>`;
+          const nConf = grupos[d].filter(l => l.conciliado).length;
+          // ✅ dia todo conferido · 🟡 parte conferida · ⬜ nada conferido
+          const st = nConf === n ? '✅' : nConf > 0 ? '🟡' : '⬜';
+          const det = nConf === n ? 'conferido' : nConf > 0 ? `${nConf} de ${n} conferidos` : `${n} ${n === 1 ? 'lançamento' : 'lançamentos'} a conferir`;
+          return `<option value="${d}" ${d === diaFiltro ? 'selected' : ''}>${st} ${d.slice(8,10)}/${d.slice(5,7)} · ${sem} · ${det}</option>`;
         }).join('')}
       </select>
     </div>` : '');
