@@ -1208,6 +1208,14 @@
         <input type="hidden" id="cat-icone" value="📁" />
       </div>
 
+      <div id="cat-reserva-group" style="background:#eff6ff;border-radius:10px;padding:10px 12px;">
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:#1e3a8a;font-weight:600;margin:0;">
+          <input type="checkbox" id="cat-reserva" style="width:18px;height:18px;accent-color:#2563eb;" />
+          🛟 Reserva para imprevistos
+        </label>
+        <div style="font-size:12px;color:#1d4ed8;margin-top:4px;">Para gastos que não acontecem todo mês (ex.: manutenção do carro ou da casa). Gastar mais que o orçado aparece como "coberto pela reserva", não como estouro; o que sobrar no mês pode ir para o Cofrinho Imprevistos.</div>
+      </div>
+
       <!-- campo holerite_tipo removido — holerite usa campos fixos automáticos -->
       <input type="hidden" id="cat-holerite-tipo" value="" />
 
@@ -3602,6 +3610,7 @@ async function renderizarDashboard() {
   const categoriasAlerta = [];
   (orcDados || []).forEach(o => {
     if (o.categorias?.tipo !== 'despesa') return; // alertas só para despesas
+    if (ehReserva(o.categoria_id)) return;        // reserva de imprevistos: excedente é coberto pelo cofrinho
     const gasto = lancReais
       .filter(l => l.categoria_id === o.categoria_id)
       .reduce((s, l) => s + Number(l.valor), 0);
@@ -6264,7 +6273,7 @@ function _orcADesenhar() {
       corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
-        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.nome}${ehReserva(l.id) ? ' 🛟' : ''}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
       }
     }
   }
@@ -6705,7 +6714,7 @@ async function renderizarOrcamento() {
   // ── SEÇÃO DESPESAS ─────────────────────────────────────────
   if (orcDespesa.length > 0) {
     const gruposDesp = montarGruposOrcamento(orcDespesa);
-    let totalPlanejado = 0, totalGasto = 0;
+    let totalPlanejado = 0, totalGasto = 0, totalExcRes = 0;
 
     if (orcReceita.length > 0) {
       html += `<div style="font-size:12px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;margin-top:8px;">📉 Despesas — Controle do Mês</div>`;
@@ -6741,9 +6750,13 @@ async function renderizarOrcamento() {
       const planejadoTotal = planejadoPai + planejadoSubs;
       totalPlanejado += planejadoTotal;
       totalGasto += gastoTotal;
+      // Excedente das subcategorias de reserva é coberto pelo cofrinho: não conta como estouro
+      const excRes = todasSubs.filter(c => ehReserva(c.id)).reduce((t, c) => t + Math.max(0, (gastosPorCat[c.id] || 0) - Number(subsOrcMap[c.id]?.valor_planejado || 0)), 0);
+      totalExcRes += excRes;
+      const gastoAval = gastoTotal - excRes;
 
-      const pct = planejadoTotal > 0 ? Math.min((gastoTotal / planejadoTotal) * 100, 100) : 0;
-      const pctReal = planejadoTotal > 0 ? (gastoTotal / planejadoTotal) * 100 : 0;
+      const pct = planejadoTotal > 0 ? Math.min((gastoAval / planejadoTotal) * 100, 100) : 0;
+      const pctReal = planejadoTotal > 0 ? (gastoAval / planejadoTotal) * 100 : 0;
       const cor = progressCor(pctReal);
       const catInfo = pai ? pai.categorias : catPaiInfo;
       const nomeExibido = `${catInfo?.icone || '📁'} ${catInfo?.nome}`;
@@ -6779,14 +6792,15 @@ async function renderizarOrcamento() {
           const gastoS = gastosPorCat[s.categoria_id] || 0;
           const pctS = s.valor_planejado > 0 ? Math.min((gastoS / s.valor_planejado) * 100, 100) : 0;
           const pctSReal = s.valor_planejado > 0 ? (gastoS / s.valor_planejado) * 100 : 0;
-          const corS = progressCor(pctSReal);
+          const resS = ehReserva(s.categoria_id);
+          const corS = resS && pctSReal > 100 ? '#2563eb' : progressCor(pctSReal);
           const editarSub = s.id
             ? `editarOrcamento('${s.id}','${s.categoria_id}',${s.valor_planejado},'${s.categorias?.parent_id}')`
             : `abrirModalOrcamento('${s.categoria_id}','')`;
           htmlDesp += `
             <div style="cursor:pointer;padding:10px 12px;background:#f8fafc;border-radius:8px;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'despesa')">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
+                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${resS ? ' <span title="Reserva de imprevistos">🛟</span>' : ''}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
                 <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? corS : '#94a3b8'};">
                   ${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}
                 </div>
@@ -6798,6 +6812,7 @@ async function renderizarOrcamento() {
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#94a3b8;">
                 <span style="color:${gastoS > 0 ? corS : '#94a3b8'};font-weight:600;">${R$(gastoS)}</span>
                 ${s.valor_planejado > 0 ? (() => { const sd = _saldoOrcamento(s.valor_planejado, gastoS);
+                  if (resS && sd.rotulo === 'Excedeu') return `<span style="color:#2563eb;font-weight:600;">🛟 ${R$(sd.valor)} coberto pela reserva</span>`;
                   return `<span style="color:${sd.cor};font-weight:600;">${sd.rotulo === 'Excedeu' ? 'excedeu' : 'resta'} ${R$(sd.valor)}</span>`; })() : ''}
                 <span onclick="event.stopPropagation();${editarSub}" title="Editar orçamento" style="cursor:pointer;text-decoration:underline dotted;">${s.valor_planejado > 0 ? R$(s.valor_planejado) + ' ✏️' : '+ definir orçamento'}</span>
               </div>
@@ -6808,13 +6823,14 @@ async function renderizarOrcamento() {
       htmlDesp += `</div>`;
     });
 
-    const pctTotal = totalPlanejado > 0 ? (totalGasto / totalPlanejado) * 100 : 0;
+    const pctTotal = totalPlanejado > 0 ? ((totalGasto - totalExcRes) / totalPlanejado) * 100 : 0;
     html += `<div class="card" style="padding:16px;margin-bottom:16px;border-left:4px solid #dc2626;">
       <div style="font-size:13px;color:#dc2626;margin-bottom:8px;font-weight:600;">📉 Total de Despesas</div>
       <div class="progress-bar" style="margin-bottom:8px;">
         <div class="progress-fill" style="width:${Math.min(pctTotal,100)}%;background:${progressCor(pctTotal)};"></div>
       </div>
-      ${(() => { const sd = _saldoOrcamento(totalPlanejado, totalGasto); return `
+      ${totalExcRes > 0.004 ? `<div style="font-size:12px;color:#2563eb;margin-bottom:6px;">🛟 ${R$(totalExcRes)} além do orçado foram cobertos pela reserva de imprevistos</div>` : ''}
+      ${(() => { const sd = _saldoOrcamento(totalPlanejado, totalGasto - totalExcRes); return `
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;font-size:13px;">
         <div><div style="font-size:11px;color:#64748b;">Gasto</div><strong style="color:${progressCor(pctTotal)}">${R$(totalGasto)}</strong></div>
         <div><div style="font-size:11px;color:#64748b;">${sd.rotulo}</div><strong style="color:${sd.cor}">${R$(sd.valor)}</strong></div>
@@ -6863,7 +6879,9 @@ async function renderizarOrcamento() {
     </div>
   </div>`;
 
-  el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? resumoCard : '') + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
+  let htmlRes = '';
+  try { htmlRes = await htmlCardReserva(orcVisivel, gastosPorCat); } catch (e) { console.warn('Reserva de imprevistos', e); }
+  el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? resumoCard : '') + htmlRes + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
   if (yAntes !== null) window.scrollTo(0, yAntes);
   _orcRenderFixos().catch(e => console.warn('contas fixas', e))
     .finally(() => { if (yAntes !== null) window.scrollTo(0, yAntes); });
@@ -6960,6 +6978,69 @@ function _tagContaOrc(o) {
 }
 // Conta prevista do valor orçado (sem conta = principal)
 function contaDoOrcamento(o) { return o?.conta_id || idContaPrincipal(); }
+
+// ---------- Reserva de imprevistos ----------
+function ehReserva(catId) {
+  const c = (categorias || []).find(x => x.id === catId);
+  if (!c) return false;
+  if (c.reserva) return true;
+  const p = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
+  return !!p?.reserva;
+}
+function contaCofrinhoImprevistos() { return (contas || []).find(c => c.papel === 'imprevistos' && c.ativo !== false) || null; }
+
+// Card do orçamento mensal: quanto a reserva tinha, quanto foi usado, o que sobra e o cofrinho
+async function htmlCardReserva(orcRows, gastosPorCat) {
+  const resRows = (orcRows || []).filter(o => ehReserva(o.categoria_id));
+  const idsRes = (categorias || []).filter(c => ehReserva(c.id)).map(c => c.id);
+  const orcado = resRows.reduce((t, o) => t + Number(o.valor_planejado), 0);
+  const usado = idsRes.reduce((t, id) => t + (gastosPorCat[id] || 0), 0);
+  if (!orcado && !usado) return '';
+  const cof = contaCofrinhoImprevistos();
+  const ym = `${anoAtual}-${String(mesAtual).padStart(2, '0')}`;
+  const ini = `${ym}-01`, fim = `${ym}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2, '0')}`;
+  let guardadoMes = 0, retiradoMes = 0, guardadoAno = 0, retiradoAno = 0, saldoCof = null;
+  if (cof) {
+    const hj = new Date().toISOString().slice(0, 10);
+    const [{ data: tr }, sc] = await Promise.all([
+      sb.from('lancamentos').select('valor,data').eq('conta_id', cof.id).not('transf_grupo_id', 'is', null)
+        .gte('data', `${anoAtual}-01-01`).lte('data', `${anoAtual}-12-31`),
+      saldoContaAte(cof.id, hj)
+    ]);
+    saldoCof = sc;
+    for (const l of (tr || [])) {
+      const v = Number(l.valor), noMes = l.data >= ini && l.data <= fim;
+      if (v < 0) { guardadoAno += -v; if (noMes) guardadoMes += -v; } else { retiradoAno += v; if (noMes) retiradoMes += v; }
+    }
+  }
+  const sobra = Math.round((orcado - usado - guardadoMes) * 100) / 100;
+  const excedente = Math.round((usado - orcado - retiradoMes) * 100) / 100;
+  const principal = idContaPrincipal();
+  const hoje = new Date().toISOString().slice(0, 10);
+  const dataSug = hoje > fim ? fim : (hoje < ini ? ini : hoje);
+  const notaMes = `reserva de imprevistos ${meses[mesAtual - 1]}/${anoAtual}`;
+  const btn = (txt, cor, fundo, onclick) => `<button type="button" onclick="${onclick}" style="flex:1;min-width:150px;background:${fundo};color:${cor};border:none;border-radius:10px;padding:9px 10px;font-size:13px;font-weight:600;cursor:pointer;">${txt}</button>`;
+  const abrirT = (origem, destino, valor) => `abrirTransferencia({ origem: '${origem}', destino: '${destino}', valor: ${valor}, data: '${dataSug}', obs: '${notaMes}' })`;
+  return `
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #2563eb;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+        <div style="font-weight:700;font-size:15px;">🛟 Reserva de imprevistos · ${meses[mesAtual - 1]}</div>
+        ${cof && saldoCof !== null ? `<div style="font-size:12px;color:#1d4ed8;font-weight:600;white-space:nowrap;">Cofrinho: ${R$(saldoCof)}</div>` : ''}
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin:10px 0;font-size:13px;">
+        <div><div style="font-size:11px;color:#64748b;">Reservado</div><b>${R$(orcado)}</b></div>
+        <div><div style="font-size:11px;color:#64748b;">Usado</div><b style="color:#1d4ed8;">${R$(usado)}</b></div>
+        <div><div style="font-size:11px;color:#64748b;">${usado > orcado ? 'Além da reserva' : 'Sobra'}</div><b style="color:${usado > orcado ? '#1d4ed8' : '#059669'};">${R$(Math.abs(orcado - usado))}</b></div>
+      </div>
+      ${guardadoMes || retiradoMes ? `<div style="font-size:12px;color:#64748b;margin-bottom:8px;">${guardadoMes ? `Já guardado no cofrinho este mês: <b>${R$(guardadoMes)}</b>` : ''}${guardadoMes && retiradoMes ? ' · ' : ''}${retiradoMes ? `Retirado do cofrinho este mês: <b>${R$(retiradoMes)}</b>` : ''}</div>` : ''}
+      ${!cof ? `<div style="font-size:12px;color:#b45309;">Cadastre uma conta "Cofrinho Imprevistos" para guardar a sobra.</div>` : `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        ${sobra > 0.004 ? btn(`💰 Guardar ${R$(sobra)} no cofrinho`, 'white', '#2563eb', abrirT(principal, cof.id, sobra)) : ''}
+        ${excedente > 0.004 ? btn(`🛟 Tirar ${R$(excedente)} do cofrinho`, '#1d4ed8', '#dbeafe', abrirT(cof.id, principal, excedente)) : btn('🛟 Usar do cofrinho', '#1d4ed8', '#eff6ff', abrirT(cof.id, principal, 0))}
+      </div>`}
+      <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Gastos nas subcategorias 🛟 não contam como estouro: o que passar do reservado é coberto pelo cofrinho.${guardadoAno || retiradoAno ? ` No ano: guardado ${R$(guardadoAno)}, retirado ${R$(retiradoAno)}.` : ''}</div>
+    </div>`;
+}
 
 let _orcEditandoId = null;   // valor orçado aberto para edição (para poder excluir)
 
@@ -9777,6 +9858,7 @@ function abrirModalCategoria(tipoDefault = 'despesa') {
   document.getElementById('cat-icone-preview').textContent = '📁';
   document.getElementById('cat-holerite-tipo').value = '';
   _prepararForaControle(false, null);
+  const _chkRes0 = document.getElementById('cat-reserva'); if (_chkRes0) _chkRes0.checked = false;
   document.getElementById('cat-btn-excluir').classList.add('hidden');
   document.getElementById('cat-tipo-group').classList.remove('hidden');
   document.getElementById('cat-parent-group').classList.add('hidden');
@@ -9792,6 +9874,7 @@ function abrirNovaSubcategoria(parentId, tipo) {
   document.getElementById('cat-icone-preview').textContent = '📁';
   document.getElementById('cat-holerite-tipo').value = '';
   _prepararForaControle(false, parentId);
+  const _chkRes1 = document.getElementById('cat-reserva'); if (_chkRes1) _chkRes1.checked = false;
   document.getElementById('cat-btn-excluir').classList.add('hidden');
   document.getElementById('cat-tipo-group').classList.add('hidden');
   document.getElementById('cat-tipo').value = tipo;
@@ -9829,6 +9912,7 @@ async function editarCategoria(id) {
   document.getElementById('cat-btn-excluir').classList.remove('hidden');
   document.getElementById('cat-btn-mover').style.display = c.parent_id ? '' : 'none';
   _prepararForaControle(c.fora_do_controle, c.parent_id, c.fundo);
+  const _chkRes2 = document.getElementById('cat-reserva'); if (_chkRes2) _chkRes2.checked = !!c.reserva;
   if (c.parent_id) {
     // É subcategoria: mostra seletor de pai, esconde tipo
     document.getElementById('cat-tipo-group').classList.add('hidden');
@@ -9869,6 +9953,8 @@ async function salvarCategoria() {
   const extra = {};
   const chkFora = document.getElementById('cat-fora-controle');
   if ((categorias[0] && 'fora_do_controle' in categorias[0]) && chkFora && !chkFora.disabled) extra.fora_do_controle = chkFora.checked;
+  const chkRes = document.getElementById('cat-reserva');
+  if (chkRes && categorias[0] && 'reserva' in categorias[0]) extra.reserva = chkRes.checked;
   const inpFundo = document.getElementById('cat-fundo');
   if ((categorias[0] && 'fundo' in categorias[0]) && inpFundo && !inpFundo.disabled) {
     extra.fundo = (chkFora && chkFora.checked && inpFundo.value.trim()) ? inpFundo.value.trim() : null;
