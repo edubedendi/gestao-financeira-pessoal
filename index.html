@@ -452,6 +452,7 @@
     <div style="display:flex;gap:8px;margin-bottom:20px;">
       <button class="tab-btn active" onclick="setTipoLancamento('despesa')" id="tab-despesa" style="flex:1;">💸 Despesa</button>
       <button class="tab-btn" onclick="setTipoLancamento('receita')" id="tab-receita" style="flex:1;">💰 Receita</button>
+      <button class="tab-btn" onclick="abrirTransferenciaDoLancamento()" id="tab-transf" style="flex:1;" title="Mover dinheiro entre suas contas">↔ Transferência</button>
     </div>
     <input type="hidden" id="lanc-id" />
     <div style="display:grid;gap:14px;">
@@ -528,7 +529,7 @@
       <div id="lanc-subcategoria-group" class="hidden">
         <label>Subcategoria <span style="color:#dc2626;">*</span></label>
         <div style="display:flex;gap:8px;">
-          <select id="lanc-subcategoria" onchange="aplicarContaDaCategoriaLanc()" style="flex:1;">
+          <select id="lanc-subcategoria" style="flex:1;">
             <option value="">Selecione...</option>
           </select>
           <button type="button" onclick="abrirModalSubcategoriaRapido()" style="padding:8px 12px;background:#ede9fe;color:#6d28d9;border:none;border-radius:8px;font-size:18px;cursor:pointer;" title="Nova subcategoria">+</button>
@@ -763,17 +764,65 @@
       <select id="orc-categoria" onchange="atualizarSubcategoriasOrcamento()"></select>
     </div>
     <div id="orc-subcategoria-group" class="hidden" style="margin-bottom:16px;">
-      <label>Subcategoria (opcional)</label>
+      <label>Subcategoria</label>
       <select id="orc-subcategoria"></select>
     </div>
-    <div style="margin-bottom:20px;">
+    <div style="margin-bottom:16px;">
       <label>Valor Planejado (R$)</label>
       <input type="number" id="orc-valor" placeholder="0,00" step="0.01" min="0" />
+    </div>
+    <div style="margin-bottom:20px;">
+      <label>Conta prevista</label>
+      <select id="orc-conta"></select>
+      <div style="font-size:11px;color:#64748b;margin-top:3px;">De qual conta deve sair (ou entrar) este valor — só para a projeção de saldo. No lançamento você confirma o banco.</div>
     </div>
     <button class="btn-primary" onclick="salvarOrcamento()">Salvar</button>
     <div style="margin-top:12px;">
       <button class="btn-secondary" style="width:100%;" onclick="copiarOrcamentoMesAnterior()">📋 Copiar do mês anterior</button>
     </div>
+  </div>
+</div>
+
+<!-- Modal Transferência entre contas -->
+<div id="modal-transf" class="modal-overlay hidden">
+  <div class="modal-box">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;">
+      <h3 style="margin:0;font-size:18px;font-weight:700;" id="transf-titulo">↔ Nova transferência</h3>
+      <button onclick="fecharModal('modal-transf')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+    </div>
+    <input type="hidden" id="transf-grupo" />
+    <div style="display:grid;gap:12px;">
+      <div><label>De (sai da conta)</label><select id="transf-origem"></select></div>
+      <div><label>Para (entra na conta)</label><select id="transf-destino"></select></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label>Valor (R$)</label><input type="number" id="transf-valor" step="0.01" min="0" placeholder="0,00" /></div>
+        <div><label>Data</label><input type="date" id="transf-data" /></div>
+      </div>
+      <div><label>Nota (opcional)</label><input type="text" id="transf-obs" placeholder="Ex.: aplicação na reserva" /></div>
+      <div style="font-size:12px;color:#64748b;background:#f8fafc;border-radius:8px;padding:8px 10px;">Não conta como receita nem despesa: só move o saldo de uma conta para a outra.</div>
+    </div>
+    <button class="btn-primary" style="margin-top:16px;" onclick="salvarTransferencia()">Salvar transferência</button>
+    <button id="transf-btn-excluir" class="btn-danger hidden" style="margin-top:10px;width:100%;" onclick="excluirTransferencia()">🗑 Excluir transferência</button>
+  </div>
+</div>
+
+<!-- Modal Atualizar saldo (investimento) -->
+<div id="modal-atsal" class="modal-overlay hidden">
+  <div class="modal-box">
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+      <h3 style="margin:0;font-size:17px;font-weight:700;" id="atsal-titulo">📈 Atualizar saldo</h3>
+      <button onclick="fecharModal('modal-atsal')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+    </div>
+    <input type="hidden" id="atsal-conta" />
+    <div style="font-size:12px;color:#64748b;margin-bottom:12px;">Informe o saldo que aparece no banco. A diferença para o saldo do app vira o rendimento do período (receita).</div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <div><label>Data do saldo</label><input type="date" id="atsal-data" onchange="atsalCalcular()" /></div>
+      <div><label>Saldo no banco (R$)</label><input type="text" inputmode="decimal" id="atsal-saldo" placeholder="0,00" oninput="atsalCalcular()" /></div>
+    </div>
+    <div id="atsal-calc" style="margin:12px 0;"></div>
+    <div><label>Categoria do rendimento</label><select id="atsal-cat"></select></div>
+    <button class="btn-primary" style="margin-top:16px;" onclick="salvarAtualizarSaldo()">Lançar rendimento</button>
+    <div id="atsal-hist"></div>
   </div>
 </div>
 
@@ -1158,13 +1207,6 @@
         <input type="hidden" id="cat-icone" value="📁" />
       </div>
 
-      <!-- Conta da categoria -->
-      <div>
-        <label>Conta</label>
-        <select id="cat-conta" style="margin-top:4px;"></select>
-        <div style="font-size:11px;color:#64748b;margin-top:3px;">De qual conta sai (ou entra) o dinheiro desta categoria. Vale para a projeção, o orçamento e o lançamento.</div>
-      </div>
-
       <!-- campo holerite_tipo removido — holerite usa campos fixos automáticos -->
       <input type="hidden" id="cat-holerite-tipo" value="" />
 
@@ -1419,7 +1461,7 @@ const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancament
   'salvarCartao','salvarConta','salvarMeta','salvarAporte','salvarHolerite','salvarOrcamento','salvarPercPoupanca','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','aplicarMes','excluirSelecionados',
-  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar'];
+  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo'];
 const _gravando = new Set();
 function _protegerCliqueDuplo(nome) {
   const original = window[nome];
@@ -1658,7 +1700,7 @@ async function projetarContas(contaId, { hoje, de, ate }) {
   const [anteriores, daConta, doCartao, geradas] = await Promise.all([
     _cfTodos(() => sb.from('lancamentos').select('valor,tipo,observacao').eq('conta_id', contaId).lt('data', inicio).order('id')),
     _cfTodos(() => sb.from('lancamentos')
-      .select('id,data,descricao,valor,tipo,categoria_id,observacao,conciliado,recorrencia_id,parcela_atual,total_parcelas,favorecidos(nome),categorias(nome,icone)')
+      .select('id,data,descricao,valor,tipo,categoria_id,observacao,conciliado,recorrencia_id,parcela_atual,total_parcelas,transf_grupo_id,favorecidos(nome),categorias(nome,icone)')
       .eq('conta_id', contaId).gte('data', iniConsulta).lte('data', temFuturo ? fimMesAte : ate).order('id')),
     (temFuturo && cartoesConta.length)
       ? _cfTodos(() => sb.from('lancamentos').select('id,data,descricao,valor,cartao_id,parcela_atual,total_parcelas')
@@ -1674,9 +1716,9 @@ async function projetarContas(contaId, { hoje, de, ate }) {
   const saldoAntesInicio = Number(conta?.saldo_inicial || 0) +
     anteriores.filter(l => l.observacao !== '__hol__').reduce((t, l) => t + sinal(l), 0);
   const terc = id => typeof categoriaForaDoControle === 'function' && categoriaForaDoControle(id);
-  const tipoDe = l => l.observacao === '__pgtofatura__' ? 'pgto' : l.recorrencia_id ? 'recorrencia' : l.total_parcelas > 1 ? 'parcela' : 'agendado';
+  const tipoDe = l => l.transf_grupo_id ? 'transf' : l.observacao === '__pgtofatura__' ? 'pgto' : l.recorrencia_id ? 'recorrencia' : l.total_parcelas > 1 ? 'parcela' : 'agendado';
   const eventoDe = (l, realizado) => ({
-    data: l.data, valor: sinal(l), tipoEv: tipoDe(l), id: l.id, realizado,
+    data: l.data, valor: sinal(l), tipoEv: tipoDe(l), id: l.id, realizado, transfGrupo: l.transf_grupo_id || null,
     nome: l.descricao || l.favorecidos?.nome || 'Lançamento',
     sub: [l.categorias?.nome, l.total_parcelas > 1 ? `${l.parcela_atual}/${l.total_parcelas}` : ''].filter(Boolean).join(' • '),
     terceiros: terc(l.categoria_id)
@@ -1755,14 +1797,14 @@ async function projetarContas(contaId, { hoje, de, ate }) {
     }
   }
 
-  // 4) Orçamento ainda não realizado desta conta (conta da categoria; sem conta = conta principal).
+  // 4) Orçamento ainda não realizado desta conta (conta prevista no orçamento; sem conta = conta principal).
   //    Desconta o que já foi lançado no mês (em qualquer conta ou cartão) e as recorrências pendentes,
   //    que já aparecem acima. Conservador: saídas entram no início (hoje / dia 1), entradas no fim do mês.
   if (temFuturo) {
     try {
       const anos = [...new Set(_orcJan.map(j => j.y))];
       const [orcRows, lancMes] = await Promise.all([
-        _cfTodos(() => sb.from('orcamento').select('categoria_id,mes,ano,valor_planejado').in('ano', anos).order('id')),
+        _cfTodos(() => sb.from('orcamento').select('categoria_id,mes,ano,valor_planejado,conta_id').in('ano', anos).order('id')),
         _cfTodos(() => sb.from('lancamentos').select('valor,categoria_id,data,observacao').gte('data', iniMesAtual).lte('data', fimMesAte).order('id'))
       ]);
       const holIdsCf = idsCategoriasHolerite();
@@ -1779,7 +1821,7 @@ async function projetarContas(contaId, { hoje, de, ate }) {
           if (holIdsCf.has(o.categoria_id) || terc(o.categoria_id)) continue;
           const cat = categorias.find(c => c.id === o.categoria_id);
           if (!cat || (cat.tipo !== 'receita' && cat.tipo !== 'despesa')) continue;
-          if ((contaDaCategoria(cat.id) || principal) !== contaId) continue;
+          if ((o.conta_id || principal) !== contaId) continue;
           const ids = [cat.id, ...(cat.parent_id ? [] : categorias.filter(c => c.parent_id === cat.id).map(c => c.id))];
           const usado = ids.reduce((t, id) => t + (realMesCat[ym + '|' + id] || 0) + (_recPendCat[ym + '|' + id] || 0), 0);
           const falta = Number(o.valor_planejado) - usado;
@@ -2118,7 +2160,8 @@ const _CF_TIPOS = {
   fatura: { ic: '💳', rot: 'Fatura' }, prevista: { ic: '🔁', rot: 'Recorrência a lançar · toque para lançar' },
   recorrencia: { ic: '🔁', rot: 'Recorrência' }, parcela: { ic: '🧾', rot: 'Parcela' },
   agendado: { ic: '📅', rot: 'Agendado' }, pgto: { ic: '💳', rot: 'Pagamento de fatura' },
-  orcamento: { ic: '📊', rot: 'Orçamento previsto · toque para ver' }
+  orcamento: { ic: '📊', rot: 'Orçamento previsto · toque para ver' },
+  transf: { ic: '↔️', rot: 'Transferência entre contas' }
 };
 
 function cfAlternarFatura(idx) {
@@ -2147,6 +2190,8 @@ function _cfHtmlLista(d) {
           ${e.itens.map(i => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#475569;padding:2px 0;">
             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_cfEsc(i.nome)}</span><span style="white-space:nowrap;">${R$(i.valor)}</span></div>`).join('')}
         </div>`;
+      } else if (e.transfGrupo) {
+        clique = `onclick="editarTransferencia('${e.transfGrupo}')"`;
       } else if (e.lancar) {
         clique = `onclick="lancarRecorrencia('${e.lancar.id}', ${e.lancar.y}, ${e.lancar.m})"`;
       } else if (e.id) {
@@ -2501,7 +2546,6 @@ function aplicarPadraoFavorecido() {
   selCat.value = paiId;
   atualizarSubcategorias();
   if (cat.parent_id) document.getElementById('lanc-subcategoria').value = cat.id;
-  aplicarContaDaCategoriaLanc();
   _catPreenchidaPeloFavorecido = true;
   if (dica) { dica.textContent = `Categoria preenchida pelo padrão de "${fav.nome}" — altere se precisar.`; dica.classList.remove('hidden'); }
 }
@@ -3017,6 +3061,182 @@ async function alternarAutomaticoRec(id) {
   renderizarConfig();
 }
 
+// ============================================================
+// TRANSFERÊNCIA ENTRE CONTAS
+// Duas pontas ligadas por transf_grupo_id, ambas tipo 'transferencia':
+//   saída na conta de origem com valor positivo; entrada na conta de destino com valor NEGATIVO.
+// Assim todo cálculo de saldo existente ("receita soma, o resto subtrai") já soma a entrada,
+// e a transferência não entra em receitas, despesas, orçamento nem relatórios.
+// ============================================================
+function ehTransfConta(l) { return !!(l && l.transf_grupo_id); }
+// Efeito do lançamento no saldo da conta (+ entra, − sai)
+function efeitoSaldo(l) { return (l.tipo === 'receita' ? 1 : -1) * Number(l.valor); }
+
+function _nomeConta(id) { return (contas || []).find(c => c.id === id)?.nome || 'conta'; }
+
+function abrirTransferencia(opts = {}) {
+  const ativas = (contas || []).filter(c => c.ativo !== false);
+  if (ativas.length < 2) { toast('Cadastre pelo menos duas contas para transferir', 'erro'); return; }
+  const opcoes = ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
+  document.getElementById('transf-origem').innerHTML = opcoes;
+  document.getElementById('transf-destino').innerHTML = opcoes;
+  document.getElementById('transf-grupo').value = opts.grupo || '';
+  document.getElementById('transf-titulo').textContent = opts.grupo ? '↔ Editar transferência' : '↔ Nova transferência';
+  document.getElementById('transf-data').value = opts.data || new Date().toISOString().slice(0, 10);
+  document.getElementById('transf-valor').value = opts.valor ? Number(opts.valor).toFixed(2) : '';
+  document.getElementById('transf-obs').value = opts.obs || '';
+  const origem = opts.origem || idContaPrincipal() || ativas[0].id;
+  document.getElementById('transf-origem').value = origem;
+  document.getElementById('transf-destino').value = opts.destino || (ativas.find(c => c.id !== origem)?.id || '');
+  document.getElementById('transf-btn-excluir').classList.toggle('hidden', !opts.grupo);
+  abrirModal('modal-transf');
+}
+
+// Botão "↔ Transferência" dentro da tela de lançamento
+function abrirTransferenciaDoLancamento() {
+  const origem = document.getElementById('lanc-conta')?.value || extratoContaAtual || null;
+  const valor = parseFloat(document.getElementById('lanc-valor')?.value) || '';
+  const data = document.getElementById('lanc-data')?.value || '';
+  fecharModal('modal-lancamento');
+  abrirTransferencia({ origem, valor, data });
+}
+
+async function editarTransferencia(grupo) {
+  const { data: pernas, error } = await sb.from('lancamentos').select('id,data,valor,conta_id,observacao,descricao').eq('transf_grupo_id', grupo);
+  if (error || !pernas?.length) { toast('Transferência não encontrada', 'erro'); return; }
+  const saida = pernas.find(p => Number(p.valor) > 0), entrada = pernas.find(p => Number(p.valor) < 0);
+  const nota = String((saida || entrada).observacao || '').replace(/^__transf__\s*·?\s*/, '');
+  abrirTransferencia({ grupo, data: (saida || entrada).data, valor: Math.abs(Number((saida || entrada).valor)),
+    origem: saida?.conta_id, destino: entrada?.conta_id, obs: nota });
+}
+
+async function salvarTransferencia() {
+  const grupo = document.getElementById('transf-grupo').value;
+  const data = document.getElementById('transf-data').value;
+  const valor = Math.round(parseFloat(document.getElementById('transf-valor').value) * 100) / 100;
+  const origem = document.getElementById('transf-origem').value;
+  const destino = document.getElementById('transf-destino').value;
+  const nota = document.getElementById('transf-obs').value.trim();
+  if (!data) { toast('Informe a data', 'erro'); return; }
+  if (!(valor > 0)) { toast('Informe o valor', 'erro'); return; }
+  if (!origem || !destino || origem === destino) { toast('Escolha contas de origem e destino diferentes', 'erro'); return; }
+  const obs = '__transf__' + (nota ? ' · ' + nota : '');
+  const uid = (await sb.auth.getUser()).data.user.id;
+  const pernaSaida = { data, valor, conta_id: origem, tipo: 'transferencia', descricao: `Transferência para ${_nomeConta(destino)}`, observacao: obs, forma_pagamento: 'pix' };
+  const pernaEntrada = { data, valor: -valor, conta_id: destino, tipo: 'transferencia', descricao: `Transferência de ${_nomeConta(origem)}`, observacao: obs, forma_pagamento: 'pix' };
+  let error;
+  if (grupo) {
+    const { data: pernas } = await sb.from('lancamentos').select('id,valor').eq('transf_grupo_id', grupo);
+    const s = (pernas || []).find(p => Number(p.valor) > 0), e = (pernas || []).find(p => Number(p.valor) < 0);
+    if (s) ({ error } = await sb.from('lancamentos').update(pernaSaida).eq('id', s.id));
+    if (!error && e) ({ error } = await sb.from('lancamentos').update(pernaEntrada).eq('id', e.id));
+  } else {
+    const g = crypto.randomUUID();
+    ({ error } = await sb.from('lancamentos').insert([
+      { user_id: uid, transf_grupo_id: g, ...pernaSaida },
+      { user_id: uid, transf_grupo_id: g, ...pernaEntrada }
+    ]));
+  }
+  if (error) { toast('Erro ao salvar a transferência: ' + error.message, 'erro'); return; }
+  toast(grupo ? 'Transferência atualizada' : `Transferido ${R$(valor)}: ${_nomeConta(origem)} → ${_nomeConta(destino)}`, 'ok');
+  fecharModal('modal-transf');
+  _atualizarPaginaAtual();
+}
+
+async function excluirTransferencia() {
+  const grupo = document.getElementById('transf-grupo').value;
+  if (!grupo) return;
+  if (!confirm('Excluir esta transferência? As duas pontas (saída e entrada) serão removidas.')) return;
+  const { error } = await sb.from('lancamentos').delete().eq('transf_grupo_id', grupo);
+  if (error) { toast('Erro ao excluir: ' + error.message, 'erro'); return; }
+  toast('Transferência excluída', 'ok');
+  fecharModal('modal-transf');
+  _atualizarPaginaAtual();
+}
+
+function _atualizarPaginaAtual() {
+  if (paginaAtual === 'lancamentos') renderizarLancamentos();
+  if (paginaAtual === 'dashboard') renderizarDashboard();
+  if (paginaAtual === 'contas') renderizarContasFuturas();
+  if (paginaAtual === 'extrato') renderizarExtrato({ preservarScroll: true });
+}
+
+// ============================================================
+// INVESTIMENTO: ATUALIZAR SALDO
+// Você informa o saldo do banco numa data; a diferença para o saldo do app vira o
+// rendimento do período (receita; negativa se o saldo caiu — IR, come-cotas, desvalorização).
+// ============================================================
+function _catRendimentoPadrao() {
+  const subs = (categorias || []).filter(c => c.tipo === 'receita' && c.parent_id && !categoriaForaDoControle(c.id));
+  return subs.find(c => /rendiment/i.test(c.nome)) || subs.find(c => /rentab/i.test(c.nome)) || null;
+}
+
+async function abrirAtualizarSaldo(contaId) {
+  const conta = contas.find(c => c.id === contaId);
+  if (!conta) return;
+  document.getElementById('atsal-conta').value = contaId;
+  document.getElementById('atsal-titulo').textContent = `📈 Atualizar saldo · ${conta.nome}`;
+  document.getElementById('atsal-data').value = new Date().toISOString().slice(0, 10);
+  document.getElementById('atsal-saldo').value = '';
+  const subs = (categorias || []).filter(c => c.tipo === 'receita' && c.parent_id && !categoriaForaDoControle(c.id))
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+  const padrao = _catRendimentoPadrao();
+  document.getElementById('atsal-cat').innerHTML = subs.map(c => {
+    const p = categorias.find(x => x.id === c.parent_id);
+    return `<option value="${c.id}">${p ? p.nome + ' › ' : ''}${c.nome}</option>`;
+  }).join('');
+  if (padrao) document.getElementById('atsal-cat').value = padrao.id;
+  // Histórico das atualizações desta conta
+  const { data: hist } = await sb.from('lancamentos').select('data,valor,observacao').eq('conta_id', contaId)
+    .like('observacao', '__rendimento__%').order('data', { ascending: false }).limit(12);
+  document.getElementById('atsal-hist').innerHTML = (hist || []).length ? `
+    <div style="font-size:12px;font-weight:700;color:#374151;margin:14px 0 6px;">Últimas atualizações</div>
+    ${hist.map(h => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:5px 0;border-bottom:1px solid #f1f5f9;">
+      <span>${h.data.slice(8)}/${h.data.slice(5, 7)}/${h.data.slice(0, 4)}${(h.observacao.match(/saldo informado ([^·]+)/) || [])[1] ? ' · saldo ' + h.observacao.match(/saldo informado ([^·]+)/)[1].trim() : ''}</span>
+      <b style="color:${Number(h.valor) >= 0 ? '#059669' : '#dc2626'};">${Number(h.valor) >= 0 ? '+' : '−'} ${R$(Math.abs(Number(h.valor)))}</b></div>`).join('')}` : '';
+  await atsalCalcular();
+  abrirModal('modal-atsal');
+}
+
+async function atsalCalcular() {
+  const contaId = document.getElementById('atsal-conta').value;
+  const data = document.getElementById('atsal-data').value;
+  const el = document.getElementById('atsal-calc');
+  if (!contaId || !data) { el.innerHTML = ''; return; }
+  const noApp = await saldoContaAte(contaId, data);
+  const inf = _orcAParse(document.getElementById('atsal-saldo').value);
+  window._atsalApp = noApp;
+  if (!document.getElementById('atsal-saldo').value.trim() || isNaN(inf)) {
+    el.innerHTML = `<div style="font-size:13px;color:#475569;">Saldo no app em ${data.slice(8)}/${data.slice(5, 7)}: <b>${R$(noApp)}</b></div>`;
+    return;
+  }
+  const dif = Math.round((inf - noApp) * 100) / 100;
+  el.innerHTML = `<div style="font-size:13px;color:#475569;">Saldo no app em ${data.slice(8)}/${data.slice(5, 7)}: <b>${R$(noApp)}</b></div>
+    <div style="font-size:15px;font-weight:700;margin-top:6px;color:${dif >= 0 ? '#059669' : '#dc2626'};">${Math.abs(dif) < 0.01 ? 'Sem diferença — nada a lançar' : `Rendimento do período: ${dif >= 0 ? '+' : '−'} ${R$(Math.abs(dif))}`}</div>`;
+}
+
+async function salvarAtualizarSaldo() {
+  const contaId = document.getElementById('atsal-conta').value;
+  const data = document.getElementById('atsal-data').value;
+  const inf = _orcAParse(document.getElementById('atsal-saldo').value);
+  const catId = document.getElementById('atsal-cat').value || null;
+  if (!data || isNaN(inf) || !document.getElementById('atsal-saldo').value.trim()) { toast('Informe a data e o saldo do banco', 'erro'); return; }
+  const noApp = await saldoContaAte(contaId, data);
+  const dif = Math.round((inf - noApp) * 100) / 100;
+  if (Math.abs(dif) < 0.01) { toast('O saldo já confere — nada a lançar', 'ok'); fecharModal('modal-atsal'); return; }
+  const uid = (await sb.auth.getUser()).data.user.id;
+  const conta = contas.find(c => c.id === contaId);
+  const { error } = await sb.from('lancamentos').insert({
+    user_id: uid, data, tipo: 'receita', valor: dif, conta_id: contaId, categoria_id: catId,
+    descricao: `Rendimento ${conta?.nome || ''}`.trim(), forma_pagamento: 'debito', conciliado: true,
+    observacao: `__rendimento__ · saldo informado ${R$(inf)}`
+  });
+  if (error) { toast('Erro ao lançar o rendimento: ' + error.message, 'erro'); return; }
+  toast(`Rendimento de ${dif >= 0 ? '+' : '−'}${R$(Math.abs(dif))} lançado · saldo ${R$(inf)}`, 'ok');
+  fecharModal('modal-atsal');
+  _atualizarPaginaAtual();
+}
+
 async function processarRecorrencias() {
   if (!recorrencias.some(r => r.automatico)) return;
 
@@ -3307,15 +3527,6 @@ function popularSelectCategorias(selectId, tipo = null) {
   }
 }
 
-// Novo lançamento: a conta acompanha a conta da categoria escolhida (se ela tiver uma)
-function aplicarContaDaCategoriaLanc() {
-  if (lancamentoEditandoId || _lancRecorrenciaId) return;
-  const id = document.getElementById('lanc-subcategoria')?.value || document.getElementById('lanc-categoria')?.value;
-  const contaId = id ? contaDaCategoria(id) : null;
-  const sel = document.getElementById('lanc-conta');
-  if (contaId && sel && Array.from(sel.options).some(o => o.value === contaId)) sel.value = contaId;
-}
-
 function atualizarSubcategorias() {
   const catId = document.getElementById('lanc-categoria').value;
   const subGroup = document.getElementById('lanc-subcategoria-group');
@@ -3337,7 +3548,6 @@ function atualizarSubcategorias() {
     subSel.appendChild(opt);
   });
   subGroup.classList.remove('hidden');
-  aplicarContaDaCategoriaLanc();
 }
 
 // ============================================================
@@ -3869,14 +4079,15 @@ async function _renderizarLancamentosBase() {
       return;
     }
     const isTransf = l.tipo === 'transferencia';
-    const icone = isTransf ? '🔄' : (l.categorias?.icone || (l.tipo === 'receita' ? '💰' : '💸'));
-    const corValor = isTransf ? '#7c3aed' : (l.tipo === 'receita' ? '#059669' : '#dc2626');
-    const prefixoValor = isTransf ? '' : (l.tipo === 'receita' ? '+' : '-');
+    const transfConta = ehTransfConta(l);
+    const icone = transfConta ? '↔️' : isTransf ? '🔄' : (l.categorias?.icone || (l.tipo === 'receita' ? '💰' : '💸'));
+    const corValor = isTransf ? '#7c3aed' : (efeitoSaldo(l) >= 0 ? '#059669' : '#dc2626');
+    const prefixoValor = transfConta ? (Number(l.valor) < 0 ? '+' : '−') : isTransf ? '' : (efeitoSaldo(l) >= 0 ? '+' : '-');
     const subInfo = isTransf
-      ? (l.observacao === '__pgtofatura__' ? 'Pagamento de fatura' : 'Transferência / Poupança')
+      ? (transfConta ? `Transferência entre contas${l.contas?.nome ? ' • ' + l.contas.nome : ''}` : l.observacao === '__pgtofatura__' ? 'Pagamento de fatura' : 'Transferência / Poupança')
       : `${l.categorias?.nome || 'Sem categoria'}${l.favorecidos ? ' • ' + l.favorecidos.nome : ''}${l.cartoes ? ' • ' + l.cartoes.nome : ''}${l.total_parcelas > 1 ? ' ('+l.parcela_atual+'/'+l.total_parcelas+')' : ''}${l.recorrencia_id ? ' • 🔁' : ''}`;
     html += `
-      <div class="item-row" data-lanc-id="${isTransf ? '' : l.id}" onclick="${isTransf ? '' : `cliqueLancamento('${l.id}')`}" style="cursor:${isTransf ? 'default' : 'pointer'};padding:12px 16px;${isTransf ? 'background:#faf5ff;' : ''}">
+      <div class="item-row" data-lanc-id="${isTransf ? '' : l.id}" onclick="${transfConta ? `editarTransferencia('${l.transf_grupo_id}')` : isTransf ? '' : `cliqueLancamento('${l.id}')`}" style="cursor:${isTransf && !transfConta ? 'default' : 'pointer'};padding:12px 16px;${isTransf ? 'background:#faf5ff;' : ''}">
         <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
           <div style="font-size:22px;">${icone}</div>
           <div style="flex:1;min-width:0;">
@@ -3885,7 +4096,7 @@ async function _renderizarLancamentosBase() {
           </div>
         </div>
         <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:600;color:${corValor};">
-          ${prefixoValor} ${R$(l.valor)}
+          ${prefixoValor} ${R$(Math.abs(Number(l.valor)))}
         </div>
       </div>`;
   });
@@ -4938,6 +5149,22 @@ function atualizarCatsPorTipo(i) {
   const tipo = document.getElementById(`tr-tipo-${i}`).value;
   const sel = document.getElementById(`tr-cat-${i}`);
   if (!sel) return;
+  // Transferência: escolhe a outra conta; categoria não se aplica
+  const tg = document.getElementById(`tr-transf-group-${i}`);
+  if (tg) {
+    const ehT = tipo === 'transferencia';
+    tg.style.display = ehT ? '' : 'none';
+    sel.parentElement.style.display = ehT ? 'none' : '';
+    if (ehT) {
+      const contaImp = document.getElementById('import-conta')?.value || null;
+      const sentido = document.getElementById(`tr-${i}`)?.dataset.sentido || 'despesa';
+      const opc = (contas || []).filter(c => c.ativo !== false && c.id !== contaImp);
+      document.getElementById(`tr-transf-${i}`).innerHTML = opc.map(c => `<option value="${c.id}">${sentido === 'despesa' ? 'Para' : 'De'}: 🏦 ${c.nome}</option>`).join('');
+      const subGroup = document.getElementById(`tr-subcat-group-${i}`);
+      if (subGroup) subGroup.style.display = 'none';
+      return;
+    }
+  }
   sel.innerHTML = '<option value="">Sem categoria</option>' +
     categorias.filter(c => !c.parent_id && c.tipo === tipo)
       .map(c => `<option value="${c.id}">${c.icone||''} ${c.nome}</option>`).join('');
@@ -5092,7 +5319,10 @@ async function marcarDuplicadosImportacao(transacoes) {
   q = contaId ? q.eq('conta_id', contaId) : q.is('cartao_id', null);
   const { data: existentes } = await q;
   const pool = {};
-  (existentes || []).forEach(l => { const k = `${l.data}|${l.tipo}|${Number(l.valor).toFixed(2)}`; pool[k] = (pool[k] || 0) + 1; });
+  (existentes || []).forEach(l => {
+    const tipoEq = l.tipo === 'transferencia' ? (Number(l.valor) < 0 ? 'receita' : 'despesa') : l.tipo;
+    const k = `${l.data}|${tipoEq}|${Math.abs(Number(l.valor)).toFixed(2)}`; pool[k] = (pool[k] || 0) + 1;
+  });
   for (const t of transacoes) {
     const k = `${t.data}|${t.tipo}|${t.valor.toFixed(2)}`;
     if (pool[k] > 0) { pool[k]--; t.duplicado = true; t.selecionado = false; }
@@ -5417,7 +5647,7 @@ function renderizarTransacoesImportadas(transacoes) {
     html += `
       <div class="card" style="padding:12px;margin-bottom:8px;">
         <div style="display:flex;align-items:start;gap:10px;">
-          <input type="checkbox" id="tr-${i}" ${t.selecionado === false ? '' : 'checked'} style="width:auto;margin-top:2px;" />
+          <input type="checkbox" id="tr-${i}" data-sentido="${t.tipo}" ${t.selecionado === false ? '' : 'checked'} style="width:auto;margin-top:2px;" />
           <div style="flex:1;">
             <div style="font-weight:600;font-size:13px;margin-bottom:4px;" data-desc="${t.descricao.replace(/"/g,'&quot;')}">${t.descricao}${t.duplicado ? ' <span style="background:#fef3c7;color:#b45309;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;">já importado</span>' : ''}</div>
             <div id="tr-regra-${i}" style="margin-bottom:6px;min-height:16px;"></div>
@@ -5426,6 +5656,7 @@ function renderizarTransacoesImportadas(transacoes) {
               <select id="tr-tipo-${i}" onchange="atualizarCatsPorTipo(${i})" style="font-size:12px;padding:4px 8px;">
                 <option value="despesa" ${t.tipo==='despesa'?'selected':''}>Despesa</option>
                 <option value="receita" ${t.tipo==='receita'?'selected':''}>Receita</option>
+                <option value="transferencia">↔ Transferência</option>
               </select>
               <input type="number" id="tr-valor-${i}" value="${t.valor.toFixed(2)}" style="font-size:12px;padding:4px 8px;" step="0.01" />
               <div style="display:flex;gap:4px;">
@@ -5435,6 +5666,10 @@ function renderizarTransacoesImportadas(transacoes) {
                 </select>
                 <button type="button" onclick="abrirCatParaImport(${i})" style="padding:4px 8px;background:#ede9fe;color:#6d28d9;border:none;border-radius:6px;font-size:14px;cursor:pointer;" title="Nova categoria">+</button>
               </div>
+            </div>
+            <div id="tr-transf-group-${i}" style="display:none;margin-top:6px;">
+              <select id="tr-transf-${i}" style="font-size:12px;padding:4px 8px;width:100%;"></select>
+              <div style="font-size:11px;color:#6d28d9;margin-top:3px;">Transferência entre suas contas: não é receita nem despesa. A outra ponta é criada na conta escolhida.</div>
             </div>
             <div id="tr-subcat-group-${i}" style="display:none;margin-top:6px;">
               <div style="display:flex;gap:4px;">
@@ -5534,6 +5769,7 @@ async function confirmarImportacao(total) {
   const contaIdImport = document.getElementById('import-conta')?.value || null;
   const inserts = [];
   const aprender = [];
+  const transfs = [];   // transferências entre contas (duas pontas cada)
   for (let i = 0; i < total; i++) {
     if (!document.getElementById(`tr-${i}`).checked) continue;
     const catId = document.getElementById(`tr-cat-${i}`).value || null;
@@ -5543,6 +5779,22 @@ async function confirmarImportacao(total) {
     const grupoId = document.getElementById(`tr-grupo-${i}`)?.value || null;
     const forma = document.getElementById(`tr-forma-${i}`).value || 'dinheiro';
     const tipo = document.getElementById(`tr-tipo-${i}`).value;
+    if (tipo === 'transferencia') {
+      const outra = document.getElementById(`tr-transf-${i}`)?.value;
+      if (!outra || !contaIdImport) { toast('Transferência: escolha a conta do extrato e a outra conta', 'erro'); return; }
+      const saiu = (document.getElementById(`tr-${i}`).dataset.sentido || 'despesa') === 'despesa';
+      const v = Math.abs(parseFloat(document.getElementById(`tr-valor-${i}`).value));
+      const dataT = document.getElementById(`tr-data-${i}`).value;
+      const origem = saiu ? contaIdImport : outra, destino = saiu ? outra : contaIdImport;
+      const descBanco = document.getElementById(`tr-${i}`).closest('.card').querySelector('[data-desc]')?.dataset.desc || '';
+      const notaT = document.getElementById(`tr-obs-${i}`).value.trim();
+      const obsT = '__transf__' + [notaT, descBanco ? 'banco: ' + descBanco : ''].filter(Boolean).map(x => ' · ' + x).join('');
+      const g = crypto.randomUUID();
+      transfs.push(
+        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: v, conta_id: origem, descricao: `Transferência para ${_nomeConta(destino)}`, observacao: obsT, forma_pagamento: 'pix' },
+        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: -v, conta_id: destino, descricao: `Transferência de ${_nomeConta(origem)}`, observacao: obsT, forma_pagamento: 'pix' });
+      continue;
+    }
     const favNome = favId ? (favorecidos.find(f => f.id === favId)?.nome || '') : '';
     const catNome = catIdFinal ? (categorias.find(c => c.id === catIdFinal)?.nome || '') : '';
     const descEl = document.getElementById(`tr-${i}`).closest('.card').querySelector('[data-desc]');
@@ -5567,15 +5819,16 @@ async function confirmarImportacao(total) {
       observacao: obs
     });
   }
-  if (inserts.length === 0) { toast('Nenhuma transação selecionada', 'erro'); return; }
+  if (inserts.length === 0 && transfs.length === 0) { toast('Nenhuma transação selecionada', 'erro'); return; }
   let recConfirmadas = 0;
   try { recConfirmadas = await _ligarRecorrenciasNaImportacao(inserts); } catch (e) { console.warn('Recorrências na importação', e); }
   // created_at crescente na ordem do arquivo: o Extrato mostra o dia na mesma sequência do banco
   const _base = Date.now();
   inserts.forEach((l, k) => { l.created_at = new Date(_base + k * 10).toISOString(); });
-  const { error } = await sb.from('lancamentos').insert(inserts);
+  transfs.forEach((l, k) => { l.created_at = new Date(_base + (inserts.length + k) * 10).toISOString(); });
+  const { error } = await sb.from('lancamentos').insert(inserts.concat(transfs));
   if (error) { toast('Erro ao importar', 'erro'); return; }
-  toast(`${inserts.length} lançamentos importados!${recConfirmadas ? ` 🔁 ${recConfirmadas} recorrência${recConfirmadas > 1 ? 's' : ''} confirmada${recConfirmadas > 1 ? 's' : ''} pelo extrato` : ''}`, 'ok');
+  toast(`${inserts.length + transfs.length / 2} lançamentos importados!${transfs.length ? ` ↔ ${transfs.length / 2} transferência${transfs.length > 2 ? 's' : ''}` : ''}${recConfirmadas ? ` 🔁 ${recConfirmadas} recorrência${recConfirmadas > 1 ? 's' : ''} confirmada${recConfirmadas > 1 ? 's' : ''} pelo extrato` : ''}`, 'ok');
   fecharModal('modal-importar');
   try { await aprenderRegrasDaImportacao(aprender); } catch (e) { console.error('Aprender regras:', e); }
   if (paginaAtual === 'lancamentos') renderizarLancamentos();
@@ -5715,18 +5968,20 @@ async function _orcFixosDoMes(ano, mes) {
     if (r.ativa === false || !r.categoria_id) continue;
     if (Array.isArray(r.meses) && r.meses.length && !r.meses.includes(mes)) continue;
     if (holIds.has(r.categoria_id) || fora(r.categoria_id)) continue;
-    itens.push({ cat: r.categoria_id, tipo: r.tipo, valor: Number(r.valor), nome: r.favorecidos?.nome || nomeCat(r.categoria_id), origem: 'recorrencia' });
+    const contaR = r.conta_id || (r.cartao_id ? (cartoes.find(c => c.id === r.cartao_id)?.conta_pagamento_id || null) : null);
+    itens.push({ cat: r.categoria_id, tipo: r.tipo, valor: Number(r.valor), nome: r.favorecidos?.nome || nomeCat(r.categoria_id), origem: 'recorrencia', conta: contaR });
   }
   const ini = `${ano}-${String(mes).padStart(2, '0')}-01`;
   const fim = `${ano}-${String(mes).padStart(2, '0')}-${String(ultimoDiaDoMes(ano, mes)).padStart(2, '0')}`;
   const { data: parc } = await sb.from('lancamentos')
-    .select('categoria_id,valor,tipo,descricao,parcela_atual,total_parcelas,recorrencia_id,observacao')
+    .select('categoria_id,valor,tipo,descricao,parcela_atual,total_parcelas,recorrencia_id,observacao,conta_id,cartao_id')
     .gt('total_parcelas', 1).gte('data', ini).lte('data', fim);
   for (const l of (parc || [])) {
     if (l.recorrencia_id || !l.categoria_id || l.tipo === 'transferencia' || l.observacao === '__hol__') continue;
     if (holIds.has(l.categoria_id) || fora(l.categoria_id)) continue;
     const sufixo = `(${l.parcela_atual}/${l.total_parcelas})`;
-    itens.push({ cat: l.categoria_id, tipo: l.tipo, valor: Number(l.valor), nome: (l.descricao || '').includes(sufixo) ? l.descricao : `${l.descricao} ${sufixo}`, origem: 'parcela' });
+    const contaP = l.conta_id || (l.cartao_id ? (cartoes.find(c => c.id === l.cartao_id)?.conta_pagamento_id || null) : null);
+    itens.push({ cat: l.categoria_id, tipo: l.tipo, valor: Number(l.valor), nome: (l.descricao || '').includes(sufixo) ? l.descricao : `${l.descricao} ${sufixo}`, origem: 'parcela', conta: contaP });
   }
   return itens;
 }
@@ -5749,6 +6004,8 @@ function _orcAnalisarFixos(itens, orcRows) {
   return Object.values(baldes).map(b => {
     const o = orc[b.alvo];
     b.fixo = Math.round(b.fixo * 100) / 100;
+    const contasItens = [...new Set(b.itens.map(i => i.conta || null))];
+    b.conta = contasItens.length === 1 ? contasItens[0] : null;   // conta prevista dos fixos (se todos iguais)
     b.orcado = o ? o.valor : null;
     b.orcId = o ? o.id : null;
     b.status = !o ? 'falta' : (o.valor + 0.004 < b.fixo ? 'abaixo' : 'ok');
@@ -5771,7 +6028,7 @@ async function _orcAutoPreencher() {
   ]);
   const faltam = _orcAnalisarFixos(itens, orcRows).filter(b => b.status === 'falta');
   if (!faltam.length) return;
-  await sb.from('orcamento').upsert(faltam.map(b => ({ user_id: uid, categoria_id: b.alvo, mes: mesAtual, ano: anoAtual, valor_planejado: b.fixo })),
+  await sb.from('orcamento').upsert(faltam.map(b => ({ user_id: uid, categoria_id: b.alvo, mes: mesAtual, ano: anoAtual, valor_planejado: b.fixo, conta_id: b.conta && b.conta !== idContaPrincipal() ? b.conta : null })),
     { onConflict: 'user_id,categoria_id,mes,ano', ignoreDuplicates: true });
   toast(`Orçamento de ${meses[mesAtual - 1]} iniciado com ${faltam.length} conta${faltam.length === 1 ? '' : 's'} fixa${faltam.length === 1 ? '' : 's'}`, 'ok');
 }
@@ -5888,21 +6145,26 @@ function _orcACategoriasValidas() {
 async function _orcACarregar(ano) {
   const ini = `${ano}-01-01`, fim = `${ano}-12-31`;
   const [orc, lanc] = await Promise.all([
-    _cfTodos(() => sb.from('orcamento').select('id,categoria_id,mes,valor_planejado').eq('ano', ano).order('id')),
-    _cfTodos(() => sb.from('lancamentos').select('valor,tipo,categoria_id,data,observacao')
+    _cfTodos(() => sb.from('orcamento').select('id,categoria_id,mes,valor_planejado,conta_id').eq('ano', ano).order('id')),
+    _cfTodos(() => sb.from('lancamentos').select('valor,tipo,categoria_id,data,observacao,conta_id,cartao_id')
       .in('tipo', ['receita', 'despesa']).gte('data', ini).lte('data', fim).order('id'))
   ]);
-  const plan = {}, real = {};
+  const plan = {}, real = {}, planConta = {}, realConta = {};
+  const principal = idContaPrincipal();
   for (const o of orc) {
     (plan[o.categoria_id] = plan[o.categoria_id] || Array(13).fill(0))[o.mes] += Number(o.valor_planejado);
+    (planConta[o.categoria_id] = planConta[o.categoria_id] || Array(13).fill(null))[o.mes] = o.conta_id || principal;
   }
   const hol = idsCategoriasHolerite();
   for (const l of lanc) {
     if (!l.categoria_id || foraDoMes(l) || hol.has(l.categoria_id)) continue;
     const m = Number(l.data.slice(5, 7));
     (real[l.categoria_id] = real[l.categoria_id] || Array(13).fill(0))[m] += Number(l.valor);
+    const ct = l.conta_id || (l.cartao_id ? (cartoes.find(c => c.id === l.cartao_id)?.conta_pagamento_id || principal) : principal);
+    const rc = (realConta[ct] = realConta[ct] || {});
+    (rc[l.categoria_id] = rc[l.categoria_id] || Array(13).fill(0))[m] += Number(l.valor);
   }
-  return { ano, plan, real };
+  return { ano, plan, real, planConta, realConta };
 }
 
 async function renderizarOrcamentoAnual() {
@@ -5918,19 +6180,28 @@ async function renderizarOrcamentoAnual() {
 
 function _orcADesenhar() {
   const el = document.getElementById('orcamento-content');
-  const { ano, plan, real } = _orcA;
+  const { ano, plan, real, planConta, realConta } = _orcA;
   const validas = _orcACategoriasValidas();
-  const temValor = id => (plan[id] && plan[id].some(v => v)) || ((orcAModo !== 'plan') && real[id] && real[id].some(v => v));
   const principalId = idContaPrincipal();
-  const contaEf = id => contaDaCategoria(id) || principalId;
-  const visivel = c => (!orcAConta || contaEf(c.id) === orcAConta) && (orcATodas || orcAExtras.has(c.id) || temValor(c.id));
+  // Valor planejado / realizado de uma célula, respeitando o filtro de conta
+  const planCel = (id, m) => (!orcAConta || (planConta[id]?.[m] || principalId) === orcAConta) ? (plan[id]?.[m] || 0) : 0;
+  const realCel = (id, m) => orcAConta ? (realConta[orcAConta]?.[id]?.[m] || 0) : (real[id]?.[m] || 0);
+  const temValor = id => { for (let m = 1; m <= 12; m++) { if (planCel(id, m) || (orcAModo !== 'plan' && realCel(id, m))) return true; } return false; };
+  const visivel = c => orcAExtras.has(c.id) || temValor(c.id) || (orcATodas && !orcAConta);
   const nomeContaCurto = id => { const c = contas.find(x => x.id === id); return c ? c.nome.replace(/\s*(corrente|conta)$/i, '') : ''; };
-  const tagConta = id => (!orcAConta && contaEf(id) !== principalId) ? ` <span style="font-size:10px;font-weight:600;color:#7c3aed;background:#f5f3ff;border-radius:999px;padding:1px 6px;">🏦 ${nomeContaCurto(contaEf(id))}</span>` : '';
+  const contasDe = ids => { const st = new Set(); ids.forEach(id => { for (let m = 1; m <= 12; m++) if (plan[id]?.[m]) st.add(planConta[id]?.[m] || principalId); }); return [...st]; };
+  const pill = txt => ` <span style="font-size:10px;font-weight:600;color:#7c3aed;background:#f5f3ff;border-radius:999px;padding:1px 6px;">🏦 ${txt}</span>`;
+  const tagConta = ids => {
+    if (orcAConta) return '';
+    const cs = contasDe(ids);
+    if (cs.length > 1) return pill(cs.map(nomeContaCurto).join(' + '));
+    return cs.length === 1 && cs[0] !== principalId ? pill(nomeContaCurto(cs[0])) : '';
+  };
   const hoje = new Date();
   const mesHoje = hoje.getFullYear() === ano ? hoje.getMonth() + 1 : 0;
 
   const val = (id, m) => {
-    const p = plan[id]?.[m] || 0, r = real[id]?.[m] || 0;
+    const p = planCel(id, m), r = realCel(id, m);
     if (orcAModo === 'plan') return p;
     if (orcAModo === 'real') return r;
     const c = categorias.find(x => x.id === id);
@@ -5947,7 +6218,6 @@ function _orcADesenhar() {
       const linhas = [];
       if (!filhas.length) { if (visivel(p)) linhas.push({ id: p.id, nome: p.nome, unica: true }); }
       else {
-        if (visivel(p)) linhas.push({ id: p.id, nome: 'Geral (sem subcategoria)', geral: true });
         filhas.filter(visivel).forEach(f => linhas.push({ id: f.id, nome: f.nome }));
       }
       if (linhas.length) grupos.push({ p, linhas, temFilhas: filhas.length > 0 });
@@ -5976,14 +6246,14 @@ function _orcADesenhar() {
       const ids = g.linhas.map(l => l.id);
       if (!g.temFilhas) {
         const l = g.linhas[0];
-        corpo += `<tr><td class="orcA-fixa" title="${g.p.nome}">${g.p.icone || '📁'} ${g.p.nome}${tagConta(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa" title="${g.p.nome}">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
         continue;
       }
       const fechada = orcAFechadas.has(g.p.id);
-      corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
+      corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
-        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.geral ? '<i>' + l.nome + '</i>' : l.nome}${tagConta(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
       }
     }
   }
@@ -5999,8 +6269,8 @@ function _orcADesenhar() {
 
   const chip = (on, rot, onclick) => `<button type="button" onclick="${onclick}" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
   const vazio = !Object.keys(plan).length;
-  const contasUsadas = [...new Set([principalId, ...validas.map(c => c.conta_padrao_id).filter(Boolean)])]
-    .filter(id => contas.some(c => c.id === id && c.ativo !== false));
+  const contasUsadas = [...new Set([principalId, ...Object.values(planConta).flatMap(a => a.filter(Boolean))])]
+    .filter(id => contas.some(c => c.id === id));
   el.innerHTML = `
     <style>
       .orcA-wrap { overflow:auto; max-height:70vh; border:1px solid #e2e8f0; border-radius:12px; background:white; }
@@ -6077,6 +6347,7 @@ function _orcANomeCat(id) {
 
 function orcAEditar(catId, mes) {
   const atual = _orcA.plan[catId]?.[mes] || 0;
+  const contaAtual = _orcA.planConta[catId]?.[mes] || (orcAConta || null);
   const realAnt = (() => { const r = _orcA.real[catId]; if (!r) return 0; let t = 0, n = 0; for (let m = 1; m <= 12; m++) if (r[m]) { t += r[m]; n++; } return n ? t / n : 0; })();
   const opc = (v, rot, on) => `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;font-size:14px;"><input type="radio" name="orcA-escopo" value="${v}" ${on ? 'checked' : ''} onchange="orcAEscopoMudou()" style="width:auto;margin:0;"> ${rot}</label>`;
   _orcAModal(`
@@ -6093,10 +6364,14 @@ function orcAEditar(catId, mes) {
       ${opc('escolher', 'Meses escolhidos', false)}
     </div>
     <div id="orcA-chips" class="hidden" style="margin-top:8px;">${htmlChipsMeses('orcA', [mes])}</div>
+    <label style="font-size:13px;font-weight:600;color:#374151;display:block;margin-top:12px;">Conta prevista</label>
+    <select id="orcA-conta" style="margin-top:4px;"></select>
+    <div style="font-size:11px;color:#64748b;margin-top:3px;">Só para a projeção de saldo. Vale para todos os meses escolhidos acima.</div>
     <div style="display:flex;gap:8px;margin-top:16px;">
       <button type="button" class="btn-secondary" style="flex:1;" onclick="orcASalvar(true)">Limpar</button>
       <button type="button" class="btn-primary" style="flex:2;" onclick="orcASalvar()">Salvar</button>
     </div>`);
+  popularSelectContaOrc('orcA-conta', contaAtual);
   setTimeout(() => { const i = document.getElementById('orcA-valor'); i?.focus(); i?.select(); }, 120);
 }
 function orcAEscopoMudou() {
@@ -6120,16 +6395,19 @@ async function orcASalvar(limpar = false) {
   if (!lista.length) { toast('Escolha pelo menos um mês', 'erro'); return; }
   const ano = _orcA.ano;
   const uid = (await sb.auth.getUser()).data.user.id;
+  const contaSel = document.getElementById('orcA-conta')?.value || idContaPrincipal();
+  const contaGravar = contaSel === idContaPrincipal() ? null : contaSel;
   let error;
   if (valor > 0) {
-    ({ error } = await sb.from('orcamento').upsert(lista.map(m => ({ user_id: uid, categoria_id: catId, mes: m, ano, valor_planejado: valor })),
+    ({ error } = await sb.from('orcamento').upsert(lista.map(m => ({ user_id: uid, categoria_id: catId, mes: m, ano, valor_planejado: valor, conta_id: contaGravar })),
       { onConflict: 'user_id,categoria_id,mes,ano' }));
   } else {
     ({ error } = await sb.from('orcamento').delete().eq('categoria_id', catId).eq('ano', ano).in('mes', lista));
   }
   if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
   const arr = (_orcA.plan[catId] = _orcA.plan[catId] || Array(13).fill(0));
-  lista.forEach(m => arr[m] = valor);
+  const arrC = (_orcA.planConta[catId] = _orcA.planConta[catId] || Array(13).fill(null));
+  lista.forEach(m => { arr[m] = valor; arrC[m] = valor > 0 ? contaSel : null; });
   // Meses planejados aqui não recebem depois o preenchimento automático de contas fixas
   try { await sb.from('orcamento_preenchido').upsert(lista.map(m => ({ user_id: uid, ano, mes: m })), { onConflict: 'user_id,ano,mes', ignoreDuplicates: true }); } catch (e) {}
   fecharModal('modal-orc-anual');
@@ -6142,11 +6420,11 @@ function orcAAbrirIncluir() {
   const validas = _orcACategoriasValidas();
   const opcoes = tipo => validas.filter(c => c.tipo === tipo && !c.parent_id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(p => {
     const filhas = validas.filter(c => c.parent_id === p.id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
-    if (!filhas.length) return `<option value="${p.id}">${p.icone || ''} ${p.nome}</option>`;
-    return `<optgroup label="${p.icone || ''} ${p.nome}"><option value="${p.id}">${p.nome} — geral</option>${filhas.map(f => `<option value="${f.id}">${f.nome}</option>`).join('')}</optgroup>`;
+    if (!filhas.length) return '';
+    return `<optgroup label="${p.icone || ''} ${p.nome}">${filhas.map(f => `<option value="${f.id}">${f.icone || ''} ${f.nome}</option>`).join('')}</optgroup>`;
   }).join('');
   _orcAModal(`
-    <h3 style="margin:0 0 12px;font-size:17px;">Incluir categoria na grade</h3>
+    <h3 style="margin:0 0 12px;font-size:17px;">Incluir subcategoria na grade</h3>
     <select id="orcA-incluir" style="margin-bottom:14px;">
       <option value="">Escolha…</option>
       <optgroup label="── 📉 DESPESAS ──"></optgroup>${opcoes('despesa')}
@@ -6156,7 +6434,7 @@ function orcAAbrirIncluir() {
 }
 function orcAIncluir() {
   const id = document.getElementById('orcA-incluir').value;
-  if (!id) { toast('Escolha a categoria', 'erro'); return; }
+  if (!id) { toast('Escolha a subcategoria', 'erro'); return; }
   orcAExtras.add(id);
   const c = categorias.find(x => x.id === id);
   if (c?.parent_id) orcAFechadas.delete(c.parent_id);
@@ -6203,18 +6481,26 @@ async function orcAMontar() {
   const substituir = document.querySelector('input[name="orcA-sobrepor"]:checked')?.value === 'tudo';
   const fator = 1 + reaj / 100;
   const validas = new Set(_orcACategoriasValidas().map(c => c.id));
-  const alvo = {};   // catId → [13]
-  const por = (cat, m, v) => { if (!validas.has(cat) || !(v > 0)) return; (alvo[cat] = alvo[cat] || Array(13).fill(0))[m] = Math.round(v * 100) / 100; };
+  const alvo = {}, alvoConta = {};   // catId → [13] valores / contas
+  const por = (cat, m, v, conta = null) => {
+    if (!validas.has(cat) || !(v > 0)) return;
+    (alvo[cat] = alvo[cat] || Array(13).fill(0))[m] = Math.round(v * 100) / 100;
+    (alvoConta[cat] = alvoConta[cat] || Array(13).fill(null))[m] = conta && conta !== idContaPrincipal() ? conta : null;
+  };
 
   toast('Montando…', 'ok');
   if (base !== 'branco') {
     const dAnt = await _orcACarregar(ant);
     if (base === 'copiar') {
       for (const [cat, arr] of Object.entries(dAnt.plan)) {
-        let ultimo = 0;
-        for (let m = 1; m <= 12; m++) if (arr[m]) ultimo = arr[m];
-        let corrente = 0;
-        for (let m = 1; m <= 12; m++) { if (arr[m]) corrente = arr[m]; por(cat, m, (arr[m] || corrente || ultimo) * fator); }
+        const ac = dAnt.planConta[cat] || [];
+        let ultimo = 0, ultimoC = null;
+        for (let m = 1; m <= 12; m++) if (arr[m]) { ultimo = arr[m]; ultimoC = ac[m]; }
+        let corrente = 0, correnteC = null;
+        for (let m = 1; m <= 12; m++) {
+          if (arr[m]) { corrente = arr[m]; correnteC = ac[m]; }
+          por(cat, m, (arr[m] || corrente || ultimo) * fator, arr[m] ? ac[m] : (corrente ? correnteC : ultimoC));
+        }
       }
     } else {
       const mesesComDados = new Set();
@@ -6230,7 +6516,7 @@ async function orcAMontar() {
     for (let m = 1; m <= 12; m++) {
       const itens = await _orcFixosDoMes(ano, m);
       const rowsMes = Object.entries(alvo).filter(([, a]) => a[m]).map(([cat, a]) => ({ categoria_id: cat, valor_planejado: a[m] }));
-      for (const b of _orcAnalisarFixos(itens, rowsMes)) if (b.status !== 'ok') por(b.alvo, m, b.fixo);
+      for (const b of _orcAnalisarFixos(itens, rowsMes)) if (b.status !== 'ok') por(b.alvo, m, b.fixo, b.conta || alvoConta[b.alvo]?.[m] || null);
     }
   }
   const uid = (await sb.auth.getUser()).data.user.id;
@@ -6238,7 +6524,7 @@ async function orcAMontar() {
   for (const [cat, arr] of Object.entries(alvo)) for (let m = 1; m <= 12; m++) {
     if (!arr[m]) continue;
     if (!substituir && _orcA.plan[cat]?.[m]) continue;
-    linhas.push({ user_id: uid, categoria_id: cat, mes: m, ano, valor_planejado: arr[m] });
+    linhas.push({ user_id: uid, categoria_id: cat, mes: m, ano, valor_planejado: arr[m], conta_id: alvoConta[cat]?.[m] || null });
   }
   if (!linhas.length) { toast('Nada para preencher', 'erro'); return; }
   for (let i = 0; i < linhas.length; i += 500) {
@@ -6369,7 +6655,7 @@ async function renderizarOrcamento() {
           html += `
             <div style="cursor:pointer;padding:10px 12px;background:#f0fdf4;border-radius:8px;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'receita')">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
+                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
                 <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? (pctSReal>=100?'#059669':pctSReal>=60?'#f59e0b':'#dc2626') : '#94a3b8'};">
                   ${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}
                 </div>
@@ -6487,7 +6773,7 @@ async function renderizarOrcamento() {
           htmlDesp += `
             <div style="cursor:pointer;padding:10px 12px;background:#f8fafc;border-radius:8px;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'despesa')">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
+                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
                 <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? corS : '#94a3b8'};">
                   ${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}
                 </div>
@@ -6575,8 +6861,12 @@ function atualizarSubcategoriasOrcamento() {
   if (!catId) { subGroup.classList.add('hidden'); return; }
   const holIds = idsCategoriasHolerite();
   const subs = categorias.filter(c => c.parent_id === catId && !holIds.has(c.id) && !categoriaForaDoControle(c.id));
-  if (subs.length === 0) { subGroup.classList.add('hidden'); return; }
-  subSel.innerHTML = '<option value="">Nenhuma (orçar a categoria toda)</option>';
+  if (subs.length === 0) {
+    subSel.innerHTML = '<option value="">Esta categoria não tem subcategoria — crie uma em Configurações</option>';
+    subGroup.classList.remove('hidden');
+    return;
+  }
+  subSel.innerHTML = '<option value="">Selecione a subcategoria…</option>';
   subs.forEach(c => {
     const opt = document.createElement('option');
     opt.value = c.id;
@@ -6637,8 +6927,28 @@ async function alternarDetalheOrc(el, catId, incluirSubs, tipo) {
       <b style="color:${cor};">${R$(total)}</b></div>`;
 }
 
-function abrirModalOrcamento(catId = '', valor = '') {
+// Seletor de conta do orçamento: conta principal primeiro (padrão)
+function popularSelectContaOrc(selId, contaId) {
+  const sel = document.getElementById(selId);
+  if (!sel) return;
+  const principal = idContaPrincipal();
+  const ativas = (contas || []).filter(c => c.ativo !== false)
+    .sort((a, b) => (b.id === principal) - (a.id === principal) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  sel.innerHTML = ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}${c.id === principal ? ' (principal)' : ''}</option>`).join('');
+  sel.value = contaId && ativas.some(c => c.id === contaId) ? contaId : (principal || ativas[0]?.id || '');
+}
+// Etiqueta da conta prevista na lista mensal (só quando não é a principal)
+function _tagContaOrc(o) {
+  if (!o?.conta_id || o.conta_id === idContaPrincipal()) return '';
+  const c = contas.find(x => x.id === o.conta_id);
+  return c ? ` <span style="font-size:10px;font-weight:600;color:#7c3aed;background:#f5f3ff;border-radius:999px;padding:1px 6px;">🏦 ${c.nome}</span>` : '';
+}
+// Conta prevista do valor orçado (sem conta = principal)
+function contaDoOrcamento(o) { return o?.conta_id || idContaPrincipal(); }
+
+function abrirModalOrcamento(catId = '', valor = '', contaId = null) {
   popularSelectCategoriasOrcamento();
+  popularSelectContaOrc('orc-conta', contaId);
   if (catId) {
     // Verifica se catId é uma subcategoria
     const cat = categorias.find(c => c.id === catId);
@@ -6656,8 +6966,11 @@ function abrirModalOrcamento(catId = '', valor = '') {
   abrirModal('modal-orcamento');
 }
 
-function editarOrcamento(id, catId, valor, parentId = null) {
+async function editarOrcamento(id, catId, valor, parentId = null) {
   popularSelectCategoriasOrcamento();
+  let contaId = null;
+  try { const { data } = await sb.from('orcamento').select('conta_id').eq('id', id).maybeSingle(); contaId = data?.conta_id || null; } catch (e) {}
+  popularSelectContaOrc('orc-conta', contaId);
   const subSel = document.getElementById('orc-subcategoria');
   if (parentId) {
     document.getElementById('orc-categoria').value = parentId;
@@ -6674,11 +6987,14 @@ function editarOrcamento(id, catId, valor, parentId = null) {
 async function salvarOrcamento() {
   const catId = document.getElementById('orc-categoria').value;
   const subId = document.getElementById('orc-subcategoria').value;
-  const categoriaFinal = subId || catId;
+  const categoriaFinal = subId;
   const valor = parseFloat(document.getElementById('orc-valor').value);
-  if (!categoriaFinal || !valor) { toast('Preencha categoria e valor', 'erro'); return; }
+  if (!catId) { toast('Escolha a categoria', 'erro'); return; }
+  if (!subId) { toast('Escolha a subcategoria — o orçamento é sempre na subcategoria', 'erro'); return; }
+  if (!valor) { toast('Informe o valor', 'erro'); return; }
+  const contaOrc = document.getElementById('orc-conta')?.value || null;
   const uid = (await sb.auth.getUser()).data.user.id;
-  const { error } = await sb.from('orcamento').upsert({ user_id: uid, categoria_id: categoriaFinal, mes: mesAtual, ano: anoAtual, valor_planejado: valor }, { onConflict: 'user_id,categoria_id,mes,ano' });
+  const { error } = await sb.from('orcamento').upsert({ user_id: uid, categoria_id: categoriaFinal, mes: mesAtual, ano: anoAtual, valor_planejado: valor, conta_id: contaOrc === idContaPrincipal() ? null : contaOrc }, { onConflict: 'user_id,categoria_id,mes,ano' });
   if (error) { toast('Erro ao salvar', 'erro'); return; }
   toast('Orçamento salvo!', 'ok');
   fecharModal('modal-orcamento');
@@ -6691,7 +7007,7 @@ async function copiarOrcamentoMesAnterior() {
   const uid = (await sb.auth.getUser()).data.user.id;
   const { data: ant } = await sb.from('orcamento').select('*').eq('mes', mesAnt).eq('ano', anoAnt);
   if (!ant || ant.length === 0) { toast('Nenhum orçamento no mês anterior', 'erro'); return; }
-  const inserts = ant.map(o => ({ user_id: uid, categoria_id: o.categoria_id, mes: mesAtual, ano: anoAtual, valor_planejado: o.valor_planejado }));
+  const inserts = ant.map(o => ({ user_id: uid, categoria_id: o.categoria_id, mes: mesAtual, ano: anoAtual, valor_planejado: o.valor_planejado, conta_id: o.conta_id || null }));
   await sb.from('orcamento').upsert(inserts, { onConflict: 'user_id,categoria_id,mes,ano' });
   toast('Orçamento copiado!', 'ok');
   fecharModal('modal-orcamento');
@@ -7619,7 +7935,7 @@ async function renderizarExtrato(opts = {}) {
   const qtdTotal = lancamentos.length;
   const qtdConf = lancamentos.filter(l => l.conciliado).length;
   const pctConf = qtdTotal > 0 ? Math.round(qtdConf / qtdTotal * 100) : 0;
-  const valorFaltante = lancamentos.filter(l => !l.conciliado).reduce((s, l) => s + Number(l.valor), 0);
+  const valorFaltante = lancamentos.filter(l => !l.conciliado).reduce((s, l) => s + Math.abs(Number(l.valor)), 0);
 
   // Fluxo do mês e previsão de saldo (mesmo cálculo usado na tela de Início)
   let htmlPrevisao = '';
@@ -7697,8 +8013,9 @@ async function renderizarExtrato(opts = {}) {
 
       const rateiosNoDia = new Set();
       grupo.forEach(l => {
-        const isReceita = l.tipo === 'receita';
-        const cor = isReceita ? '#059669' : '#dc2626';
+        const efeito = efeitoSaldo(l);
+        const isReceita = efeito >= 0;
+        const cor = ehTransfConta(l) ? (isReceita ? '#7c3aed' : '#7c3aed') : (isReceita ? '#059669' : '#dc2626');
         const prefix = isReceita ? '+' : '-';
 
         // Rateio: uma linha consolidada (valor total), abre pop-up de consulta
@@ -7727,13 +8044,17 @@ async function renderizarExtrato(opts = {}) {
           return;
         }
 
-        const ehPgtoFatura = l.tipo === 'transferencia';
-        const icone = ehPgtoFatura ? '💳' : (l.categorias?.icone || (isReceita ? '💰' : '💸'));
+        const ehTransf = ehTransfConta(l);
+        const ehPgtoFatura = l.tipo === 'transferencia' && !ehTransf;
+        const icone = ehTransf ? '↔️' : ehPgtoFatura ? '💳' : (l.categorias?.icone || (isReceita ? '💰' : '💸'));
         const conf = !!l.conciliado;
-        const sub = ehPgtoFatura
+        const notaT = ehTransf ? String(l.observacao || '').replace(/^__transf__\s*·?\s*/, '') : '';
+        const sub = ehTransf
+          ? `Transferência entre contas${notaT ? ' · ' + notaT : ''}${conf ? ' · conferido' : ''}`
+          : ehPgtoFatura
           ? `Pagamento de fatura${conf ? ' · conferido' : ''}`
           : `${l.categorias?.nome || 'Sem categoria'}${l.favorecidos ? ' · ' + l.favorecidos.nome : ''}${conf ? ' · conferido' : ''}`;
-        const acaoClique = ehPgtoFatura ? `excluirPagamentoFatura('${l.id}')` : `editarLancamento('${l.id}')`;
+        const acaoClique = ehTransf ? `editarTransferencia('${l.transf_grupo_id}')` : ehPgtoFatura ? `excluirPagamentoFatura('${l.id}')` : `editarLancamento('${l.id}')`;
         htmlLanc += `
           <div class="item-row" onclick="${acaoClique}" style="cursor:pointer;padding:12px 16px;${conf ? 'background:#ecfdf5;' : ''}">
             <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
@@ -7746,7 +8067,7 @@ async function renderizarExtrato(opts = {}) {
                 <div style="font-size:12px;color:#94a3b8;">${sub}</div>
               </div>
             </div>
-            <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:600;color:${cor};">${prefix} ${R$(l.valor)}</div>
+            <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:600;color:${cor};">${prefix} ${R$(Math.abs(Number(l.valor)))}</div>
           </div>`;
       });
 
@@ -7773,6 +8094,10 @@ async function renderizarExtrato(opts = {}) {
       <div style="margin-top:10px;border-top:1px solid #f1f5f9;padding-top:10px;font-size:12px;color:#94a3b8;text-align:center;">
         Saldo anterior ao mês: ${R$(saldoAnteriorMes)}
       </div>
+    </div>
+    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
+      <button type="button" onclick="abrirTransferencia({ origem: '${conta.id}' })" style="flex:1;min-width:140px;background:#f5f3ff;color:#6d28d9;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;">↔ Transferir</button>
+      ${(conta.tipo === 'investimento' || conta.tipo === 'poupanca') ? `<button type="button" onclick="abrirAtualizarSaldo('${conta.id}')" style="flex:1;min-width:140px;background:#ecfdf5;color:#047857;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;">📈 Atualizar saldo</button>` : ''}
     </div>
     ${htmlPrevisao}
     ${qtdTotal > 0 ? `
@@ -7833,8 +8158,11 @@ async function calcularFluxoMes(conta, pre = {}) {
   const soma = arr => arr.reduce((t, l) => t + Number(l.valor), 0);
 
   // Dinheiro de terceiros: fora do resultado, mas dentro do saldo
-  const doMes = lancamentos.filter(l => !categoriaForaDoControle(l.categoria_id));
-  const terc = lancamentos.filter(l => categoriaForaDoControle(l.categoria_id));
+  // Transferências entre contas também ficam fora do resultado (só mexem no saldo)
+  const transfs = lancamentos.filter(l => ehTransfConta(l));
+  const transfLiq = transfs.reduce((t, l) => t + efeitoSaldo(l), 0);
+  const doMes = lancamentos.filter(l => !categoriaForaDoControle(l.categoria_id) && !ehTransfConta(l));
+  const terc = lancamentos.filter(l => categoriaForaDoControle(l.categoria_id) && !ehTransfConta(l));
   const tercLiq = terc.reduce((t, l) => t + (l.tipo === 'receita' ? 1 : -1) * Number(l.valor), 0);
 
   // Realizado x agendado
@@ -7868,7 +8196,7 @@ async function calcularFluxoMes(conta, pre = {}) {
   const recOrcPrev = [], despOrcPrev = [];
   if (!mesPassado) {
     const [{ data: orc }, { data: lancTodos }] = await Promise.all([
-      sb.from('orcamento').select('categoria_id, valor_planejado').eq('mes', mesAtual).eq('ano', anoAtual),
+      sb.from('orcamento').select('categoria_id, valor_planejado, conta_id').eq('mes', mesAtual).eq('ano', anoAtual),
       sb.from('lancamentos').select('valor, categoria_id, observacao').gte('data', inicioMes).lte('data', fimMes)
     ]);
     const holIds = idsCategoriasHolerite();
@@ -7882,8 +8210,7 @@ async function calcularFluxoMes(conta, pre = {}) {
       const cat = categorias.find(c => c.id === o.categoria_id);
       if (!cat) continue;
       const pai = cat.parent_id ? categorias.find(c => c.id === cat.parent_id) : null;
-      const contaCat = cat.conta_padrao_id || pai?.conta_padrao_id || contaPrincipalId;
-      if (contaCat !== conta.id) continue;
+      if ((o.conta_id || contaPrincipalId) !== conta.id) continue;   // conta prevista no orçamento
       const ids = [cat.id, ...(cat.parent_id ? [] : categorias.filter(c => c.parent_id === cat.id).map(c => c.id))];
       const real = ids.reduce((t, id) => t + (realPorCat[id] || 0), 0);
       const falta = Number(o.valor_planejado) - real;
@@ -7898,10 +8225,10 @@ async function calcularFluxoMes(conta, pre = {}) {
   ent.total = ent.real + ent.agen + ent.prev;
   sai.total = sai.real + sai.agen + sai.prev;
   const resultado = ent.total - sai.total;
-  const saldoPrevisto = saldoAnteriorMes + resultado + tercLiq;
+  const saldoPrevisto = saldoAnteriorMes + resultado + tercLiq + transfLiq;
   const colchao = Number(conta.colchao_minimo || 0);
 
-  const f = { conta, ent, sai, resultado, saldoAnteriorMes, saldoPrevisto, colchao, tercLiq, temTerceiros: terc.length > 0,
+  const f = { conta, ent, sai, resultado, saldoAnteriorMes, saldoPrevisto, colchao, tercLiq, temTerceiros: terc.length > 0, transfLiq, temTransf: transfs.length > 0,
               faturasPrev, recOrcPrev, despOrcPrev, mesPassado, mesCorrente, mesFuturo };
   f.selo = seloSituacao(f);
   return f;
@@ -7978,6 +8305,7 @@ function htmlCardFluxo(f) {
         <div style="display:flex;justify-content:space-between;font-size:13px;color:#64748b;"><span>Saldo no início do mês</span><span>${R$(f.saldoAnteriorMes)}</span></div>
         <div style="display:flex;justify-content:space-between;font-size:13px;color:#64748b;"><span>Resultado do mês</span><span>${sinal(f.resultado)}</span></div>
         ${f.temTerceiros ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#0369a1;"><span>🤝 Recursos de terceiros</span><span>${sinal(f.tercLiq)}</span></div>` : ''}
+        ${f.temTransf ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#6d28d9;"><span>↔ Transferências entre contas</span><span>${sinal(f.transfLiq)}</span></div>` : ''}
         <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-top:6px;">
           <span>${f.mesPassado ? 'Saldo final' : 'Projeção de saldo em ' + ultimo}</span>
           <span style="color:${f.saldoPrevisto >= 0 ? '#059669' : '#dc2626'};">${R$(f.saldoPrevisto)}</span>
@@ -9365,26 +9693,6 @@ function _prepararForaControle(marcado, parentId, fundoAtual = '') {
   }
 }
 
-// Conta efetiva da categoria: a dela, senão a da categoria-pai, senão nenhuma (= conta principal)
-function contaDaCategoria(catId) {
-  const c = (categorias || []).find(x => x.id === catId);
-  if (!c) return null;
-  if (c.conta_padrao_id) return c.conta_padrao_id;
-  const pai = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
-  return pai?.conta_padrao_id || null;
-}
-function _prepararContaCategoria(contaId, parentId) {
-  const sel = document.getElementById('cat-conta');
-  if (!sel) return;
-  const ativas = (contas || []).filter(c => c.ativo !== false);
-  const principal = contas.find(c => c.id === idContaPrincipal());
-  const pai = parentId ? categorias.find(x => x.id === parentId) : null;
-  const herd = pai?.conta_padrao_id ? contas.find(c => c.id === pai.conta_padrao_id) : null;
-  const rotPadrao = parentId ? `Mesma da categoria (${(herd || principal)?.nome || 'conta principal'})` : `Conta principal (${principal?.nome || '—'})`;
-  sel.innerHTML = `<option value="">${rotPadrao}</option>` + ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
-  sel.value = contaId || '';
-}
-
 function abrirModalCategoria(tipoDefault = 'despesa') {
   document.getElementById('cat-id').value = '';
   document.getElementById('modal-cat-titulo').textContent = 'Nova Categoria';
@@ -9393,7 +9701,6 @@ function abrirModalCategoria(tipoDefault = 'despesa') {
   document.getElementById('cat-icone-preview').textContent = '📁';
   document.getElementById('cat-holerite-tipo').value = '';
   _prepararForaControle(false, null);
-  _prepararContaCategoria(null, null);
   document.getElementById('cat-btn-excluir').classList.add('hidden');
   document.getElementById('cat-tipo-group').classList.remove('hidden');
   document.getElementById('cat-parent-group').classList.add('hidden');
@@ -9429,8 +9736,6 @@ function abrirNovaSubcategoria(parentId, tipo) {
     sel.appendChild(opt);
   });
   if (parentId) sel.value = parentId;
-  _prepararContaCategoria(null, parentId);
-  sel.onchange = () => _prepararContaCategoria(document.getElementById('cat-conta').value, sel.value);
   renderEmojiGrid(tipo, '📁');
   abrirModal('modal-categoria');
 }
@@ -9469,8 +9774,6 @@ async function editarCategoria(id) {
     setCatTipo(c.tipo);
   }
   document.getElementById('cat-holerite-tipo').value = c.holerite_tipo || '';
-  _prepararContaCategoria(c.conta_padrao_id || null, c.parent_id || null);
-  if (c.parent_id) document.getElementById('cat-parent').onchange = e => _prepararContaCategoria(document.getElementById('cat-conta').value, e.target.value);
   renderEmojiGrid(c.tipo, icone);
   abrirModal('modal-categoria');
 }
@@ -9490,8 +9793,6 @@ async function salvarCategoria() {
   const extra = {};
   const chkFora = document.getElementById('cat-fora-controle');
   if ((categorias[0] && 'fora_do_controle' in categorias[0]) && chkFora && !chkFora.disabled) extra.fora_do_controle = chkFora.checked;
-  const selConta = document.getElementById('cat-conta');
-  if (selConta && categorias[0] && 'conta_padrao_id' in categorias[0]) extra.conta_padrao_id = selConta.value || null;
   const inpFundo = document.getElementById('cat-fundo');
   if ((categorias[0] && 'fundo' in categorias[0]) && inpFundo && !inpFundo.disabled) {
     extra.fundo = (chkFora && chkFora.checked && inpFundo.value.trim()) ? inpFundo.value.trim() : null;
@@ -9515,7 +9816,15 @@ async function salvarCategoria() {
     const { data, error } = await sb.from('categorias').insert({ user_id: uid, nome, icone, tipo, parent_id: parentId, ...extra }).select().single();
     if (error) { toast('Erro ao salvar', 'erro'); return; }
     newId = data?.id;
-    toast('Categoria criada!', 'ok');
+    // Regra: toda categoria tem subcategoria (o orçamento é sempre na subcategoria).
+    // Categoria nova já nasce com uma subcategoria de mesmo nome — dá para renomear depois.
+    if (!parentId && newId) {
+      const { data: sub } = await sb.from('categorias').insert({ user_id: uid, nome, icone, tipo, parent_id: newId, ...extra }).select('id').single();
+      window._subCriadaJunto = sub?.id || null;
+      toast(`Categoria criada, com a subcategoria "${nome}"`, 'ok');
+    } else {
+      toast('Categoria criada!', 'ok');
+    }
   }
   await carregarCategorias();
   fecharModal('modal-categoria');
@@ -9528,6 +9837,8 @@ async function salvarCategoria() {
     document.getElementById('lanc-categoria').value = parentId || newId;
     atualizarSubcategorias();
     if (parentId) document.getElementById('lanc-subcategoria').value = newId;
+    else if (window._subCriadaJunto) document.getElementById('lanc-subcategoria').value = window._subCriadaJunto;
+    window._subCriadaJunto = null;
     return;
   }
   // Callback de importacao
