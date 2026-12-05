@@ -274,8 +274,9 @@
   <div id="page-orcamento" class="page">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
       <h2 style="font-size:18px;font-weight:700;margin:0;">Orçamento</h2>
-      <button class="btn-primary" style="width:auto;padding:8px 16px;" onclick="abrirModalOrcamento()">+ Definir</button>
+      <button id="orc-btn-definir" class="btn-primary" style="width:auto;padding:8px 16px;" onclick="abrirModalOrcamento()">+ Definir</button>
     </div>
+    <div id="orc-abas"></div>
     <div id="orcamento-content"><div class="spinner"></div></div>
   </div>
 
@@ -1408,10 +1409,10 @@ function abrirModal(id) { document.getElementById(id).classList.remove('hidden')
 // e o botão fica desabilitado com "Salvando…".
 // ============================================================
 const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancamentoRateio','salvarFavorecido','salvarGrupo',
-  'salvarCartao','salvarConta','salvarMeta','salvarAporte','salvarHolerite','salvarOrcamento','salvarPercPoupanca','salvarMesesRec',
+  'salvarCartao','salvarConta','salvarMeta','salvarAporte','salvarHolerite','salvarOrcamento','salvarPercPoupanca','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','aplicarMes','excluirSelecionados',
-  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos'];
+  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar'];
 const _gravando = new Set();
 function _protegerCliqueDuplo(nome) {
   const original = window[nome];
@@ -1694,23 +1695,28 @@ async function projetarContas(contaId, { hoje, de, ate }) {
       mesesJanela.push({ ym, y: d.getFullYear(), m: d.getMonth() + 1 });
     }
 
-    // 2) Recorrências ainda não geradas
+    // 2) Recorrências ainda não lançadas (puladas no mês ficam de fora)
     const jaGerada = new Set(geradas.map(g => g.recorrencia_id + '|' + g.data.slice(0, 7)));
+    const puladasCf = await _recPuladasSet();
     const recNoCartao = {};
     for (const r of (recorrencias || [])) {
       if (r.ativa === false) continue;
       const alvoConta = r.conta_id || (r.cartao_id ? null : principal);
       for (const { ym, m } of mesesJanela) {
         if (Array.isArray(r.meses) && r.meses.length && !r.meses.includes(m)) continue;
-        if (jaGerada.has(r.id + '|' + ym)) continue;
-        const dataR = `${ym}-${String(Math.min(Number(r.dia_do_mes) || 1, 28)).padStart(2, '0')}`;
-        if (dataR < hoje) continue;
+        if (jaGerada.has(r.id + '|' + ym) || puladasCf.has(r.id + '|' + ym)) continue;
+        const dataOrig = `${ym}-${String(Math.min(Number(r.dia_do_mes) || 1, 28)).padStart(2, '0')}`;
+        // Atrasada (do mês atual, ainda não lançada): entra hoje, com aviso
+        const atrasada = dataOrig < hoje;
+        if (atrasada && ym !== hoje.slice(0, 7)) continue;
+        const dataR = atrasada ? hoje : dataOrig;
         const nome = r.favorecidos?.nome || r.categorias?.nome || (r.tipo === 'receita' ? 'Receita' : 'Despesa');
         if (r.cartao_id) {
           if (!cartoesConta.some(c => c.id === r.cartao_id)) continue;
           (recNoCartao[r.cartao_id + '|' + ym] = recNoCartao[r.cartao_id + '|' + ym] || []).push({ nome: nome + ' (recorrência)', valor: Number(r.valor) });
         } else if (alvoConta === contaId && dataR <= ate) {
           eventos.push({ data: dataR, valor: (r.tipo === 'receita' ? 1 : -1) * Number(r.valor), tipoEv: 'prevista', realizado: false,
+            vencida: atrasada, vencOriginal: dataOrig, lancar: { id: r.id, y: Number(ym.slice(0, 4)), m: Number(ym.slice(5, 7)) },
             nome, sub: [r.categorias?.nome, (Array.isArray(r.meses) && r.meses.length && r.meses.length < 12) ? resumoMeses(r.meses) : ''].filter(Boolean).join(' • '),
             terceiros: terc(r.categoria_id) });
         }
@@ -1770,7 +1776,8 @@ async function projetarContas(contaId, { hoje, de, ate }) {
     menor, soPassado: !futuro.length, soFuturo: de > hoje,
     primeiroNegativo: futuro.find(d => d.saldo < 0),
     primeiroAbaixoColchao: colchao > 0 ? futuro.find(d => d.saldo < colchao) : null,
-    temVencida: eventos.some(e => e.vencida)
+    temVencida: eventos.some(e => e.vencida && e.tipoEv === 'fatura'),
+    recAtrasadas: eventos.filter(e => e.vencida && e.tipoEv === 'prevista').length
   };
 }
 
@@ -1826,14 +1833,15 @@ async function renderizarContasFuturas() {
 
   const cor = v => v < 0 ? '#dc2626' : (d.colchao > 0 && v < d.colchao ? '#b45309' : '#0f766e');
   const rotIni = d.de === d.hoje ? 'Saldo hoje' : `Saldo em ${_cfBR(_cfAddDias(d.de, -1))}`;
-  const rotFim = `Saldo ${d.soPassado ? '' : 'previsto '}em ${_cfBR(d.ate)}`;
+  const rotFim = d.soPassado ? `Saldo em ${_cfBR(d.ate)}` : `Projeção de saldo em ${_cfBR(d.ate)}`;
   const prev = (v) => (!d.soPassado && !d.soFuturo && v > 0) ? `<div style="font-size:11px;color:#94a3b8;">${R$(v)} ainda previsto</div>` : '';
   let alerta = '';
   if (d.soPassado) alerta = `<div class="cf-alerta" style="background:#f1f5f9;color:#475569;">Período encerrado — tudo aqui já aconteceu.</div>`;
   else if (v.primeiroNegativo) alerta = `<div class="cf-alerta" style="background:#fee2e2;color:#991b1b;">🔴 Em <b>${_cfBR(v.primeiroNegativo.data)}</b> o saldo fica <b>negativo</b> (${R$(v.primeiroNegativo.saldo)}).</div>`;
-  else if (v.primeiroAbaixoColchao) alerta = `<div class="cf-alerta" style="background:#fef3c7;color:#92400e;">🟡 Em <b>${_cfBR(v.primeiroAbaixoColchao.data)}</b> o saldo fica abaixo do colchão de ${R$(d.colchao)} (${R$(v.primeiroAbaixoColchao.saldo)}).</div>`;
-  else alerta = `<div class="cf-alerta" style="background:#d1fae5;color:#065f46;">🟢 O saldo fica ${d.colchao > 0 ? 'acima do colchão' : 'positivo'} até ${_cfBR(d.ate)}.</div>`;
+  else if (v.primeiroAbaixoColchao) alerta = `<div class="cf-alerta" style="background:#fef3c7;color:#92400e;">🟡 Em <b>${_cfBR(v.primeiroAbaixoColchao.data)}</b> o saldo fica abaixo do saldo limite de segurança de ${R$(d.colchao)} (${R$(v.primeiroAbaixoColchao.saldo)}).</div>`;
+  else alerta = `<div class="cf-alerta" style="background:#d1fae5;color:#065f46;">🟢 O saldo fica ${d.colchao > 0 ? 'acima do saldo limite de segurança' : 'positivo'} até ${_cfBR(d.ate)}.</div>`;
   if (d.temVencida) alerta += `<div class="cf-alerta" style="background:#fff7ed;color:#9a3412;">⚠️ Há fatura com vencimento passado sem pagamento registrado — ela foi colocada em hoje.</div>`;
+  if (d.recAtrasadas) alerta += `<div class="cf-alerta" style="background:#fff7ed;color:#9a3412;">⚠️ ${d.recAtrasadas} recorrência${d.recAtrasadas > 1 ? 's' : ''} do mês ainda não lançada${d.recAtrasadas > 1 ? 's' : ''} — colocada${d.recAtrasadas > 1 ? 's' : ''} em hoje. Toque para lançar.</div>`;
   const linhaHoje = (d.saldoHoje !== null && d.de < d.hoje && !d.soPassado)
     ? `<div style="margin-top:8px;font-size:12px;color:#64748b;">Hoje (${_cfBR(d.hoje)}): <b style="color:${cor(d.saldoHoje)};">${R$(d.saldoHoje)}</b></div>` : '';
 
@@ -1841,12 +1849,12 @@ async function renderizarContasFuturas() {
     <div class="card" style="padding:16px;margin-bottom:12px;">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
         <div><div class="cf-rot">${d.soFuturo ? `Saldo em ${_cfBR(_cfAddDias(d.de, -1))}` : 'Saldo hoje'}</div><div class="cf-val" style="color:${cor(v.saldoInicio)};">${R$(v.saldoInicio)}</div></div>
-        <div><div class="cf-rot">Saldo previsto em ${_cfBR(d.ate)}</div><div class="cf-val" style="color:${cor(v.saldoFinal)};">${R$(v.saldoFinal)}</div></div>
+        <div><div class="cf-rot">Projeção de saldo em ${_cfBR(d.ate)}</div><div class="cf-val" style="color:${cor(v.saldoFinal)};">${R$(v.saldoFinal)}</div></div>
         <div><div class="cf-rot">↓ Falta pagar</div><div class="cf-val" style="font-size:15px;color:#dc2626;">${R$(v.saidasPrev)}</div></div>
         <div><div class="cf-rot">↑ Falta receber</div><div class="cf-val" style="font-size:15px;color:#059669;">${R$(v.entradasPrev)}</div></div>
       </div>
       <div style="margin-top:8px;font-size:12px;color:#64748b;">${nFalta} ${nFalta === 1 ? 'item pendente' : 'itens pendentes'} até ${_cfBR(d.ate)}</div>
-      <div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo previsto: <b style="color:${cor(v.menor.saldo)};">${R$(v.menor.saldo)}</b> em ${_cfBR(v.menor.data)}${d.colchao > 0 ? ` · colchão ${R$(d.colchao)}` : ''}</div>
+      <div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo projetado: <b style="color:${cor(v.menor.saldo)};">${R$(v.menor.saldo)}</b> em ${_cfBR(v.menor.data)}${d.colchao > 0 ? ` · limite de segurança ${R$(d.colchao)}` : ''}</div>
       ${alerta}
     </div>`;
   if (cfSoFalta && d.soPassado) {
@@ -1862,7 +1870,7 @@ async function renderizarContasFuturas() {
         <div><div class="cf-rot">↓ Saídas</div><div class="cf-val" style="font-size:15px;color:#dc2626;">${R$(d.saidas)}</div>${prev(d.saidasPrev)}</div>
       </div>
       ${linhaHoje}
-      ${d.soPassado ? '' : `<div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo previsto: <b style="color:${cor(d.menor.saldo)};">${R$(d.menor.saldo)}</b> em ${_cfBR(d.menor.data)}${d.colchao > 0 ? ` · colchão ${R$(d.colchao)}` : ''}</div>`}
+      ${d.soPassado ? '' : `<div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo projetado: <b style="color:${cor(d.menor.saldo)};">${R$(d.menor.saldo)}</b> em ${_cfBR(d.menor.data)}${d.colchao > 0 ? ` · limite de segurança ${R$(d.colchao)}` : ''}</div>`}
       ${alerta}
     </div>`) + `
     <div id="cf-sugestoes"></div>
@@ -1936,7 +1944,7 @@ function _cfSvgGrafico(d) {
   const iMenor = d.soPassado ? -1 : d.dias.indexOf(d.menor);
   const linhaZero = (min < 0 && max > 0) ? `<line x1="${pl}" x2="${W - pr}" y1="${y(0)}" y2="${y(0)}" stroke="#dc2626" stroke-dasharray="4 4" stroke-width="1"/>` : '';
   const linhaColchao = (d.colchao > min && d.colchao < max) ? `<line x1="${pl}" x2="${W - pr}" y1="${y(d.colchao)}" y2="${y(d.colchao)}" stroke="#f59e0b" stroke-dasharray="6 4" stroke-width="1.2"/>
-    <text x="${W - pr}" y="${y(d.colchao) - 4}" text-anchor="end" font-size="10" fill="#b45309">colchão</text>` : '';
+    <text x="${W - pr}" y="${y(d.colchao) - 4}" text-anchor="end" font-size="10" fill="#b45309">limite de segurança</text>` : '';
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;touch-action:pan-y;" id="cf-svg">
     ${marcas}${ticks}${linhaZero}${linhaColchao}${marcaHoje}
     <path d="${area}" fill="#4f46e5" fill-opacity="0.07"/>
@@ -2031,7 +2039,7 @@ function _cfHtmlCalendario(d) {
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">${cel}</div>
     <div style="display:flex;gap:12px;flex-wrap:wrap;font-size:10px;color:#64748b;margin-top:8px;">
       ${cfSoFalta ? '' : `<span><span style="display:inline-block;width:10px;height:10px;background:#f1f5f9;border-radius:2px;"></span> já aconteceu</span>`}
-      <span><span style="display:inline-block;width:10px;height:10px;background:#fef3c7;border-radius:2px;"></span> abaixo do colchão</span>
+      <span><span style="display:inline-block;width:10px;height:10px;background:#fef3c7;border-radius:2px;"></span> abaixo do limite de segurança</span>
       <span><span style="display:inline-block;width:10px;height:10px;background:#fee2e2;border-radius:2px;"></span> saldo negativo</span>
       <span><span style="display:inline-block;width:10px;height:3px;background:#dc2626;vertical-align:middle;"></span> mais forte = dia mais pesado</span>
     </div>`;
@@ -2047,7 +2055,7 @@ function cfSelecionarDia(iso) {
 
 // ---------- Lista por data ----------
 const _CF_TIPOS = {
-  fatura: { ic: '💳', rot: 'Fatura' }, prevista: { ic: '🔁', rot: 'Recorrência prevista' },
+  fatura: { ic: '💳', rot: 'Fatura' }, prevista: { ic: '🔁', rot: 'Recorrência a lançar · toque para lançar' },
   recorrencia: { ic: '🔁', rot: 'Recorrência' }, parcela: { ic: '🧾', rot: 'Parcela' },
   agendado: { ic: '📅', rot: 'Agendado' }, pgto: { ic: '💳', rot: 'Pagamento de fatura' }
 };
@@ -2078,6 +2086,8 @@ function _cfHtmlLista(d) {
           ${e.itens.map(i => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#475569;padding:2px 0;">
             <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_cfEsc(i.nome)}</span><span style="white-space:nowrap;">${R$(i.valor)}</span></div>`).join('')}
         </div>`;
+      } else if (e.lancar) {
+        clique = `onclick="lancarRecorrencia('${e.lancar.id}', ${e.lancar.y}, ${e.lancar.m})"`;
       } else if (e.id) {
         clique = `onclick="editarLancamento('${e.id}')"`;
       }
@@ -2817,8 +2827,136 @@ async function excluirRegra(id) {
   renderizarConfig();
 }
 
+// ============================================================
+// RECORRÊNCIAS A LANÇAR
+// Recorrência "Confirmar antes" (padrão) não vira lançamento sozinha: fica pendente no mês
+// até você tocar em Lançar (tela já preenchida, dá para corrigir o valor) ou Pular.
+// Recorrência "Automática" continua sendo gerada no início do mês.
+// ============================================================
+let _lancRecorrenciaId = null;   // recorrência que o lançamento aberto está confirmando
+
+async function _recPuladasSet() {
+  try {
+    const { data, error } = await sb.from('recorrencias_puladas').select('recorrencia_id, ano, mes');
+    if (error) return new Set();
+    return new Set((data || []).map(p => `${p.recorrencia_id}|${p.ano}-${String(p.mes).padStart(2, '0')}`));
+  } catch (e) { return new Set(); }
+}
+
+function _recNome(r) { return r.favorecidos?.nome || r.categorias?.nome || (r.tipo === 'receita' ? 'Receita' : 'Despesa'); }
+function _recDataNoMes(r, ano, mes) { return `${ano}-${String(mes).padStart(2, '0')}-${String(Math.min(Number(r.dia_do_mes) || 1, 28)).padStart(2, '0')}`; }
+
+// Recorrências do mês que ainda não foram lançadas nem puladas
+async function recorrenciasPendentes(ano, mes) {
+  const ym = `${ano}-${String(mes).padStart(2, '0')}`;
+  const ini = `${ym}-01`, fim = `${ym}-${String(ultimoDiaDoMes(ano, mes)).padStart(2, '0')}`;
+  const [{ data: feitos }, puladas] = await Promise.all([
+    sb.from('lancamentos').select('recorrencia_id').not('recorrencia_id', 'is', null).gte('data', ini).lte('data', fim),
+    _recPuladasSet()
+  ]);
+  const jaLancadas = new Set((feitos || []).map(l => l.recorrencia_id));
+  return (recorrencias || [])
+    .filter(r => r.ativa !== false)
+    .filter(r => !(Array.isArray(r.meses) && r.meses.length && !r.meses.includes(mes)))
+    .filter(r => !jaLancadas.has(r.id) && !puladas.has(`${r.id}|${ym}`))
+    .map(r => ({ r, data: _recDataNoMes(r, ano, mes), nome: _recNome(r), valor: Number(r.valor),
+      onde: r.cartao_id ? (cartoes.find(c => c.id === r.cartao_id)?.nome || 'Cartão') : (contas.find(c => c.id === r.conta_id)?.nome || '') }))
+    .sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor);
+}
+
+// Card do Início
+async function htmlCardRecorrenciasALancar() {
+  const h = new Date();
+  if (anoAtual * 100 + mesAtual < h.getFullYear() * 100 + h.getMonth() + 1) return '';   // mês passado: nada a lançar
+  let pend;
+  try { pend = await recorrenciasPendentes(anoAtual, mesAtual); } catch (e) { return ''; }
+  if (!pend.length) return '';
+  const hoje = h.toISOString().slice(0, 10);
+  const totS = pend.filter(p => p.r.tipo !== 'receita').reduce((t, p) => t + p.valor, 0);
+  const totE = pend.filter(p => p.r.tipo === 'receita').reduce((t, p) => t + p.valor, 0);
+  const atrasadas = pend.filter(p => p.data < hoje).length;
+  const linha = (p, oculta) => {
+    const rec = p.r.tipo === 'receita';
+    const atras = p.data < hoje;
+    return `<div class="rec-pend-linha${oculta ? ' hidden' : ''}" style="display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f1f5f9;">
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.r.categorias?.icone || '🔁'} ${p.nome}</div>
+        <div style="font-size:11px;color:${atras ? '#b45309' : '#94a3b8'};">${atras ? '⚠️ atrasada · ' : ''}${p.data.slice(8, 10)}/${p.data.slice(5, 7)}${p.onde ? ' · ' + p.onde : ''}</div>
+      </div>
+      <div style="font-size:13px;font-weight:700;white-space:nowrap;color:${rec ? '#059669' : '#dc2626'};">${rec ? '+' : '−'} ${R$(p.valor)}</div>
+      <button type="button" onclick="lancarRecorrencia('${p.r.id}', ${anoAtual}, ${mesAtual})" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;">Lançar</button>
+      <button type="button" onclick="pularRecorrencia('${p.r.id}', ${anoAtual}, ${mesAtual})" title="Não acontece neste mês" style="background:#f1f5f9;color:#64748b;border:none;border-radius:8px;padding:6px 8px;font-size:12px;cursor:pointer;">Pular</button>
+    </div>`;
+  };
+  const LIM = 6;
+  return `
+    <div class="card" style="padding:16px 18px;margin-bottom:14px;${atrasadas ? 'border-left:4px solid #f59e0b;' : ''}">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+        <div style="font-weight:700;font-size:15px;">🔁 Recorrências a lançar <span style="font-size:12px;color:#64748b;font-weight:600;">(${pend.length})</span></div>
+        ${atrasadas ? `<span style="background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;">${atrasadas} atrasada${atrasadas > 1 ? 's' : ''}</span>` : ''}
+      </div>
+      <div style="font-size:12px;color:#64748b;margin:4px 0 6px;">${totS ? `Saídas ${R$(totS)}` : ''}${totS && totE ? ' · ' : ''}${totE ? `Entradas ${R$(totE)}` : ''} · confira o valor ao lançar</div>
+      ${pend.map((p, i) => linha(p, i >= LIM)).join('')}
+      ${pend.length > LIM ? `<button type="button" onclick="this.parentElement.querySelectorAll('.rec-pend-linha.hidden').forEach(x=>x.classList.remove('hidden'));this.remove();" style="background:none;border:none;color:#4f46e5;font-size:13px;cursor:pointer;padding:8px 0 0;">Ver todas (${pend.length})</button>` : ''}
+    </div>`;
+}
+
+// Abre a tela de lançamento já preenchida com a recorrência
+function lancarRecorrencia(recId, ano, mes) {
+  const r = (recorrencias || []).find(x => x.id === recId);
+  if (!r) { toast('Recorrência não encontrada', 'erro'); return; }
+  abrirModalLancamento();
+  _lancRecorrenciaId = r.id;
+  document.getElementById('modal-lancamento-titulo').textContent = '🔁 Lançar recorrência';
+  document.getElementById('lanc-recorrente-group')?.classList.add('hidden');
+  document.getElementById('lanc-rateio-toggle-group')?.classList.add('hidden');
+  setTipoLancamento(r.tipo);
+  popularSelectCategorias('lanc-categoria', r.tipo);
+  if (r.categoria_id) {
+    const cat = categorias.find(c => c.id === r.categoria_id);
+    if (cat?.parent_id) {
+      document.getElementById('lanc-categoria').value = cat.parent_id;
+      atualizarSubcategorias();
+      document.getElementById('lanc-subcategoria').value = r.categoria_id;
+    } else if (cat) {
+      document.getElementById('lanc-categoria').value = r.categoria_id;
+      atualizarSubcategorias();
+    }
+  }
+  popularSelectFavorecidos('lanc-favorecido', r.favorecido_id || '');
+  popularSelectContas('lanc-conta', r.conta_id || '');
+  const forma = r.forma_pagamento || (r.cartao_id ? 'cartao' : 'pix');
+  setFormaPgto(forma);
+  if (forma === 'cartao' && r.cartao_id) document.getElementById('lanc-cartao').value = r.cartao_id;
+  document.getElementById('lanc-valor').value = Number(r.valor).toFixed(2);
+  document.getElementById('lanc-data').value = _recDataNoMes(r, ano, mes);
+  setTimeout(() => { const v = document.getElementById('lanc-valor'); v?.focus(); v?.select(); }, 150);
+}
+
+async function pularRecorrencia(recId, ano, mes) {
+  const r = (recorrencias || []).find(x => x.id === recId);
+  if (!confirm(`Pular "${r ? _recNome(r) : 'recorrência'}" em ${meses[mes - 1]}/${ano}? Ela volta a aparecer no próximo mês.`)) return;
+  const { error } = await sb.from('recorrencias_puladas').insert({ recorrencia_id: recId, ano, mes });
+  if (error && !/duplicate|unique/i.test(error.message)) { toast('Não foi possível pular: ' + error.message, 'erro'); return; }
+  toast(`Pulada em ${meses[mes - 1]}`, 'ok');
+  if (paginaAtual === 'dashboard') renderizarDashboard();
+  if (paginaAtual === 'contas') renderizarContasFuturas();
+}
+
+// Configurações: alterna entre "Lançar automaticamente" e "Confirmar antes"
+async function alternarAutomaticoRec(id) {
+  const r = (recorrencias || []).find(x => x.id === id);
+  if (!r) return;
+  const novo = !r.automatico;
+  const { error } = await sb.from('recorrencias').update({ automatico: novo }).eq('id', id);
+  if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  await carregarRecorrencias();
+  toast(novo ? 'Esta recorrência será lançada automaticamente' : 'Esta recorrência vai esperar você confirmar', 'ok');
+  renderizarConfig();
+}
+
 async function processarRecorrencias() {
-  if (recorrencias.length === 0) return;
+  if (!recorrencias.some(r => r.automatico)) return;
 
   // Não gera lançamentos retroativos: meses anteriores ao corrente são somente leitura.
   // Sem essa trava, navegar para trás recria recorrências em meses já encerrados.
@@ -2840,9 +2978,13 @@ async function processarRecorrencias() {
     .not('recorrencia_id', 'is', null);
 
   const idsJaCriados = new Set((jaExistem || []).map(l => l.recorrencia_id));
+  const puladas = await _recPuladasSet();
+  const ymAtual = `${anoAtual}-${mesStr}`;
 
   const inserts = [];
   for (const rec of recorrencias) {
+    if (!rec.automatico) continue;   // "Confirmar antes": fica em "Recorrências a lançar"
+    if (puladas.has(`${rec.id}|${ymAtual}`)) continue;
     if (idsJaCriados.has(rec.id)) continue; // já foi criado esse mês
     if (Array.isArray(rec.meses) && rec.meses.length && !rec.meses.includes(mesAtual)) continue; // não se repete neste mês
     const dia = Math.min(rec.dia_do_mes, 28);
@@ -3140,6 +3282,12 @@ async function renderizarDashboard() {
 
   try {
 
+  // Dados que outras páginas atualizam: recarrega aqui para o Início não ficar defasado
+  try {
+    await Promise.all([carregarCartoes(), carregarContas(), carregarRecorrencias()]);
+    await _orcAutoPreencher();   // contas fixas no orçamento do mês (uma vez por mês)
+  } catch (e) { console.warn('Atualização do Início', e); }
+
   const { data: lancDados, error: errLanc } = await comTimeout(
     sb.from('lancamentos')
       .select('*, categorias(nome,tipo)')
@@ -3196,6 +3344,15 @@ async function renderizarDashboard() {
   );
 
   const totalCartoes = (faturas || []).reduce((s, l) => s + Number(l.valor), 0);
+  // Fatura do mês por cartão (ativos), com vencimento e se já foi paga
+  const _refFat = `(${meses[mesAtual - 1]}/${anoAtual})`;
+  const _pgtosFat = (lancDados || []).filter(l => l.observacao === '__pgtofatura__');
+  const faturasPorCartao = cartoes.filter(c => c.ativo !== false).map(c => {
+    const total = (faturas || []).filter(l => l.cartao_id === c.id).reduce((s, l) => s + Number(l.valor), 0);
+    const paga = total > 0 && _pgtosFat.some(p => (p.descricao || '').includes(c.nome) && (p.descricao || '').includes(_refFat));
+    const dv = Math.min(Number(c.dia_vencimento) || 1, ultimoDiaDoMes(anoAtual, mesAtual));
+    return { c, total, paga, venc: `${String(dv).padStart(2, '0')}/${String(mesAtual).padStart(2, '0')}` };
+  }).sort((a, b) => b.total - a.total);
 
   const alertaPoupa = receitas > 0 && (receitas - despesas) < metaPoupa;
 
@@ -3331,7 +3488,10 @@ async function renderizarDashboard() {
     if (principal) htmlSituacao = htmlCardSituacao(await calcularFluxoMes(principal));
   } catch (e) { console.error('Situação:', e); }
 
-  el.innerHTML = htmlPend + htmlSituacao + `
+  let htmlRecPend = '';
+  try { htmlRecPend = await htmlCardRecorrenciasALancar(); } catch (e) { console.warn('Recorrências a lançar', e); }
+
+  el.innerHTML = htmlPend + htmlRecPend + htmlSituacao + `
     <!-- 1. Orçamento — primeiro card -->
     <div class="card" style="padding:16px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('orcamento')">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
@@ -3408,7 +3568,15 @@ async function renderizarDashboard() {
         <div style="font-size:12px;color:#94a3b8;">ver detalhes ▶</div>
       </div>
       <div style="font-weight:700;font-size:20px;margin-bottom:4px;">${R$(totalCartoes)}</div>
-      <div style="font-size:12px;color:#64748b;">Fatura total este mês (${cartoes.filter(c=>c.ativo).length} cartões ativos)</div>
+      <div style="font-size:12px;color:#64748b;">Fatura total este mês (${faturasPorCartao.length} cartões ativos)</div>
+      ${faturasPorCartao.length ? `<div style="margin-top:10px;border-top:1px solid #f1f5f9;">
+        ${faturasPorCartao.map(f => `
+          <div onclick="event.stopPropagation(); abrirFaturaDetalhada('${f.c.id}')" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f8fafc;cursor:pointer;${f.total <= 0 ? 'opacity:.55;' : ''}">
+            <div style="flex:1;min-width:0;font-size:13px;font-weight:600;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.c.nome}</div>
+            <div style="font-size:11px;color:${f.paga ? '#059669' : '#94a3b8'};white-space:nowrap;">${f.total <= 0 ? 'sem fatura' : f.paga ? '✓ paga' : 'vence ' + f.venc}</div>
+            <div style="font-size:13px;font-weight:700;color:${f.paga ? '#059669' : '#dc2626'};white-space:nowrap;min-width:86px;text-align:right;">${R$(f.total)}</div>
+          </div>`).join('')}
+      </div>` : ''}
     </div>
 
     <!-- Acesso Rápido -->
@@ -3818,6 +3986,7 @@ function limparFiltros() {
 }
 
 function abrirModalLancamento() {
+  _lancRecorrenciaId = null;
   lancamentoEditandoId = null;
   _catPreenchidaPeloFavorecido = false;
   document.getElementById('lanc-dica-padrao')?.classList.add('hidden');
@@ -3878,6 +4047,7 @@ function abrirModalLancamentoExtrato() {
 }
 
 async function editarLancamento(id) {
+  _lancRecorrenciaId = null;
   const { data: l } = await sb.from('lancamentos').select('*').eq('id', id).single();
   if (!l) return;
   lancamentoEditandoId = id;
@@ -4392,7 +4562,7 @@ async function salvarLancamento() {
     if (errRec) { toast('Lançamento salvo, mas houve erro ao criar a recorrência: ' + errRec.message, 'erro'); }
     else {
       await carregarRecorrencias();
-      toast('Agora este lançamento se repete todo mês 🔁', 'ok');
+      toast('Agora este lançamento se repete todo mês 🔁 (aparece em "Recorrências a lançar")', 'ok');
     }
   }
   if (id) {
@@ -4415,7 +4585,7 @@ async function salvarLancamento() {
     fecharModal('modal-lancamento');
     navegarPara('lancamentos');
     await renderizarLancamentos();
-    toast('Recorrência criada! Vai aparecer todo mês automaticamente. 🔁', 'ok');
+    toast('Recorrência criada! Todo mês ela aparece em "Recorrências a lançar" no Início. 🔁', 'ok');
     return;
   } else if (parcelas > 1 && tipo === 'despesa') {
     // Parcelado
@@ -4459,10 +4629,11 @@ async function salvarLancamento() {
   } else {
     // Simples
     const uid = (await sb.auth.getUser()).data.user.id;
-    const { data: insSimples, error } = await sb.from('lancamentos').insert({ user_id: uid, descricao: desc, valor, data, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra }).select('id').single();
+    const { data: insSimples, error } = await sb.from('lancamentos').insert({ user_id: uid, descricao: desc, valor, data, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra, recorrencia_id: _lancRecorrenciaId || null }).select('id').single();
     if (error) { toast('Erro ao salvar', 'erro'); return; }
     idDestaque = insSimples?.id || null;
-    toast('Lançamento salvo!', 'ok');
+    toast(_lancRecorrenciaId ? 'Recorrência lançada!' : 'Lançamento salvo!', 'ok');
+    _lancRecorrenciaId = null;
   }
 
   fecharModal('modal-lancamento');
@@ -5260,6 +5431,32 @@ function renderizarTransacoesImportadas(transacoes) {
   });
 }
 
+// Linha do extrato que corresponde a uma recorrência pendente do mês (mesmo favorecido, ou mesma
+// categoria com valor quase igual) passa a ser o lançamento daquela recorrência — sem lançar em dobro.
+async function _ligarRecorrenciasNaImportacao(inserts) {
+  const porMes = {};
+  for (const l of inserts) { const k = l.data.slice(0, 7); (porMes[k] = porMes[k] || []).push(l); }
+  let n = 0;
+  for (const ym of Object.keys(porMes)) {
+    const [ano, mes] = ym.split('-').map(Number);
+    const pend = (await recorrenciasPendentes(ano, mes)).filter(p => !p.r.cartao_id);
+    const usadas = new Set();
+    for (const l of porMes[ym]) {
+      if (l.recorrencia_id || l.cartao_id) continue;
+      const cands = pend.filter(p => !usadas.has(p.r.id) && p.r.tipo === l.tipo &&
+        (!p.r.conta_id || !l.conta_id || p.r.conta_id === l.conta_id) && (
+          (l.favorecido_id && p.r.favorecido_id === l.favorecido_id && Math.abs(l.valor - p.valor) <= Math.max(5, p.valor * 0.5)) ||
+          (l.categoria_id && p.r.categoria_id === l.categoria_id && Math.abs(l.valor - p.valor) <= Math.max(0.5, p.valor * 0.05))));
+      if (!cands.length) continue;
+      cands.sort((a, b) => Math.abs(l.valor - a.valor) - Math.abs(l.valor - b.valor));
+      l.recorrencia_id = cands[0].r.id;
+      usadas.add(cands[0].r.id);
+      n++;
+    }
+  }
+  return n;
+}
+
 async function confirmarImportacao(total) {
   const uid = (await sb.auth.getUser()).data.user.id;
   const contaIdImport = document.getElementById('import-conta')?.value || null;
@@ -5299,12 +5496,14 @@ async function confirmarImportacao(total) {
     });
   }
   if (inserts.length === 0) { toast('Nenhuma transação selecionada', 'erro'); return; }
+  let recConfirmadas = 0;
+  try { recConfirmadas = await _ligarRecorrenciasNaImportacao(inserts); } catch (e) { console.warn('Recorrências na importação', e); }
   // created_at crescente na ordem do arquivo: o Extrato mostra o dia na mesma sequência do banco
   const _base = Date.now();
   inserts.forEach((l, k) => { l.created_at = new Date(_base + k * 10).toISOString(); });
   const { error } = await sb.from('lancamentos').insert(inserts);
   if (error) { toast('Erro ao importar', 'erro'); return; }
-  toast(`${inserts.length} lançamentos importados!`, 'ok');
+  toast(`${inserts.length} lançamentos importados!${recConfirmadas ? ` 🔁 ${recConfirmadas} recorrência${recConfirmadas > 1 ? 's' : ''} confirmada${recConfirmadas > 1 ? 's' : ''} pelo extrato` : ''}`, 'ok');
   fecharModal('modal-importar');
   try { await aprenderRegrasDaImportacao(aprender); } catch (e) { console.error('Aprender regras:', e); }
   if (paginaAtual === 'lancamentos') renderizarLancamentos();
@@ -5570,7 +5769,412 @@ async function orcIncluirTodosFixos() {
   if (faltam.length && await _orcGravarFixos(faltam)) { toast(`${faltam.length} categorias incluídas no orçamento`, 'ok'); renderizarOrcamento(); }
 }
 
+// ============================================================
+// ORÇAMENTO ANUAL — grade Jan…Dez lado a lado (como a planilha)
+// Mesma tabela "orcamento" do mensal; só muda a forma de ver e editar.
+// ============================================================
+let orcVisao = (() => { try { return localStorage.getItem('orcVisao') === 'anual' ? 'anual' : 'mensal'; } catch (e) { return 'mensal'; } })();
+let orcAModo = 'plan';            // 'plan' | 'real' | 'dif'
+let orcATodas = false;            // mostrar todas as categorias (não só as orçadas)
+let orcAAno = null;               // ano exibido na grade
+const orcAFechadas = new Set();   // categorias-pai recolhidas
+const orcAExtras = new Set();     // categorias incluídas com "+ Categoria" (ainda sem valor)
+let _orcA = null;                 // dados carregados da grade
+
+function orcTrocarVisao(v) {
+  orcVisao = v;
+  try { localStorage.setItem('orcVisao', v); } catch (e) {}
+  renderizarOrcamento();
+}
+function _orcHtmlAbas() {
+  const b = (v, rot) => `<button type="button" onclick="orcTrocarVisao('${v}')" style="flex:1;padding:8px 0;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;background:${orcVisao === v ? 'white' : 'transparent'};color:${orcVisao === v ? '#4338ca' : '#64748b'};${orcVisao === v ? 'box-shadow:0 1px 3px rgba(0,0,0,.12);' : ''}">${rot}</button>`;
+  return `<div style="display:flex;gap:4px;background:#f1f5f9;border-radius:10px;padding:4px;margin-bottom:14px;">${b('mensal', '📅 Mensal')}${b('anual', '🗓️ Anual')}</div>`;
+}
+
+// Número curto para a célula: centavos só quando existem e o valor é pequeno
+function _orcANum(v) {
+  if (!v) return '';
+  const a = Math.abs(v);
+  const temCent = Math.round(a * 100) % 100 !== 0;
+  return (v < 0 ? '−' : '') + a.toLocaleString('pt-BR', { minimumFractionDigits: temCent && a < 1000 ? 2 : 0, maximumFractionDigits: temCent && a < 1000 ? 2 : 0 });
+}
+function _orcAParse(txt) {
+  let t = String(txt || '').trim().replace(/\s|R\$/g, '');
+  if (!t) return 0;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  const n = Number(t);
+  return isFinite(n) ? Math.round(n * 100) / 100 : NaN;
+}
+
+// Categorias que podem entrar no orçamento (sem holerite e sem recursos de terceiros)
+function _orcACategoriasValidas() {
+  const hol = idsCategoriasHolerite();
+  return (categorias || []).filter(c => (c.tipo === 'receita' || c.tipo === 'despesa') && !hol.has(c.id) && !categoriaForaDoControle(c.id));
+}
+
+async function _orcACarregar(ano) {
+  const ini = `${ano}-01-01`, fim = `${ano}-12-31`;
+  const [orc, lanc] = await Promise.all([
+    _cfTodos(() => sb.from('orcamento').select('id,categoria_id,mes,valor_planejado').eq('ano', ano).order('id')),
+    _cfTodos(() => sb.from('lancamentos').select('valor,tipo,categoria_id,data,observacao')
+      .in('tipo', ['receita', 'despesa']).gte('data', ini).lte('data', fim).order('id'))
+  ]);
+  const plan = {}, real = {};
+  for (const o of orc) {
+    (plan[o.categoria_id] = plan[o.categoria_id] || Array(13).fill(0))[o.mes] += Number(o.valor_planejado);
+  }
+  const hol = idsCategoriasHolerite();
+  for (const l of lanc) {
+    if (!l.categoria_id || foraDoMes(l) || hol.has(l.categoria_id)) continue;
+    const m = Number(l.data.slice(5, 7));
+    (real[l.categoria_id] = real[l.categoria_id] || Array(13).fill(0))[m] += Number(l.valor);
+  }
+  return { ano, plan, real };
+}
+
+async function renderizarOrcamentoAnual() {
+  const el = document.getElementById('orcamento-content');
+  const pg = document.getElementById('page-orcamento');
+  if (pg) pg.style.maxWidth = '1180px';
+  if (!orcAAno) orcAAno = new Date().getMonth() >= 9 ? new Date().getFullYear() + 1 : new Date().getFullYear();
+  el.innerHTML = '<div class="spinner"></div>';
+  try { _orcA = await _orcACarregar(orcAAno); }
+  catch (e) { el.innerHTML = `<div class="card" style="padding:16px;color:#dc2626;">Erro ao carregar: ${e.message || e}</div>`; return; }
+  _orcADesenhar();
+}
+
+function _orcADesenhar() {
+  const el = document.getElementById('orcamento-content');
+  const { ano, plan, real } = _orcA;
+  const validas = _orcACategoriasValidas();
+  const temValor = id => (plan[id] && plan[id].some(v => v)) || ((orcAModo !== 'plan') && real[id] && real[id].some(v => v));
+  const visivel = c => orcATodas || orcAExtras.has(c.id) || temValor(c.id);
+  const hoje = new Date();
+  const mesHoje = hoje.getFullYear() === ano ? hoje.getMonth() + 1 : 0;
+
+  const val = (id, m) => {
+    const p = plan[id]?.[m] || 0, r = real[id]?.[m] || 0;
+    if (orcAModo === 'plan') return p;
+    if (orcAModo === 'real') return r;
+    const c = categorias.find(x => x.id === id);
+    return c?.tipo === 'receita' ? r - p : p - r;   // positivo = bom
+  };
+  const corDif = v => orcAModo !== 'dif' || !v ? '' : (v >= 0 ? 'color:#059669;' : 'color:#dc2626;');
+
+  // Monta blocos por tipo → pai → linhas
+  const blocos = ['receita', 'despesa'].map(tipo => {
+    const pais = validas.filter(c => c.tipo === tipo && !c.parent_id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    const grupos = [];
+    for (const p of pais) {
+      const filhas = validas.filter(c => c.parent_id === p.id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+      const linhas = [];
+      if (!filhas.length) { if (visivel(p)) linhas.push({ id: p.id, nome: p.nome, unica: true }); }
+      else {
+        if (visivel(p)) linhas.push({ id: p.id, nome: 'Geral (sem subcategoria)', geral: true });
+        filhas.filter(visivel).forEach(f => linhas.push({ id: f.id, nome: f.nome }));
+      }
+      if (linhas.length) grupos.push({ p, linhas, temFilhas: filhas.length > 0 });
+    }
+    return { tipo, grupos };
+  });
+
+  const somaMes = (ids, m) => ids.reduce((t, id) => t + val(id, m), 0);
+  const somaAno = ids => { let t = 0; for (let m = 1; m <= 12; m++) t += somaMes(ids, m); return t; };
+  const thMes = (m) => `<th style="${m === mesHoje ? 'background:#eef2ff;color:#4338ca;' : ''}">${_MESES_CURTOS[m - 1]}</th>`;
+  const celEdit = (id, m) => {
+    const v = val(id, m);
+    const editavel = orcAModo === 'plan';
+    return `<td ${editavel ? `onclick="orcAEditar('${id}', ${m})" class="orcA-ed"` : ''} style="${m === mesHoje ? 'background:#f8faff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`;
+  };
+
+  let corpo = '';
+  const totaisTipo = {};
+  for (const { tipo, grupos } of blocos) {
+    const idsTipo = grupos.flatMap(g => g.linhas.map(l => l.id));
+    totaisTipo[tipo] = idsTipo;
+    const corT = tipo === 'receita' ? '#059669' : '#dc2626';
+    corpo += `<tr class="orcA-bloco"><td class="orcA-fixa" style="color:${corT};">${tipo === 'receita' ? '📈 Receitas' : '📉 Despesas'}</td>${Array.from({ length: 12 }, (_, i) => `<td style="color:${corT};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${_orcANum(somaMes(idsTipo, i + 1))}</td>`).join('')}<td style="color:${corT};">${_orcANum(somaAno(idsTipo))}</td></tr>`;
+    if (!grupos.length) corpo += `<tr><td class="orcA-fixa" colspan="1" style="color:#94a3b8;font-weight:400;">Nada orçado</td><td colspan="13"></td></tr>`;
+    for (const g of grupos) {
+      const ids = g.linhas.map(l => l.id);
+      if (!g.temFilhas) {
+        const l = g.linhas[0];
+        corpo += `<tr><td class="orcA-fixa" title="${g.p.nome}">${g.p.icone || '📁'} ${g.p.nome}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        continue;
+      }
+      const fechada = orcAFechadas.has(g.p.id);
+      corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
+      if (fechada) continue;
+      for (const l of g.linhas) {
+        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.geral ? '<i>' + l.nome + '</i>' : l.nome}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+      }
+    }
+  }
+  // Rodapé: saldo do mês
+  const saldoMes = m => {
+    if (orcAModo === 'dif') return somaMes(totaisTipo.receita, m) + somaMes(totaisTipo.despesa, m);
+    return somaMes(totaisTipo.receita, m) - somaMes(totaisTipo.despesa, m);
+  };
+  let saldoAno = 0;
+  const celsSaldo = Array.from({ length: 12 }, (_, i) => { const v = saldoMes(i + 1); saldoAno += v; return `<td style="color:${v < 0 ? '#dc2626' : '#059669'};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${_orcANum(v) || '0'}</td>`; }).join('');
+  const rotSaldo = orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : '💰 Diferença no mês';
+  corpo += `<tr class="orcA-saldo"><td class="orcA-fixa">${rotSaldo}</td>${celsSaldo}<td style="color:${saldoAno < 0 ? '#dc2626' : '#059669'};">${_orcANum(saldoAno) || '0'}</td></tr>`;
+
+  const chip = (on, rot, onclick) => `<button type="button" onclick="${onclick}" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
+  const vazio = !Object.keys(plan).length;
+  el.innerHTML = `
+    <style>
+      .orcA-wrap { overflow:auto; max-height:70vh; border:1px solid #e2e8f0; border-radius:12px; background:white; }
+      .orcA { border-collapse:separate; border-spacing:0; font-size:12px; min-width:100%; }
+      .orcA th, .orcA td { padding:7px 8px; text-align:right; white-space:nowrap; border-bottom:1px solid #f1f5f9; min-width:62px; }
+      .orcA thead th { position:sticky; top:0; background:#f8fafc; z-index:2; font-weight:700; color:#475569; }
+      .orcA .orcA-fixa { position:sticky; left:0; background:white; z-index:1; text-align:left; min-width:140px; max-width:170px; overflow:hidden; text-overflow:ellipsis; font-weight:600; border-right:1px solid #e2e8f0; }
+      .orcA thead th.orcA-fixa { z-index:3; background:#f8fafc; }
+      .orcA .orcA-sub { padding-left:22px; font-weight:400; color:#374151; }
+      .orcA tr.orcA-pai td { background:#fafbff; font-weight:700; cursor:pointer; }
+      .orcA tr.orcA-pai td.orcA-fixa { background:#fafbff; }
+      .orcA tr.orcA-bloco td { background:#f8fafc; font-weight:800; font-size:12px; border-top:2px solid #e2e8f0; }
+      .orcA tr.orcA-bloco td.orcA-fixa { background:#f8fafc; }
+      .orcA tr.orcA-saldo td { background:#f1f5f9; font-weight:800; border-top:2px solid #cbd5e1; position:sticky; bottom:0; }
+      .orcA tr.orcA-saldo td.orcA-fixa { background:#f1f5f9; z-index:2; }
+      .orcA td.orcA-ed { cursor:pointer; }
+      .orcA td.orcA-ed:hover { background:#eef2ff !important; outline:1px solid #c7d2fe; }
+      .orcA td.orcA-tot, .orcA th.orcA-tot { font-weight:700; background:#fcfcfd; }
+    </style>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" class="cf-nav" onclick="orcAMudarAno(-1)">‹</button>
+        <div style="font-weight:800;font-size:17px;min-width:52px;text-align:center;">${ano}</div>
+        <button type="button" class="cf-nav" onclick="orcAMudarAno(1)">›</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button type="button" onclick="orcAAbrirMontar()" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;">✨ Montar ${ano}</button>
+        <button type="button" onclick="orcAAbrirIncluir()" style="background:#ede9fe;color:#4f46e5;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;">+ Categoria</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
+      ${chip(orcAModo === 'plan', '📝 Planejado', "orcAModoSet('plan')")}${chip(orcAModo === 'real', '✅ Realizado', "orcAModoSet('real')")}${chip(orcAModo === 'dif', '± Diferença', "orcAModoSet('dif')")}
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;margin-left:auto;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
+    </div>
+    ${vazio && orcAModo === 'plan' ? `<div class="card" style="padding:14px;margin-bottom:10px;font-size:13px;color:#475569;">Ainda não há orçamento para ${ano}. Toque em <b>✨ Montar ${ano}</b> para começar a partir de 2026 (ou em branco), ou em qualquer célula para digitar.</div>` : ''}
+    <div class="orcA-wrap">
+      <table class="orcA">
+        <thead><tr><th class="orcA-fixa">Categoria</th>${Array.from({ length: 12 }, (_, i) => thMes(i + 1)).join('')}<th class="orcA-tot">Ano</th></tr></thead>
+        <tbody>${corpo}</tbody>
+      </table>
+    </div>
+    <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos.' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros).' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
+}
+
+function orcAModoSet(m) { orcAModo = m; _orcADesenhar(); }
+function orcAAlternarPai(id) { orcAFechadas.has(id) ? orcAFechadas.delete(id) : orcAFechadas.add(id); _orcADesenhar(); }
+function orcAMudarAno(d) { orcAAno += d; renderizarOrcamentoAnual(); }
+
+// ---------- Editor de célula ----------
+function _orcAModal(html) {
+  let m = document.getElementById('modal-orc-anual');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'modal-orc-anual';
+    m.className = 'modal-overlay hidden';
+    m.innerHTML = '<div class="modal-box" id="modal-orc-anual-box"></div>';
+    m.addEventListener('click', e => { if (e.target === m) fecharModal('modal-orc-anual'); });
+    document.body.appendChild(m);
+  }
+  document.getElementById('modal-orc-anual-box').innerHTML = html;
+  abrirModal('modal-orc-anual');
+}
+function _orcANomeCat(id) {
+  const c = categorias.find(x => x.id === id);
+  if (!c) return '—';
+  const p = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
+  return (p ? `${p.icone || ''} ${p.nome} › ` : `${c.icone || ''} `) + c.nome;
+}
+
+function orcAEditar(catId, mes) {
+  const atual = _orcA.plan[catId]?.[mes] || 0;
+  const realAnt = (() => { const r = _orcA.real[catId]; if (!r) return 0; let t = 0, n = 0; for (let m = 1; m <= 12; m++) if (r[m]) { t += r[m]; n++; } return n ? t / n : 0; })();
+  const opc = (v, rot, on) => `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;font-size:14px;"><input type="radio" name="orcA-escopo" value="${v}" ${on ? 'checked' : ''} onchange="orcAEscopoMudou()" style="width:auto;margin:0;"> ${rot}</label>`;
+  _orcAModal(`
+    <h3 style="margin:0 0 4px;font-size:17px;">${_orcANomeCat(catId)}</h3>
+    <div style="font-size:12px;color:#64748b;margin-bottom:12px;">${meses[mes - 1]} de ${_orcA.ano}${atual ? ` · hoje: ${R$(atual)}` : ''}${realAnt ? ` · média realizada no ano: ${R$(realAnt)}` : ''}</div>
+    <input type="hidden" id="orcA-cat" value="${catId}"><input type="hidden" id="orcA-mes" value="${mes}">
+    <label style="font-size:13px;font-weight:600;color:#374151;">Valor planejado (R$)</label>
+    <input type="text" inputmode="decimal" id="orcA-valor" value="${atual ? String(atual).replace('.', ',') : ''}" placeholder="0,00" style="font-size:18px;font-weight:700;margin:4px 0 12px;" onkeydown="if(event.key==='Enter')orcASalvar()">
+    <div style="font-size:13px;font-weight:600;color:#374151;margin-bottom:6px;">Aplicar em</div>
+    <div style="display:grid;gap:6px;">
+      ${opc('mes', `Só em ${meses[mes - 1]}`, true)}
+      ${mes < 12 ? opc('ate', `De ${meses[mes - 1]} até Dezembro`, false) : ''}
+      ${opc('ano', 'O ano todo (Jan a Dez)', false)}
+      ${opc('escolher', 'Meses escolhidos', false)}
+    </div>
+    <div id="orcA-chips" class="hidden" style="margin-top:8px;">${htmlChipsMeses('orcA', [mes])}</div>
+    <div style="display:flex;gap:8px;margin-top:16px;">
+      <button type="button" class="btn-secondary" style="flex:1;" onclick="orcASalvar(true)">Limpar</button>
+      <button type="button" class="btn-primary" style="flex:2;" onclick="orcASalvar()">Salvar</button>
+    </div>`);
+  setTimeout(() => { const i = document.getElementById('orcA-valor'); i?.focus(); i?.select(); }, 120);
+}
+function orcAEscopoMudou() {
+  const v = document.querySelector('input[name="orcA-escopo"]:checked')?.value;
+  document.getElementById('orcA-chips')?.classList.toggle('hidden', v !== 'escolher');
+}
+function _orcAMesesEscopo(mes) {
+  const v = document.querySelector('input[name="orcA-escopo"]:checked')?.value || 'mes';
+  if (v === 'ate') return Array.from({ length: 13 - mes }, (_, i) => mes + i);
+  if (v === 'ano') return [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+  if (v === 'escolher') return lerChipsMeses('orcA');
+  return [mes];
+}
+
+async function orcASalvar(limpar = false) {
+  const catId = document.getElementById('orcA-cat').value;
+  const mes = Number(document.getElementById('orcA-mes').value);
+  const valor = limpar ? 0 : _orcAParse(document.getElementById('orcA-valor').value);
+  if (isNaN(valor) || valor < 0) { toast('Valor inválido', 'erro'); return; }
+  const lista = _orcAMesesEscopo(mes);
+  if (!lista.length) { toast('Escolha pelo menos um mês', 'erro'); return; }
+  const ano = _orcA.ano;
+  const uid = (await sb.auth.getUser()).data.user.id;
+  let error;
+  if (valor > 0) {
+    ({ error } = await sb.from('orcamento').upsert(lista.map(m => ({ user_id: uid, categoria_id: catId, mes: m, ano, valor_planejado: valor })),
+      { onConflict: 'user_id,categoria_id,mes,ano' }));
+  } else {
+    ({ error } = await sb.from('orcamento').delete().eq('categoria_id', catId).eq('ano', ano).in('mes', lista));
+  }
+  if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  const arr = (_orcA.plan[catId] = _orcA.plan[catId] || Array(13).fill(0));
+  lista.forEach(m => arr[m] = valor);
+  // Meses planejados aqui não recebem depois o preenchimento automático de contas fixas
+  try { await sb.from('orcamento_preenchido').upsert(lista.map(m => ({ user_id: uid, ano, mes: m })), { onConflict: 'user_id,ano,mes', ignoreDuplicates: true }); } catch (e) {}
+  fecharModal('modal-orc-anual');
+  toast(valor > 0 ? `${R$(valor)} em ${lista.length === 1 ? meses[lista[0] - 1] : lista.length + ' meses'}` : 'Valor removido', 'ok');
+  _orcADesenhar();
+}
+
+// ---------- + Categoria ----------
+function orcAAbrirIncluir() {
+  const validas = _orcACategoriasValidas();
+  const opcoes = tipo => validas.filter(c => c.tipo === tipo && !c.parent_id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(p => {
+    const filhas = validas.filter(c => c.parent_id === p.id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (!filhas.length) return `<option value="${p.id}">${p.icone || ''} ${p.nome}</option>`;
+    return `<optgroup label="${p.icone || ''} ${p.nome}"><option value="${p.id}">${p.nome} — geral</option>${filhas.map(f => `<option value="${f.id}">${f.nome}</option>`).join('')}</optgroup>`;
+  }).join('');
+  _orcAModal(`
+    <h3 style="margin:0 0 12px;font-size:17px;">Incluir categoria na grade</h3>
+    <select id="orcA-incluir" style="margin-bottom:14px;">
+      <option value="">Escolha…</option>
+      <optgroup label="── 📉 DESPESAS ──"></optgroup>${opcoes('despesa')}
+      <optgroup label="── 📈 RECEITAS ──"></optgroup>${opcoes('receita')}
+    </select>
+    <button type="button" class="btn-primary" onclick="orcAIncluir()">Incluir e definir valor</button>`);
+}
+function orcAIncluir() {
+  const id = document.getElementById('orcA-incluir').value;
+  if (!id) { toast('Escolha a categoria', 'erro'); return; }
+  orcAExtras.add(id);
+  const c = categorias.find(x => x.id === id);
+  if (c?.parent_id) orcAFechadas.delete(c.parent_id);
+  fecharModal('modal-orc-anual');
+  orcAModo = 'plan';
+  _orcADesenhar();
+  const mesIni = (new Date().getFullYear() === _orcA.ano) ? new Date().getMonth() + 1 : 1;
+  orcAEditar(id, mesIni);
+  setTimeout(() => { const r = document.querySelector('input[name="orcA-escopo"][value="ano"]'); if (r) { r.checked = true; orcAEscopoMudou(); } }, 50);
+}
+
+// ---------- Montar o ano ----------
+function orcAAbrirMontar() {
+  const ano = _orcA.ano, ant = ano - 1;
+  const temValores = Object.values(_orcA.plan).some(a => a.some(v => v));
+  const opc = (v, rot, desc, on) => `<label style="display:flex;gap:8px;padding:10px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;"><input type="radio" name="orcA-base" value="${v}" ${on ? 'checked' : ''} style="width:auto;margin:2px 0 0;"><div><div style="font-weight:600;font-size:14px;">${rot}</div><div style="font-size:12px;color:#64748b;">${desc}</div></div></label>`;
+  _orcAModal(`
+    <h3 style="margin:0 0 4px;font-size:17px;">✨ Montar o orçamento de ${ano}</h3>
+    <div style="font-size:12px;color:#64748b;margin-bottom:12px;">Escolha o ponto de partida. Depois é só ajustar na grade.</div>
+    <div style="display:grid;gap:6px;">
+      ${opc('copiar', `Copiar o orçamento de ${ant}`, `Mês a mês. Meses sem orçamento em ${ant} usam o último mês orçado.`, true)}
+      ${opc('media', `Média do realizado em ${ant}`, 'Quanto você gastou/recebeu em média por mês em cada categoria (meses com lançamentos).', false)}
+      ${opc('branco', 'Em branco', 'Só as contas fixas (se marcado abaixo).', false)}
+    </div>
+    <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;cursor:pointer;"><input type="checkbox" id="orcA-fixos" checked style="width:auto;margin:0;"> Incluir contas fixas (recorrências e parcelas)</label>
+    <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;">
+      <span>Reajuste</span><input type="text" inputmode="decimal" id="orcA-reajuste" placeholder="0" style="width:80px;margin:0;"><span>%</span>
+      <span style="font-size:12px;color:#94a3b8;">(sobre o ponto de partida)</span>
+    </div>
+    ${temValores ? `<div style="margin-top:12px;display:grid;gap:6px;font-size:13px;">
+      <div style="color:#92400e;background:#fef3c7;border-radius:8px;padding:8px 10px;">${ano} já tem valores na grade.</div>
+      <label style="display:flex;gap:8px;cursor:pointer;"><input type="radio" name="orcA-sobrepor" value="vazios" checked style="width:auto;margin:0;"> Preencher só o que está vazio</label>
+      <label style="display:flex;gap:8px;cursor:pointer;"><input type="radio" name="orcA-sobrepor" value="tudo" style="width:auto;margin:0;"> Substituir os valores existentes</label>
+    </div>` : ''}
+    <button type="button" class="btn-primary" style="margin-top:16px;" onclick="orcAMontar()">Montar ${ano}</button>`);
+}
+
+async function orcAMontar() {
+  const ano = _orcA.ano, ant = ano - 1;
+  const base = document.querySelector('input[name="orcA-base"]:checked')?.value || 'copiar';
+  const comFixos = document.getElementById('orcA-fixos').checked;
+  const reaj = _orcAParse(document.getElementById('orcA-reajuste').value || '0');
+  if (isNaN(reaj)) { toast('Reajuste inválido', 'erro'); return; }
+  const substituir = document.querySelector('input[name="orcA-sobrepor"]:checked')?.value === 'tudo';
+  const fator = 1 + reaj / 100;
+  const validas = new Set(_orcACategoriasValidas().map(c => c.id));
+  const alvo = {};   // catId → [13]
+  const por = (cat, m, v) => { if (!validas.has(cat) || !(v > 0)) return; (alvo[cat] = alvo[cat] || Array(13).fill(0))[m] = Math.round(v * 100) / 100; };
+
+  toast('Montando…', 'ok');
+  if (base !== 'branco') {
+    const dAnt = await _orcACarregar(ant);
+    if (base === 'copiar') {
+      for (const [cat, arr] of Object.entries(dAnt.plan)) {
+        let ultimo = 0;
+        for (let m = 1; m <= 12; m++) if (arr[m]) ultimo = arr[m];
+        let corrente = 0;
+        for (let m = 1; m <= 12; m++) { if (arr[m]) corrente = arr[m]; por(cat, m, (arr[m] || corrente || ultimo) * fator); }
+      }
+    } else {
+      const mesesComDados = new Set();
+      Object.values(dAnt.real).forEach(arr => { for (let m = 1; m <= 12; m++) if (arr[m]) mesesComDados.add(m); });
+      const n = Math.max(1, mesesComDados.size);
+      for (const [cat, arr] of Object.entries(dAnt.real)) {
+        const media = Math.round(arr.reduce((t, v) => t + v, 0) / n);
+        for (let m = 1; m <= 12; m++) por(cat, m, media * fator);
+      }
+    }
+  }
+  if (comFixos) {
+    for (let m = 1; m <= 12; m++) {
+      const itens = await _orcFixosDoMes(ano, m);
+      const rowsMes = Object.entries(alvo).filter(([, a]) => a[m]).map(([cat, a]) => ({ categoria_id: cat, valor_planejado: a[m] }));
+      for (const b of _orcAnalisarFixos(itens, rowsMes)) if (b.status !== 'ok') por(b.alvo, m, b.fixo);
+    }
+  }
+  const uid = (await sb.auth.getUser()).data.user.id;
+  const linhas = [];
+  for (const [cat, arr] of Object.entries(alvo)) for (let m = 1; m <= 12; m++) {
+    if (!arr[m]) continue;
+    if (!substituir && _orcA.plan[cat]?.[m]) continue;
+    linhas.push({ user_id: uid, categoria_id: cat, mes: m, ano, valor_planejado: arr[m] });
+  }
+  if (!linhas.length) { toast('Nada para preencher', 'erro'); return; }
+  for (let i = 0; i < linhas.length; i += 500) {
+    const { error } = await sb.from('orcamento').upsert(linhas.slice(i, i + 500), { onConflict: 'user_id,categoria_id,mes,ano' });
+    if (error) { toast('Erro ao gravar: ' + error.message, 'erro'); return; }
+  }
+  try { await sb.from('orcamento_preenchido').upsert(Array.from({ length: 12 }, (_, i) => ({ user_id: uid, ano, mes: i + 1 })), { onConflict: 'user_id,ano,mes', ignoreDuplicates: true }); } catch (e) {}
+  fecharModal('modal-orc-anual');
+  toast(`Orçamento de ${ano} montado: ${linhas.length} valores`, 'ok');
+  orcAModo = 'plan';
+  renderizarOrcamentoAnual();
+}
+
 async function renderizarOrcamento() {
+  const abas = document.getElementById('orc-abas');
+  if (abas) abas.innerHTML = _orcHtmlAbas();
+  document.getElementById('orc-btn-definir')?.classList.toggle('hidden', orcVisao === 'anual');
+  if (orcVisao === 'anual') return renderizarOrcamentoAnual();
+  const pgOrc = document.getElementById('page-orcamento');
+  if (pgOrc) pgOrc.style.maxWidth = '';
   const el = document.getElementById('orcamento-content');
   el.innerHTML = '<div class="spinner"></div>';
   try { await _orcAutoPreencher(); } catch (e) { console.warn('preenchimento automático', e); }
@@ -7225,17 +7829,17 @@ function seloSituacao(f) {
   const ATE = { nivel: 'ate', rotulo: 'Atenção', icone: '🟡', cor: '#b45309', fundo: '#fef3c7' };
   const DES = { nivel: 'des', rotulo: 'Desfavorável', icone: '🔴', cor: '#b91c1c', fundo: '#fee2e2' };
   const r = f.resultado, sp = f.saldoPrevisto, col = f.colchao;
-  const txtCol = col > 0 ? `do colchão de ${R$(col)}` : 'de zero';
+  const txtCol = col > 0 ? `do saldo limite de segurança de ${R$(col)}` : 'de zero';
   if (f.mesFuturo || f.mesPassado) {
     const verbo = f.mesPassado ? 'terminou' : 'deve terminar';
     return r >= 0 ? { ...FAV, motivo: `O mês ${verbo} com sobra de ${R$(r)}.` }
                   : { ...DES, motivo: `O mês ${verbo} consumindo ${R$(-r)} da reserva.` };
   }
-  if (sp < 0) return { ...DES, motivo: `O saldo previsto fica negativo em ${R$(-sp)}.` };
+  if (sp < 0) return { ...DES, motivo: `A projeção de saldo fica negativa em ${R$(-sp)}.` };
   if (r < 0 && sp < col) return { ...DES, motivo: `O mês consome ${R$(-r)} da reserva e o saldo fica abaixo ${txtCol}.` };
   if (r < 0) return { ...ATE, motivo: `O mês consome ${R$(-r)} da reserva, mas o saldo segue acima ${txtCol}.` };
-  if (sp < col) return { ...ATE, motivo: `O mês se paga, mas o saldo previsto fica abaixo ${txtCol}.` };
-  return { ...FAV, motivo: `O mês se paga com sobra de ${R$(r)}${col > 0 ? ' e o saldo fica acima do colchão' : ''}.` };
+  if (sp < col) return { ...ATE, motivo: `O mês se paga, mas a projeção de saldo fica abaixo ${txtCol}.` };
+  return { ...FAV, motivo: `O mês se paga com sobra de ${R$(r)}${col > 0 ? ' e o saldo fica acima do saldo limite de segurança' : ''}.` };
 }
 
 function _pillSelo(sel) {
@@ -7291,11 +7895,11 @@ function htmlCardFluxo(f) {
         <div style="display:flex;justify-content:space-between;font-size:13px;color:#64748b;"><span>Resultado do mês</span><span>${sinal(f.resultado)}</span></div>
         ${f.temTerceiros ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#0369a1;"><span>🤝 Recursos de terceiros</span><span>${sinal(f.tercLiq)}</span></div>` : ''}
         <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-top:6px;">
-          <span>${f.mesPassado ? 'Saldo final' : 'Saldo previsto em ' + ultimo}</span>
+          <span>${f.mesPassado ? 'Saldo final' : 'Projeção de saldo em ' + ultimo}</span>
           <span style="color:${f.saldoPrevisto >= 0 ? '#059669' : '#dc2626'};">${R$(f.saldoPrevisto)}</span>
         </div>
-        ${f.mesCorrente ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">Colchão mínimo: ${f.colchao > 0 ? R$(f.colchao) : 'não definido'} · <a href="#" onclick="event.preventDefault();definirColchao('${f.conta.id}')" style="color:#4f46e5;">${f.colchao > 0 ? 'alterar' : 'definir'}</a></div>` : ''}
-      </div>` : `<div style="font-size:12px;color:#94a3b8;margin-top:8px;">O saldo previsto aparece no mês corrente; em meses futuros, use o resultado do mês.</div>`}
+        ${f.mesCorrente ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">Saldo limite de segurança: ${f.colchao > 0 ? R$(f.colchao) : 'não definido'} · <a href="#" onclick="event.preventDefault();definirColchao('${f.conta.id}')" style="color:#4f46e5;">${f.colchao > 0 ? 'alterar' : 'definir'}</a></div>` : ''}
+      </div>` : `<div style="font-size:12px;color:#94a3b8;margin-top:8px;">A projeção de saldo aparece no mês corrente; em meses futuros, use o resultado do mês.</div>`}
       ${detalhes ? `<details style="margin-top:10px;"><summary style="font-size:13px;color:#4f46e5;cursor:pointer;">Ver o que compõe o previsto</summary>${detalhes}</details>` : ''}
     </div>`;
 }
@@ -7317,7 +7921,7 @@ function htmlCardSituacao(f) {
           <div style="font-size:16px;font-weight:700;color:${f.resultado >= 0 ? '#059669' : '#dc2626'};">${sinal(f.resultado)}</div>
         </div>
         <div>
-          <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">${f.mesPassado ? 'Saldo final' : f.mesFuturo ? 'Saldo previsto' : 'Saldo em ' + ultimo}</div>
+          <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">${f.mesPassado ? 'Saldo final' : f.mesFuturo ? 'Projeção de saldo' : 'Projeção de saldo em ' + ultimo}</div>
           <div style="font-size:16px;font-weight:700;color:${f.saldoPrevisto >= 0 ? '#059669' : '#dc2626'};">${f.mesFuturo ? '—' : R$(f.saldoPrevisto)}</div>
         </div>
       </div>
@@ -7333,12 +7937,12 @@ function abrirFluxoNoExtrato(contaId) {
 async function definirColchao(contaId) {
   const conta = contas.find(c => c.id === contaId);
   const atual = Number(conta?.colchao_minimo || 0);
-  const resp = prompt('Colchão mínimo para esta conta (saldo abaixo disso acende "Atenção"):', atual ? String(atual).replace('.', ',') : '');
+  const resp = prompt('Saldo limite de segurança desta conta (saldo abaixo disso acende "Atenção"):', atual ? String(atual).replace('.', ',') : '');
   if (resp === null) return;
   const valor = Number(String(resp).replace(/\./g, '').replace(',', '.')) || 0;
   const { error } = await sb.from('contas').update({ colchao_minimo: valor }).eq('id', contaId);
-  if (error) { toast('Não foi possível salvar o colchão. A coluna colchao_minimo já foi criada no banco?', 'erro'); return; }
-  toast('Colchão mínimo salvo', 'ok');
+  if (error) { toast('Não foi possível salvar o saldo limite de segurança. A coluna colchao_minimo já foi criada no banco?', 'erro'); return; }
+  toast('Saldo limite de segurança salvo', 'ok');
   await carregarContas();
   if (paginaAtual === 'contas') renderizarContasFuturas();
   if (paginaAtual === 'extrato') renderizarExtrato({ preservarScroll: true });
@@ -8528,6 +9132,7 @@ async function renderizarConfig() {
             <div style="font-weight:600;font-size:14px;">${icone} ${nome}</div>
             <div style="font-size:12px;color:#94a3b8;">R$ ${Number(r.valor).toLocaleString('pt-BR',{minimumFractionDigits:2})} • dia ${r.dia_do_mes} • ${forma}</div>
             <div style="font-size:12px;color:${r.meses && r.meses.length ? '#4f46e5' : '#94a3b8'};">📅 ${resumoMeses(r.meses)}</div>
+            <button type="button" onclick="alternarAutomaticoRec('${r.id}')" style="margin-top:4px;background:${r.automatico ? '#d1fae5' : '#f1f5f9'};color:${r.automatico ? '#065f46' : '#475569'};border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;cursor:pointer;">${r.automatico ? '⚡ Lança automaticamente' : '✋ Confirmar antes de lançar'} · trocar</button>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
             <button onclick="abrirEdicaoMesesRec('${r.id}')" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">Meses</button>
