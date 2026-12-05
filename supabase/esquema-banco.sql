@@ -1,5 +1,5 @@
 -- Estrutura do banco do app de finanças (Supabase)
--- Gerado em 01/11/2026, 22:11:18 a partir do banco real. Sem dados, sem chaves.
+-- Gerado em 05/12/2026, 18:56:46 a partir do banco real. Sem dados, sem chaves.
 -- Antes de rodar: troque COLE_AQUI_A_ANON_KEY pela anon key do projeto.
 
 -- ==== TABELAS ====
@@ -63,8 +63,8 @@ create table if not exists public.config_poupanca_mensal (
   ano integer not null,
   percentual numeric(5,2) not null default 10,
   created_at timestamp with time zone default now(),
-  constraint config_poupanca_mensal_user_id_mes_ano_key UNIQUE (user_id, mes, ano),
   constraint config_poupanca_mensal_pkey PRIMARY KEY (id),
+  constraint config_poupanca_mensal_user_id_mes_ano_key UNIQUE (user_id, mes, ano),
   constraint config_poupanca_mensal_mes_check CHECK (((mes >= 1) AND (mes <= 12)))
 );
 alter table public.config_poupanca_mensal enable row level security;
@@ -126,8 +126,8 @@ create table if not exists public.holerites (
   ano integer not null,
   observacao text,
   created_at timestamp with time zone default now(),
-  constraint holerites_user_id_mes_ano_key UNIQUE (user_id, mes, ano),
   constraint holerites_pkey PRIMARY KEY (id),
+  constraint holerites_user_id_mes_ano_key UNIQUE (user_id, mes, ano),
   constraint holerites_mes_check CHECK (((mes >= 1) AND (mes <= 12)))
 );
 alter table public.holerites enable row level security;
@@ -182,11 +182,23 @@ create table if not exists public.orcamento (
   ano integer not null,
   valor_planejado numeric(12,2) not null default 0,
   created_at timestamp with time zone default now(),
-  constraint orcamento_user_id_categoria_id_mes_ano_key UNIQUE (user_id, categoria_id, mes, ano),
   constraint orcamento_pkey PRIMARY KEY (id),
+  constraint orcamento_user_id_categoria_id_mes_ano_key UNIQUE (user_id, categoria_id, mes, ano),
   constraint orcamento_mes_check CHECK (((mes >= 1) AND (mes <= 12)))
 );
 alter table public.orcamento enable row level security;
+
+create table if not exists public.orcamento_preenchido (
+  id uuid not null default gen_random_uuid(),
+  user_id uuid not null default auth.uid(),
+  ano integer not null,
+  mes integer not null,
+  created_at timestamp with time zone not null default now(),
+  constraint orcamento_preenchido_pkey PRIMARY KEY (id),
+  constraint orcamento_preenchido_user_id_ano_mes_key UNIQUE (user_id, ano, mes),
+  constraint orcamento_preenchido_mes_check CHECK (((mes >= 1) AND (mes <= 12)))
+);
+alter table public.orcamento_preenchido enable row level security;
 
 create table if not exists public.perfis (
   id uuid not null,
@@ -211,11 +223,35 @@ create table if not exists public.recorrencias (
   created_at timestamp with time zone default now(),
   conta_id uuid,
   meses smallint[],
+  automatico boolean not null default false,
   constraint recorrencias_pkey PRIMARY KEY (id),
   constraint recorrencias_dia_do_mes_check CHECK (((dia_do_mes >= 1) AND (dia_do_mes <= 28))),
   constraint recorrencias_tipo_check CHECK ((tipo = ANY (ARRAY['receita'::text, 'despesa'::text])))
 );
 alter table public.recorrencias enable row level security;
+
+create table if not exists public.recorrencias_ignoradas (
+  id uuid not null default gen_random_uuid(),
+  user_id uuid not null default auth.uid(),
+  chave text not null,
+  nome text,
+  created_at timestamp with time zone not null default now(),
+  constraint recorrencias_ignoradas_pkey PRIMARY KEY (id),
+  constraint recorrencias_ignoradas_user_id_chave_key UNIQUE (user_id, chave)
+);
+alter table public.recorrencias_ignoradas enable row level security;
+
+create table if not exists public.recorrencias_puladas (
+  id uuid not null default gen_random_uuid(),
+  user_id uuid not null default auth.uid(),
+  recorrencia_id uuid not null,
+  ano integer not null,
+  mes integer not null,
+  created_at timestamp with time zone not null default now(),
+  constraint recorrencias_puladas_pkey PRIMARY KEY (id),
+  constraint recorrencias_puladas_user_id_recorrencia_id_ano_mes_key UNIQUE (user_id, recorrencia_id, ano, mes)
+);
+alter table public.recorrencias_puladas enable row level security;
 
 create table if not exists public.regras_categorizacao (
   id uuid not null default gen_random_uuid(),
@@ -258,12 +294,16 @@ alter table public.lancamentos add constraint lancamentos_user_id_fkey FOREIGN K
 alter table public.metas_poupanca add constraint metas_poupanca_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.orcamento add constraint orcamento_categoria_id_fkey FOREIGN KEY (categoria_id) REFERENCES categorias(id) ON DELETE CASCADE;
 alter table public.orcamento add constraint orcamento_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+alter table public.orcamento_preenchido add constraint orcamento_preenchido_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.perfis add constraint perfis_id_fkey FOREIGN KEY (id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.recorrencias add constraint recorrencias_cartao_id_fkey FOREIGN KEY (cartao_id) REFERENCES cartoes(id) ON DELETE SET NULL;
 alter table public.recorrencias add constraint recorrencias_categoria_id_fkey FOREIGN KEY (categoria_id) REFERENCES categorias(id) ON DELETE SET NULL;
 alter table public.recorrencias add constraint recorrencias_conta_id_fkey FOREIGN KEY (conta_id) REFERENCES contas(id) ON DELETE SET NULL;
 alter table public.recorrencias add constraint recorrencias_favorecido_id_fkey FOREIGN KEY (favorecido_id) REFERENCES favorecidos(id) ON DELETE SET NULL;
 alter table public.recorrencias add constraint recorrencias_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+alter table public.recorrencias_ignoradas add constraint recorrencias_ignoradas_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
+alter table public.recorrencias_puladas add constraint recorrencias_puladas_recorrencia_id_fkey FOREIGN KEY (recorrencia_id) REFERENCES recorrencias(id) ON DELETE CASCADE;
+alter table public.recorrencias_puladas add constraint recorrencias_puladas_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
 alter table public.regras_categorizacao add constraint regras_categorizacao_categoria_id_fkey FOREIGN KEY (categoria_id) REFERENCES categorias(id) ON DELETE CASCADE;
 alter table public.regras_categorizacao add constraint regras_categorizacao_favorecido_id_fkey FOREIGN KEY (favorecido_id) REFERENCES favorecidos(id) ON DELETE SET NULL;
 alter table public.regras_categorizacao add constraint regras_categorizacao_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users(id) ON DELETE CASCADE;
@@ -286,8 +326,11 @@ create policy "Usuário vê seus holerites" on public.holerites as PERMISSIVE fo
 create policy "Usuário vê seus lançamentos" on public.lancamentos as PERMISSIVE for ALL to public using ((auth.uid() = user_id));
 create policy "Usuário vê suas metas" on public.metas_poupanca as PERMISSIVE for ALL to public using ((auth.uid() = user_id));
 create policy "Usuário vê seu orçamento" on public.orcamento as PERMISSIVE for ALL to public using ((auth.uid() = user_id));
+create policy "Usuário gerencia seus meses preenchidos" on public.orcamento_preenchido as PERMISSIVE for ALL to authenticated using ((auth.uid() = user_id)) with check ((auth.uid() = user_id));
 create policy "Usuário vê seu perfil" on public.perfis as PERMISSIVE for ALL to public using ((auth.uid() = id));
 create policy "Usuário vê suas recorrências" on public.recorrencias as PERMISSIVE for ALL to public using ((auth.uid() = user_id));
+create policy "Usuário gerencia suas sugestões ignoradas" on public.recorrencias_ignoradas as PERMISSIVE for ALL to authenticated using ((auth.uid() = user_id)) with check ((auth.uid() = user_id));
+create policy recorrencias_puladas_dono on public.recorrencias_puladas as PERMISSIVE for ALL to public using ((auth.uid() = user_id)) with check ((auth.uid() = user_id));
 create policy "own rows" on public.regras_categorizacao as PERMISSIVE for ALL to public using ((auth.uid() = user_id)) with check ((auth.uid() = user_id));
 
 -- ==== FUNÇÕES ====
@@ -356,7 +399,10 @@ begin
     left join favorecidos f on f.id = r.favorecido_id
     left join categorias  c on c.id = r.categoria_id
    where r.ativa
+     and r.automatico
      and (r.meses is null or cardinality(r.meses) = 0 or v_mes = any(r.meses))
+     and not exists (select 1 from recorrencias_puladas p
+                      where p.recorrencia_id = r.id and p.ano = v_ano and p.mes = v_mes)
      and not exists (select 1 from lancamentos l
                       where l.recorrencia_id = r.id and l.data between v_ini and v_fim);
   get diagnostics v_qtd = row_count;
