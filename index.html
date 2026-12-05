@@ -6195,7 +6195,7 @@ function _orcADesenhar() {
     if (orcAConta) return '';
     const cs = contasDe(ids);
     if (cs.length > 1) return pill(cs.map(nomeContaCurto).join(' + '));
-    return cs.length === 1 && cs[0] !== principalId ? pill(nomeContaCurto(cs[0])) : '';
+    return cs.length === 1 ? pill(nomeContaCurto(cs[0])) : '';
   };
   const hoje = new Date();
   const mesHoje = hoje.getFullYear() === ano ? hoje.getMonth() + 1 : 0;
@@ -6934,14 +6934,14 @@ function popularSelectContaOrc(selId, contaId) {
   const principal = idContaPrincipal();
   const ativas = (contas || []).filter(c => c.ativo !== false)
     .sort((a, b) => (b.id === principal) - (a.id === principal) || a.nome.localeCompare(b.nome, 'pt-BR'));
-  sel.innerHTML = ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}${c.id === principal ? ' (principal)' : ''}</option>`).join('');
+  sel.innerHTML = ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
   sel.value = contaId && ativas.some(c => c.id === contaId) ? contaId : (principal || ativas[0]?.id || '');
 }
 // Etiqueta da conta prevista na lista mensal (só quando não é a principal)
 function _tagContaOrc(o) {
-  if (!o?.conta_id || o.conta_id === idContaPrincipal()) return '';
-  const c = contas.find(x => x.id === o.conta_id);
-  return c ? ` <span style="font-size:10px;font-weight:600;color:#7c3aed;background:#f5f3ff;border-radius:999px;padding:1px 6px;">🏦 ${c.nome}</span>` : '';
+  if (!o || !o.id) return '';   // subcategoria sem valor orçado: sem conta
+  const c = contas.find(x => x.id === (o.conta_id || idContaPrincipal()));
+  return c ? ` <span style="font-size:10px;font-weight:600;color:#7c3aed;background:#f5f3ff;border-radius:999px;padding:1px 6px;">🏦 ${c.nome.replace(/\s*(corrente|conta)$/i, '')}</span>` : '';
 }
 // Conta prevista do valor orçado (sem conta = principal)
 function contaDoOrcamento(o) { return o?.conta_id || idContaPrincipal(); }
