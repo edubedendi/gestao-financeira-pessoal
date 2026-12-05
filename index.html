@@ -3769,6 +3769,8 @@ async function renderizarDashboard() {
     const principal = contas.find(c => c.id === idContaPrincipal());
     if (principal) htmlSituacao = htmlCardSituacao(await calcularFluxoMes(principal));
   } catch (e) { console.error('Situação:', e); }
+  // Projeção de todas as contas (mesmo cálculo do card Situação, conta a conta)
+  try { htmlSituacao += await htmlCardProjecaoContas(); } catch (e) { console.error('Projeção das contas:', e); }
 
   let htmlRecPend = '';
   try { htmlRecPend = await htmlCardRecorrenciasALancar(); } catch (e) { console.warn('Recorrências a lançar', e); }
@@ -6629,7 +6631,7 @@ async function renderizarOrcamento() {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;">
           <div style="font-weight:700;font-size:16px;">${catInfo?.icone || '📁'} ${catInfo?.nome} <span class="orc-seta" style="font-size:11px;color:#94a3b8;">▸</span></div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" title="Editar orçamento" onclick="event.stopPropagation();${editarPaiRec}" style="background:none;border:1px solid #e2e8f0;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:#64748b;">✏️</button>
+            <button type="button" title="Definir orçamento de uma subcategoria" onclick="event.stopPropagation();abrirModalOrcamento('${catInfo?.id}','')" style="background:#4f46e5;color:white;border:none;border-radius:6px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">+ Definir</button>
             <div class="${pctReal >= 100 ? 'badge-verde' : pctReal >= 60 ? 'badge-amarelo' : 'badge-vermelho'}">${Math.round(pctReal)}%</div>
           </div>
         </div>
@@ -6745,7 +6747,7 @@ async function renderizarOrcamento() {
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
           <div style="font-weight:700;font-size:15px;">${nomeExibido} <span class="orc-seta" style="font-size:11px;color:#94a3b8;">▸</span></div>
           <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" title="Editar orçamento" onclick="event.stopPropagation();${editarPai}" style="background:none;border:1px solid #e2e8f0;border-radius:6px;padding:2px 7px;font-size:12px;cursor:pointer;color:#64748b;">✏️</button>
+            <button type="button" title="Definir orçamento de uma subcategoria" onclick="event.stopPropagation();abrirModalOrcamento('${parentCatId}','')" style="background:#4f46e5;color:white;border:none;border-radius:6px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">+ Definir</button>
             <div class="${badgeClass}">${Math.round(pctReal)}%</div>
           </div>
         </div>
@@ -8251,6 +8253,47 @@ function seloSituacao(f) {
   if (r < 0) return { ...ATE, motivo: `O mês consome ${R$(-r)} da reserva, mas o saldo segue acima ${txtCol}.` };
   if (sp < col) return { ...ATE, motivo: `O mês se paga, mas a projeção de saldo fica abaixo ${txtCol}.` };
   return { ...FAV, motivo: `O mês se paga com sobra de ${R$(r)}${col > 0 ? ' e o saldo fica acima do saldo limite de segurança' : ''}.` };
+}
+
+// Início: saldo de hoje e projeção do fim do mês de cada conta ativa
+async function htmlCardProjecaoContas() {
+  const ativas = (contas || []).filter(c => c.ativo !== false);
+  if (ativas.length < 2) return '';
+  const principal = idContaPrincipal();
+  ativas.sort((a, b) => (b.id === principal) - (a.id === principal) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const h = new Date();
+  const hojeStr = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+  const ultimo = `${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`;
+  const linhas = await Promise.all(ativas.map(async c => {
+    const [f, hoje] = await Promise.all([calcularFluxoMes(c), saldoContaAte(c.id, hojeStr)]);
+    return { c, f, hoje };
+  }));
+  const mesPassado = linhas[0]?.f.mesPassado, mesFuturo = linhas[0]?.f.mesFuturo;
+  const totHoje = linhas.reduce((t, l) => t + (l.hoje || 0), 0);
+  const totProj = linhas.reduce((t, l) => t + l.f.saldoPrevisto, 0);
+  const cor = v => v < 0 ? '#dc2626' : '#0f766e';
+  const nome = n => n.replace(/\s*(corrente|conta)$/i, '').replace(/\s+—.*$/, '');
+  const rotProj = mesPassado ? 'Saldo final' : `Projeção em ${ultimo}`;
+  return `
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
+      <div style="font-weight:700;font-size:15px;margin-bottom:8px;">🏦 Projeção das contas · ${meses[mesAtual - 1]}</div>
+      <div style="display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;font-size:13px;">
+        <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">Conta</div>
+        <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;text-align:right;">Hoje</div>
+        <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;text-align:right;">${rotProj}</div>
+        ${linhas.map(l => `
+          <div onclick="abrirFluxoNoExtrato('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;display:flex;align-items:center;gap:6px;min-width:0;">
+            <span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:${l.f.selo.cor};" title="${l.f.selo.rotulo}"></span>
+            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:#374151;">${nome(l.c.nome)}</span>
+          </div>
+          <div onclick="abrirFluxoNoExtrato('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;color:${cor(l.hoje)};white-space:nowrap;">${R$(l.hoje || 0)}</div>
+          <div onclick="abrirFluxoNoExtrato('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;font-weight:700;color:${cor(l.f.saldoPrevisto)};white-space:nowrap;">${mesFuturo ? '—' : R$(l.f.saldoPrevisto)}</div>`).join('')}
+        <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;font-weight:800;">Total</div>
+        <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;text-align:right;font-weight:800;color:${cor(totHoje)};white-space:nowrap;">${R$(totHoje)}</div>
+        <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;text-align:right;font-weight:800;color:${cor(totProj)};white-space:nowrap;">${mesFuturo ? '—' : R$(totProj)}</div>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:8px;">A projeção usa o que já foi lançado, as faturas e o orçamento ainda não realizado com a conta prevista de cada valor. Toque numa conta para ver o detalhe.</div>
+    </div>`;
 }
 
 function _pillSelo(sel) {
