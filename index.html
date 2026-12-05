@@ -777,6 +777,7 @@
       <div style="font-size:11px;color:#64748b;margin-top:3px;">De qual conta deve sair (ou entrar) este valor — só para a projeção de saldo. No lançamento você confirma o banco.</div>
     </div>
     <button class="btn-primary" onclick="salvarOrcamento()">Salvar</button>
+    <button id="orc-btn-excluir" class="btn-danger hidden" style="margin-top:10px;width:100%;" onclick="excluirOrcamento()">🗑 Excluir do orçamento deste mês</button>
     <div style="margin-top:12px;">
       <button class="btn-secondary" style="width:100%;" onclick="copiarOrcamentoMesAnterior()">📋 Copiar do mês anterior</button>
     </div>
@@ -1461,7 +1462,7 @@ const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancament
   'salvarCartao','salvarConta','salvarMeta','salvarAporte','salvarHolerite','salvarOrcamento','salvarPercPoupanca','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','aplicarMes','excluirSelecionados',
-  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo'];
+  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento'];
 const _gravando = new Set();
 function _protegerCliqueDuplo(nome) {
   const original = window[nome];
@@ -6960,7 +6961,11 @@ function _tagContaOrc(o) {
 // Conta prevista do valor orçado (sem conta = principal)
 function contaDoOrcamento(o) { return o?.conta_id || idContaPrincipal(); }
 
+let _orcEditandoId = null;   // valor orçado aberto para edição (para poder excluir)
+
 function abrirModalOrcamento(catId = '', valor = '', contaId = null) {
+  _orcEditandoId = null;
+  document.getElementById('orc-btn-excluir')?.classList.add('hidden');
   popularSelectCategoriasOrcamento();
   popularSelectContaOrc('orc-conta', contaId);
   if (catId) {
@@ -6981,6 +6986,8 @@ function abrirModalOrcamento(catId = '', valor = '', contaId = null) {
 }
 
 async function editarOrcamento(id, catId, valor, parentId = null) {
+  _orcEditandoId = id || null;
+  document.getElementById('orc-btn-excluir')?.classList.toggle('hidden', !_orcEditandoId);
   popularSelectCategoriasOrcamento();
   let contaId = null;
   try { const { data } = await sb.from('orcamento').select('conta_id').eq('id', id).maybeSingle(); contaId = data?.conta_id || null; } catch (e) {}
@@ -7011,6 +7018,20 @@ async function salvarOrcamento() {
   const { error } = await sb.from('orcamento').upsert({ user_id: uid, categoria_id: categoriaFinal, mes: mesAtual, ano: anoAtual, valor_planejado: valor, conta_id: contaOrc === idContaPrincipal() ? null : contaOrc }, { onConflict: 'user_id,categoria_id,mes,ano' });
   if (error) { toast('Erro ao salvar', 'erro'); return; }
   toast('Orçamento salvo!', 'ok');
+  fecharModal('modal-orcamento');
+  renderizarOrcamento();
+}
+
+// Remove o valor orçado da subcategoria só neste mês (os lançamentos não são afetados)
+async function excluirOrcamento() {
+  if (!_orcEditandoId) return;
+  const subSel = document.getElementById('orc-subcategoria');
+  const nome = subSel?.selectedOptions?.[0]?.textContent?.trim() || 'esta subcategoria';
+  if (!confirm(`Excluir ${nome} do orçamento de ${meses[mesAtual - 1]}/${anoAtual}? Os lançamentos não são apagados.`)) return;
+  const { error } = await sb.from('orcamento').delete().eq('id', _orcEditandoId);
+  if (error) { toast('Erro ao excluir: ' + error.message, 'erro'); return; }
+  _orcEditandoId = null;
+  toast('Removido do orçamento do mês', 'ok');
   fecharModal('modal-orcamento');
   renderizarOrcamento();
 }
