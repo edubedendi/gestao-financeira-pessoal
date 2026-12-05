@@ -528,7 +528,7 @@
       <div id="lanc-subcategoria-group" class="hidden">
         <label>Subcategoria <span style="color:#dc2626;">*</span></label>
         <div style="display:flex;gap:8px;">
-          <select id="lanc-subcategoria" style="flex:1;">
+          <select id="lanc-subcategoria" onchange="aplicarContaDaCategoriaLanc()" style="flex:1;">
             <option value="">Selecione...</option>
           </select>
           <button type="button" onclick="abrirModalSubcategoriaRapido()" style="padding:8px 12px;background:#ede9fe;color:#6d28d9;border:none;border-radius:8px;font-size:18px;cursor:pointer;" title="Nova subcategoria">+</button>
@@ -1158,6 +1158,13 @@
         <input type="hidden" id="cat-icone" value="📁" />
       </div>
 
+      <!-- Conta da categoria -->
+      <div>
+        <label>Conta</label>
+        <select id="cat-conta" style="margin-top:4px;"></select>
+        <div style="font-size:11px;color:#64748b;margin-top:3px;">De qual conta sai (ou entra) o dinheiro desta categoria. Vale para a projeção, o orçamento e o lançamento.</div>
+      </div>
+
       <!-- campo holerite_tipo removido — holerite usa campos fixos automáticos -->
       <input type="hidden" id="cat-holerite-tipo" value="" />
 
@@ -1676,6 +1683,8 @@ async function projetarContas(contaId, { hoje, de, ate }) {
   });
 
   const eventos = [];
+  let _orcJan = [];          // meses de hoje até o fim da janela
+  const _recPendCat = {};    // ym|categoria → recorrências ainda não lançadas (não contar em dobro com o orçamento)
   // 1) Lançamentos da conta: até hoje = realizado; depois de hoje = agendado.
   // Exceção: o que veio do extrato do banco (nota "doc …") ou já foi conferido já saiu da conta,
   // mesmo com data futura (os "Últimos Lançamentos" do Bradesco vêm datados no próximo dia útil).
@@ -1694,6 +1703,7 @@ async function projetarContas(contaId, { hoje, de, ate }) {
       if (ym > ate.slice(0, 7)) break;
       mesesJanela.push({ ym, y: d.getFullYear(), m: d.getMonth() + 1 });
     }
+    _orcJan = mesesJanela;
 
     // 2) Recorrências ainda não lançadas (puladas no mês ficam de fora)
     const jaGerada = new Set(geradas.map(g => g.recorrencia_id + '|' + g.data.slice(0, 7)));
@@ -1710,6 +1720,7 @@ async function projetarContas(contaId, { hoje, de, ate }) {
         const atrasada = dataOrig < hoje;
         if (atrasada && ym !== hoje.slice(0, 7)) continue;
         const dataR = atrasada ? hoje : dataOrig;
+        if (r.categoria_id) { const k = ym + '|' + r.categoria_id; _recPendCat[k] = (_recPendCat[k] || 0) + Number(r.valor); }
         const nome = r.favorecidos?.nome || r.categorias?.nome || (r.tipo === 'receita' ? 'Receita' : 'Despesa');
         if (r.cartao_id) {
           if (!cartoesConta.some(c => c.id === r.cartao_id)) continue;
@@ -1742,6 +1753,55 @@ async function projetarContas(contaId, { hoje, de, ate }) {
           itens: itens.sort((a, b) => b.valor - a.valor) });
       }
     }
+  }
+
+  // 4) Orçamento ainda não realizado desta conta (conta da categoria; sem conta = conta principal).
+  //    Desconta o que já foi lançado no mês (em qualquer conta ou cartão) e as recorrências pendentes,
+  //    que já aparecem acima. Conservador: saídas entram no início (hoje / dia 1), entradas no fim do mês.
+  if (temFuturo) {
+    try {
+      const anos = [...new Set(_orcJan.map(j => j.y))];
+      const [orcRows, lancMes] = await Promise.all([
+        _cfTodos(() => sb.from('orcamento').select('categoria_id,mes,ano,valor_planejado').in('ano', anos).order('id')),
+        _cfTodos(() => sb.from('lancamentos').select('valor,categoria_id,data,observacao').gte('data', iniMesAtual).lte('data', fimMesAte).order('id'))
+      ]);
+      const holIdsCf = idsCategoriasHolerite();
+      const realMesCat = {};
+      for (const l of lancMes) {
+        if (!l.categoria_id || foraDoMes(l)) continue;
+        const k = l.data.slice(0, 7) + '|' + l.categoria_id;
+        realMesCat[k] = (realMesCat[k] || 0) + Number(l.valor);
+      }
+      for (const { ym, y, m } of _orcJan) {
+        const itens = { receita: [], despesa: [] };
+        for (const o of orcRows) {
+          if (o.ano !== y || o.mes !== m) continue;
+          if (holIdsCf.has(o.categoria_id) || terc(o.categoria_id)) continue;
+          const cat = categorias.find(c => c.id === o.categoria_id);
+          if (!cat || (cat.tipo !== 'receita' && cat.tipo !== 'despesa')) continue;
+          if ((contaDaCategoria(cat.id) || principal) !== contaId) continue;
+          const ids = [cat.id, ...(cat.parent_id ? [] : categorias.filter(c => c.parent_id === cat.id).map(c => c.id))];
+          const usado = ids.reduce((t, id) => t + (realMesCat[ym + '|' + id] || 0) + (_recPendCat[ym + '|' + id] || 0), 0);
+          const falta = Number(o.valor_planejado) - usado;
+          if (falta <= 0.004) continue;
+          const pai = cat.parent_id ? categorias.find(c => c.id === cat.parent_id) : null;
+          itens[cat.tipo].push({ nome: (pai ? pai.nome + ' › ' : '') + cat.nome, valor: Math.round(falta * 100) / 100 });
+        }
+        const diaIni = ym === hoje.slice(0, 7) ? hoje : `${ym}-01`;
+        const diaFim = _cfFimMes(y, m);
+        for (const tipo of ['despesa', 'receita']) {
+          const lista = itens[tipo];
+          if (!lista.length) continue;
+          const total = lista.reduce((t, i) => t + i.valor, 0);
+          const dataO = tipo === 'despesa' ? diaIni : diaFim;
+          if (dataO > ate || dataO < inicio) continue;
+          eventos.push({ data: dataO, valor: (tipo === 'receita' ? 1 : -1) * total, tipoEv: 'orcamento', realizado: false,
+            nome: tipo === 'receita' ? 'Receitas orçadas a receber' : 'Orçamento ainda não gasto',
+            sub: `${meses[m - 1]} • ${lista.length} ${lista.length === 1 ? 'categoria' : 'categorias'}`,
+            itens: lista.sort((a, b) => b.valor - a.valor) });
+        }
+      }
+    } catch (e) { console.warn('Orçamento na projeção', e); }
   }
 
   // Ordem do dia: realizado antes do previsto; entradas antes das saídas
@@ -1883,7 +1943,7 @@ async function renderizarContasFuturas() {
     </div>
     <div class="card" style="padding:12px;margin-bottom:12px;" id="cf-calendario">${_cfHtmlCalendario(v)}</div>
     <div id="cf-lista">${_cfHtmlLista(v)}</div>
-    <p style="font-size:11px;color:#94a3b8;margin:8px 4px 0;">${cfSoFalta ? 'Mostrando só o que ainda vai acontecer (de hoje em diante, sem o que já foi lançado na conta). ' : ''}Até hoje: lançamentos reais da conta. Depois de hoje: agendados, recorrências e faturas dos cartões pagos por esta conta. Gastos do dia a dia sem data (o que ainda resta do orçamento) ainda não entram na previsão.</p>`;
+    <p style="font-size:11px;color:#94a3b8;margin:8px 4px 0;">${cfSoFalta ? 'Mostrando só o que ainda vai acontecer (de hoje em diante, sem o que já foi lançado na conta). ' : ''}Até hoje: lançamentos reais da conta. Depois de hoje: agendados, recorrências e faturas dos cartões pagos por esta conta. Também entra o que falta do orçamento das categorias desta conta: as saídas no início (hoje ou dia 1º), as entradas no fim do mês — uma conta conservadora.</p>`;
   _cfLigarGrafico();
   if (!d.soPassado) _cfRenderSugestoes();
 }
@@ -2057,7 +2117,8 @@ function cfSelecionarDia(iso) {
 const _CF_TIPOS = {
   fatura: { ic: '💳', rot: 'Fatura' }, prevista: { ic: '🔁', rot: 'Recorrência a lançar · toque para lançar' },
   recorrencia: { ic: '🔁', rot: 'Recorrência' }, parcela: { ic: '🧾', rot: 'Parcela' },
-  agendado: { ic: '📅', rot: 'Agendado' }, pgto: { ic: '💳', rot: 'Pagamento de fatura' }
+  agendado: { ic: '📅', rot: 'Agendado' }, pgto: { ic: '💳', rot: 'Pagamento de fatura' },
+  orcamento: { ic: '📊', rot: 'Orçamento previsto · toque para ver' }
 };
 
 function cfAlternarFatura(idx) {
@@ -2079,7 +2140,7 @@ function _cfHtmlLista(d) {
       const rotulo = e.realizado ? '✓ realizado' : (e.vencida ? `⚠️ venceu em ${_cfBR(e.vencOriginal)}` : t.rot);
       const sub = [rotulo, e.sub, e.terceiros ? '🤝 terceiros' : ''].filter(Boolean).join(' • ');
       let clique = '', extra = '';
-      if (e.tipoEv === 'fatura' && e.itens) {
+      if (e.itens) {
         const k = idxFat++;
         clique = `onclick="cfAlternarFatura(${k})"`;
         extra = `<div id="cf-fat-${k}" class="hidden" style="margin:6px 0 0 30px;border-left:2px solid #e2e8f0;padding-left:8px;">
@@ -2095,7 +2156,7 @@ function _cfHtmlLista(d) {
         <div style="display:flex;align-items:center;gap:10px;${e.realizado ? 'opacity:.8;' : ''}">
           <div style="font-size:20px;">${t.ic}</div>
           <div style="flex:1;min-width:0;">
-            <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_cfEsc(e.nome)}${e.tipoEv === 'fatura' && e.itens ? ' <span style="font-size:11px;color:#94a3b8;">▾</span>' : ''}</div>
+            <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_cfEsc(e.nome)}${e.itens ? ' <span style="font-size:11px;color:#94a3b8;">▾</span>' : ''}</div>
             <div style="font-size:11px;color:${e.realizado ? '#059669' : '#94a3b8'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_cfEsc(sub)}</div>
           </div>
           <div style="text-align:right;white-space:nowrap;">
@@ -2440,6 +2501,7 @@ function aplicarPadraoFavorecido() {
   selCat.value = paiId;
   atualizarSubcategorias();
   if (cat.parent_id) document.getElementById('lanc-subcategoria').value = cat.id;
+  aplicarContaDaCategoriaLanc();
   _catPreenchidaPeloFavorecido = true;
   if (dica) { dica.textContent = `Categoria preenchida pelo padrão de "${fav.nome}" — altere se precisar.`; dica.classList.remove('hidden'); }
 }
@@ -3245,6 +3307,15 @@ function popularSelectCategorias(selectId, tipo = null) {
   }
 }
 
+// Novo lançamento: a conta acompanha a conta da categoria escolhida (se ela tiver uma)
+function aplicarContaDaCategoriaLanc() {
+  if (lancamentoEditandoId || _lancRecorrenciaId) return;
+  const id = document.getElementById('lanc-subcategoria')?.value || document.getElementById('lanc-categoria')?.value;
+  const contaId = id ? contaDaCategoria(id) : null;
+  const sel = document.getElementById('lanc-conta');
+  if (contaId && sel && Array.from(sel.options).some(o => o.value === contaId)) sel.value = contaId;
+}
+
 function atualizarSubcategorias() {
   const catId = document.getElementById('lanc-categoria').value;
   const subGroup = document.getElementById('lanc-subcategoria-group');
@@ -3266,6 +3337,7 @@ function atualizarSubcategorias() {
     subSel.appendChild(opt);
   });
   subGroup.classList.remove('hidden');
+  aplicarContaDaCategoriaLanc();
 }
 
 // ============================================================
@@ -5776,6 +5848,7 @@ async function orcIncluirTodosFixos() {
 let orcVisao = (() => { try { return localStorage.getItem('orcVisao') === 'anual' ? 'anual' : 'mensal'; } catch (e) { return 'mensal'; } })();
 let orcAModo = 'plan';            // 'plan' | 'real' | 'dif'
 let orcATodas = false;            // mostrar todas as categorias (não só as orçadas)
+let orcAConta = '';               // filtro por conta ('' = todas)
 let orcAAno = null;               // ano exibido na grade
 const orcAFechadas = new Set();   // categorias-pai recolhidas
 const orcAExtras = new Set();     // categorias incluídas com "+ Categoria" (ainda sem valor)
@@ -5848,7 +5921,11 @@ function _orcADesenhar() {
   const { ano, plan, real } = _orcA;
   const validas = _orcACategoriasValidas();
   const temValor = id => (plan[id] && plan[id].some(v => v)) || ((orcAModo !== 'plan') && real[id] && real[id].some(v => v));
-  const visivel = c => orcATodas || orcAExtras.has(c.id) || temValor(c.id);
+  const principalId = idContaPrincipal();
+  const contaEf = id => contaDaCategoria(id) || principalId;
+  const visivel = c => (!orcAConta || contaEf(c.id) === orcAConta) && (orcATodas || orcAExtras.has(c.id) || temValor(c.id));
+  const nomeContaCurto = id => { const c = contas.find(x => x.id === id); return c ? c.nome.replace(/\s*(corrente|conta)$/i, '') : ''; };
+  const tagConta = id => (!orcAConta && contaEf(id) !== principalId) ? ` <span style="font-size:10px;font-weight:600;color:#7c3aed;background:#f5f3ff;border-radius:999px;padding:1px 6px;">🏦 ${nomeContaCurto(contaEf(id))}</span>` : '';
   const hoje = new Date();
   const mesHoje = hoje.getFullYear() === ano ? hoje.getMonth() + 1 : 0;
 
@@ -5899,14 +5976,14 @@ function _orcADesenhar() {
       const ids = g.linhas.map(l => l.id);
       if (!g.temFilhas) {
         const l = g.linhas[0];
-        corpo += `<tr><td class="orcA-fixa" title="${g.p.nome}">${g.p.icone || '📁'} ${g.p.nome}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa" title="${g.p.nome}">${g.p.icone || '📁'} ${g.p.nome}${tagConta(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
         continue;
       }
       const fechada = orcAFechadas.has(g.p.id);
       corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
-        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.geral ? '<i>' + l.nome + '</i>' : l.nome}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.geral ? '<i>' + l.nome + '</i>' : l.nome}${tagConta(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
       }
     }
   }
@@ -5917,11 +5994,13 @@ function _orcADesenhar() {
   };
   let saldoAno = 0;
   const celsSaldo = Array.from({ length: 12 }, (_, i) => { const v = saldoMes(i + 1); saldoAno += v; return `<td style="color:${v < 0 ? '#dc2626' : '#059669'};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${_orcANum(v) || '0'}</td>`; }).join('');
-  const rotSaldo = orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : '💰 Diferença no mês';
+  const rotSaldo = (orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : '💰 Diferença no mês') + (orcAConta ? ` · ${nomeContaCurto(orcAConta)}` : '');
   corpo += `<tr class="orcA-saldo"><td class="orcA-fixa">${rotSaldo}</td>${celsSaldo}<td style="color:${saldoAno < 0 ? '#dc2626' : '#059669'};">${_orcANum(saldoAno) || '0'}</td></tr>`;
 
   const chip = (on, rot, onclick) => `<button type="button" onclick="${onclick}" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
   const vazio = !Object.keys(plan).length;
+  const contasUsadas = [...new Set([principalId, ...validas.map(c => c.conta_padrao_id).filter(Boolean)])]
+    .filter(id => contas.some(c => c.id === id && c.ativo !== false));
   el.innerHTML = `
     <style>
       .orcA-wrap { overflow:auto; max-height:70vh; border:1px solid #e2e8f0; border-radius:12px; background:white; }
@@ -5956,6 +6035,10 @@ function _orcADesenhar() {
       ${chip(orcAModo === 'plan', '📝 Planejado', "orcAModoSet('plan')")}${chip(orcAModo === 'real', '✅ Realizado', "orcAModoSet('real')")}${chip(orcAModo === 'dif', '± Diferença', "orcAModoSet('dif')")}
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;margin-left:auto;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
     </div>
+    ${contasUsadas.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
+      <span style="font-size:12px;color:#64748b;">🏦 Conta</span>
+      ${chip(!orcAConta, 'Todas', "orcAContaSet('')")}${contasUsadas.map(id => chip(orcAConta === id, nomeContaCurto(id), `orcAContaSet('${id}')`)).join('')}
+    </div>` : ''}
     ${vazio && orcAModo === 'plan' ? `<div class="card" style="padding:14px;margin-bottom:10px;font-size:13px;color:#475569;">Ainda não há orçamento para ${ano}. Toque em <b>✨ Montar ${ano}</b> para começar a partir de 2026 (ou em branco), ou em qualquer célula para digitar.</div>` : ''}
     <div class="orcA-wrap">
       <table class="orcA">
@@ -5967,6 +6050,7 @@ function _orcADesenhar() {
 }
 
 function orcAModoSet(m) { orcAModo = m; _orcADesenhar(); }
+function orcAContaSet(id) { orcAConta = id; _orcADesenhar(); }
 function orcAAlternarPai(id) { orcAFechadas.has(id) ? orcAFechadas.delete(id) : orcAFechadas.add(id); _orcADesenhar(); }
 function orcAMudarAno(d) { orcAAno += d; renderizarOrcamentoAnual(); }
 
@@ -9281,6 +9365,26 @@ function _prepararForaControle(marcado, parentId, fundoAtual = '') {
   }
 }
 
+// Conta efetiva da categoria: a dela, senão a da categoria-pai, senão nenhuma (= conta principal)
+function contaDaCategoria(catId) {
+  const c = (categorias || []).find(x => x.id === catId);
+  if (!c) return null;
+  if (c.conta_padrao_id) return c.conta_padrao_id;
+  const pai = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
+  return pai?.conta_padrao_id || null;
+}
+function _prepararContaCategoria(contaId, parentId) {
+  const sel = document.getElementById('cat-conta');
+  if (!sel) return;
+  const ativas = (contas || []).filter(c => c.ativo !== false);
+  const principal = contas.find(c => c.id === idContaPrincipal());
+  const pai = parentId ? categorias.find(x => x.id === parentId) : null;
+  const herd = pai?.conta_padrao_id ? contas.find(c => c.id === pai.conta_padrao_id) : null;
+  const rotPadrao = parentId ? `Mesma da categoria (${(herd || principal)?.nome || 'conta principal'})` : `Conta principal (${principal?.nome || '—'})`;
+  sel.innerHTML = `<option value="">${rotPadrao}</option>` + ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
+  sel.value = contaId || '';
+}
+
 function abrirModalCategoria(tipoDefault = 'despesa') {
   document.getElementById('cat-id').value = '';
   document.getElementById('modal-cat-titulo').textContent = 'Nova Categoria';
@@ -9289,6 +9393,7 @@ function abrirModalCategoria(tipoDefault = 'despesa') {
   document.getElementById('cat-icone-preview').textContent = '📁';
   document.getElementById('cat-holerite-tipo').value = '';
   _prepararForaControle(false, null);
+  _prepararContaCategoria(null, null);
   document.getElementById('cat-btn-excluir').classList.add('hidden');
   document.getElementById('cat-tipo-group').classList.remove('hidden');
   document.getElementById('cat-parent-group').classList.add('hidden');
@@ -9324,6 +9429,8 @@ function abrirNovaSubcategoria(parentId, tipo) {
     sel.appendChild(opt);
   });
   if (parentId) sel.value = parentId;
+  _prepararContaCategoria(null, parentId);
+  sel.onchange = () => _prepararContaCategoria(document.getElementById('cat-conta').value, sel.value);
   renderEmojiGrid(tipo, '📁');
   abrirModal('modal-categoria');
 }
@@ -9362,6 +9469,8 @@ async function editarCategoria(id) {
     setCatTipo(c.tipo);
   }
   document.getElementById('cat-holerite-tipo').value = c.holerite_tipo || '';
+  _prepararContaCategoria(c.conta_padrao_id || null, c.parent_id || null);
+  if (c.parent_id) document.getElementById('cat-parent').onchange = e => _prepararContaCategoria(document.getElementById('cat-conta').value, e.target.value);
   renderEmojiGrid(c.tipo, icone);
   abrirModal('modal-categoria');
 }
@@ -9381,6 +9490,8 @@ async function salvarCategoria() {
   const extra = {};
   const chkFora = document.getElementById('cat-fora-controle');
   if ((categorias[0] && 'fora_do_controle' in categorias[0]) && chkFora && !chkFora.disabled) extra.fora_do_controle = chkFora.checked;
+  const selConta = document.getElementById('cat-conta');
+  if (selConta && categorias[0] && 'conta_padrao_id' in categorias[0]) extra.conta_padrao_id = selConta.value || null;
   const inpFundo = document.getElementById('cat-fundo');
   if ((categorias[0] && 'fundo' in categorias[0]) && inpFundo && !inpFundo.disabled) {
     extra.fundo = (chkFora && chkFora.checked && inpFundo.value.trim()) ? inpFundo.value.trim() : null;
