@@ -2442,7 +2442,7 @@ function navegarPara(pagina) {
   paginaAtual = pagina;
   if (pagina === 'dashboard') renderizarDashboard();
   if (pagina === 'lancamentos') renderizarLancamentos();
-  if (pagina === 'orcamento') renderizarOrcamento();
+  if (pagina === 'orcamento') { const oc = document.getElementById('orcamento-content'); if (oc) oc.innerHTML = ''; renderizarOrcamento(); }
   if (pagina === 'cartoes') renderizarCartoes();
   if (pagina === 'holerite') renderizarHolerite();
   if (pagina === 'poupanca') renderizarPoupanca();
@@ -6182,6 +6182,14 @@ async function renderizarOrcamentoAnual() {
 
 function _orcADesenhar() {
   const el = document.getElementById('orcamento-content');
+  const wrapAnt = el.querySelector('.orcA-wrap');
+  const pos = { y: window.scrollY, l: wrapAnt?.scrollLeft || 0, t: wrapAnt?.scrollTop || 0, tinha: !!wrapAnt };
+  requestAnimationFrame(() => {
+    if (!pos.tinha) return;
+    const w = el.querySelector('.orcA-wrap');
+    if (w) { w.scrollLeft = pos.l; w.scrollTop = pos.t; }
+    window.scrollTo(0, pos.y);
+  });
   const { ano, plan, real, planConta, realConta } = _orcA;
   const validas = _orcACategoriasValidas();
   const principalId = idContaPrincipal();
@@ -6548,7 +6556,9 @@ async function renderizarOrcamento() {
   const pgOrc = document.getElementById('page-orcamento');
   if (pgOrc) pgOrc.style.maxWidth = '';
   const el = document.getElementById('orcamento-content');
-  el.innerHTML = '<div class="spinner"></div>';
+  // Atualização com a página já aberta (ex.: depois de salvar um valor): mantém a posição da tela
+  const yAntes = (paginaAtual === 'orcamento' && el.innerHTML.trim() && !el.querySelector('.spinner')) ? window.scrollY : null;
+  if (yAntes === null) el.innerHTML = '<div class="spinner"></div>';
   try { await _orcAutoPreencher(); } catch (e) { console.warn('preenchimento automático', e); }
 
   const dataInicio = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-01`;
@@ -6853,7 +6863,9 @@ async function renderizarOrcamento() {
   </div>`;
 
   el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? resumoCard : '') + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
-  _orcRenderFixos().catch(e => console.warn('contas fixas', e));
+  if (yAntes !== null) window.scrollTo(0, yAntes);
+  _orcRenderFixos().catch(e => console.warn('contas fixas', e))
+    .finally(() => { if (yAntes !== null) window.scrollTo(0, yAntes); });
 }
 
 function atualizarSubcategoriasOrcamento() {
