@@ -1476,12 +1476,87 @@ function fecharModal(id) {
     }, 250);
   }
 }
-function editarLancamentoDaFatura(id) {
+function _guardarVoltaFatura() {
   window._voltarFatura = {
     cartao: document.getElementById('fatura-cartao-sel').value,
     mes: document.getElementById('fatura-mes-sel').value,
     ano: document.getElementById('fatura-ano-sel').value
   };
+}
+// ---------- Editar recorrência (vale para os próximos lançamentos; os já feitos não mudam) ----------
+function abrirEditarRecorrencia(id) {
+  const r = (recorrencias || []).find(x => x.id === id);
+  if (!r) { toast('Recorrência não encontrada', 'erro'); return; }
+  let m = document.getElementById('modal-edit-rec');
+  if (!m) {
+    m = document.createElement('div');
+    m.id = 'modal-edit-rec';
+    m.className = 'modal-overlay hidden';
+    m.innerHTML = '<div class="modal-box" id="modal-edit-rec-box"></div>';
+    m.addEventListener('click', e => { if (e.target === m) fecharModal('modal-edit-rec'); });
+    document.body.appendChild(m);
+  }
+  const subs = (categorias || []).filter(c => c.tipo === r.tipo && !c.parent_id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(p => {
+    const f = categorias.filter(c => c.parent_id === p.id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+    return f.length ? `<optgroup label="${p.icone || ''} ${p.nome}">${f.map(c => `<option value="${c.id}" ${c.id === r.categoria_id ? 'selected' : ''}>${c.icone || ''} ${c.nome}</option>`).join('')}</optgroup>` : '';
+  }).join('');
+  const favs = `<option value="">— nenhum —</option>` + (favorecidos || []).slice().sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'))
+    .map(f => `<option value="${f.id}" ${f.id === r.favorecido_id ? 'selected' : ''}>${f.nome}</option>`).join('');
+  const onde = (contas || []).filter(c => c.ativo !== false).map(c => `<option value="c:${c.id}" ${!r.cartao_id && c.id === r.conta_id ? 'selected' : ''}>🏦 ${c.nome}</option>`).join('')
+    + (cartoes || []).filter(c => c.ativo !== false).map(c => `<option value="k:${c.id}" ${c.id === r.cartao_id ? 'selected' : ''}>💳 ${c.nome}</option>`).join('');
+  document.getElementById('modal-edit-rec-box').innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
+      <h3 style="margin:0;font-size:17px;font-weight:700;">✏️ Editar recorrência</h3>
+      <button onclick="fecharModal('modal-edit-rec')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+    </div>
+    <input type="hidden" id="er-id" value="${r.id}">
+    <div style="display:grid;gap:12px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <div><label>Valor (R$)</label><input type="number" step="0.01" min="0" id="er-valor" value="${Number(r.valor).toFixed(2)}"></div>
+        <div><label>Dia do mês</label><input type="number" min="1" max="28" id="er-dia" value="${Math.min(Number(r.dia_do_mes) || 1, 28)}"></div>
+      </div>
+      <div><label>Subcategoria</label><select id="er-cat">${subs}</select></div>
+      <div><label>Favorecido</label><select id="er-fav">${favs}</select></div>
+      <div><label>Onde é pago</label><select id="er-onde">${onde}</select></div>
+      <div style="font-size:12px;color:#64748b;background:#f8fafc;border-radius:8px;padding:8px 10px;">Vale para os próximos meses. Lançamentos que já existem não mudam — para corrigir um deles, edite o próprio lançamento.</div>
+    </div>
+    <button class="btn-primary" style="margin-top:16px;" onclick="salvarEditarRecorrencia()">Salvar</button>`;
+  abrirModal('modal-edit-rec');
+}
+
+async function salvarEditarRecorrencia() {
+  const id = document.getElementById('er-id').value;
+  const r = (recorrencias || []).find(x => x.id === id);
+  const valor = Math.round(parseFloat(document.getElementById('er-valor').value) * 100) / 100;
+  const dia = parseInt(document.getElementById('er-dia').value);
+  if (!(valor > 0)) { toast('Informe o valor', 'erro'); return; }
+  if (!(dia >= 1 && dia <= 28)) { toast('O dia deve ser de 1 a 28', 'erro'); return; }
+  const onde = document.getElementById('er-onde').value || '';
+  const ehCartao = onde.startsWith('k:');
+  const dados = {
+    valor, dia_do_mes: dia,
+    categoria_id: document.getElementById('er-cat').value || null,
+    favorecido_id: document.getElementById('er-fav').value || null,
+    cartao_id: ehCartao ? onde.slice(2) : null,
+    conta_id: ehCartao ? null : (onde.slice(2) || null),
+    forma_pagamento: ehCartao ? 'cartao' : (r?.forma_pagamento && r.forma_pagamento !== 'cartao' ? r.forma_pagamento : 'pix')
+  };
+  const { error } = await sb.from('recorrencias').update(dados).eq('id', id);
+  if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  await carregarRecorrencias();
+  fecharModal('modal-edit-rec');
+  toast('Recorrência atualizada', 'ok');
+  if (paginaAtual === 'config') renderizarConfig();
+  else _atualizarPaginaAtual();
+}
+
+function lancarRecorrenciaDaFatura(recId, ano, mes) {
+  _guardarVoltaFatura();
+  fecharModal('modal-fatura');
+  lancarRecorrencia(recId, ano, mes);
+}
+function editarLancamentoDaFatura(id) {
+  _guardarVoltaFatura();
   fecharModal('modal-fatura');
   editarLancamento(id);
 }
@@ -1496,7 +1571,7 @@ const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancament
   'salvarCartao','salvarConta','salvarMeta','salvarAporte','salvarHolerite','salvarOrcamento','salvarPercPoupanca','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','aplicarMes','excluirSelecionados',
-  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento'];
+  'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento','salvarEditarRecorrencia'];
 const _gravando = new Set();
 function _protegerCliqueDuplo(nome) {
   const original = window[nome];
@@ -9063,8 +9138,25 @@ async function carregarFaturaDetalhada() {
   const cartaoNome = cartoes.find(c => c.id === cartaoId)?.nome || 'Cartão';
   window.faturaCtx = { cartaoId, cartaoNome, mes, ano, total };
 
+  // Recorrências deste cartão no mês que ainda não foram lançadas
+  let pendRec = [];
+  try { pendRec = (await recorrenciasPendentes(ano, mes)).filter(p => p.r.cartao_id === cartaoId); } catch (e) { console.warn(e); }
+  const totPend = pendRec.reduce((t, p) => t + p.valor, 0);
+  const htmlPend = pendRec.length ? `
+    <div style="margin-top:14px;background:#fffbeb;border-radius:10px;padding:10px 12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div style="font-size:13px;font-weight:700;color:#92400e;">🔁 A lançar neste mês (${pendRec.length})</div>
+        <div style="font-size:12px;color:#92400e;">${R$(totPend)} · fatura prevista ${R$(total + totPend)}</div>
+      </div>
+      ${pendRec.map(p => `<div style="display:flex;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #fde68a;">
+        <div style="flex:1;min-width:0;font-size:13px;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.r.categorias?.icone || '🔁'} ${p.nome} <span style="font-size:11px;color:#94a3b8;">dia ${p.data.slice(8)}</span></div>
+        <div style="font-size:13px;font-weight:700;color:#b45309;white-space:nowrap;">${R$(p.valor)}</div>
+        <button type="button" onclick="lancarRecorrenciaDaFatura('${p.r.id}', ${ano}, ${mes})" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:5px 10px;font-size:12px;font-weight:600;cursor:pointer;">Lançar</button>
+      </div>`).join('')}
+    </div>` : '';
+
   if (lancamentos.length === 0) {
-    listaEl.innerHTML = `<div style="text-align:center;padding:30px;color:#94a3b8;">Nenhum lançamento neste mês.</div>`;
+    listaEl.innerHTML = `<div style="text-align:center;padding:30px;color:#94a3b8;">Nenhum lançamento neste mês.</div>` + htmlPend;
     return;
   }
 
@@ -9106,7 +9198,7 @@ async function carregarFaturaDetalhada() {
       <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Obs</div>
       <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;text-align:right;">Valor</div>
     </div>
-    ${rows}`;
+    ${rows}${htmlPend}`;
 }
 
 // ============================================================
@@ -9935,6 +10027,7 @@ async function renderizarConfig() {
             <button type="button" onclick="alternarAutomaticoRec('${r.id}')" style="margin-top:4px;background:${r.automatico ? '#d1fae5' : '#f1f5f9'};color:${r.automatico ? '#065f46' : '#475569'};border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;cursor:pointer;">${r.automatico ? '⚡ Lança automaticamente' : '✋ Confirmar antes de lançar'} · trocar</button>
           </div>
           <div style="display:flex;gap:6px;flex-shrink:0;">
+            <button onclick="abrirEditarRecorrencia('${r.id}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">✏️ Editar</button>
             <button onclick="abrirEdicaoMesesRec('${r.id}')" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">Meses</button>
             <button onclick="desativarRecorrencia('${r.id}')" style="background:#fee2e2;color:#dc2626;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">Cancelar</button>
           </div>
