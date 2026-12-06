@@ -628,6 +628,15 @@
         </div>
       </div>
 
+      <!-- Imprevisto (só despesa) -->
+      <div id="lanc-imprevisto-group" style="background:#eff6ff;border-radius:10px;padding:8px 12px;">
+        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:#1e3a8a;font-weight:600;margin:0;">
+          <input type="checkbox" id="lanc-imprevisto" style="width:18px;height:18px;accent-color:#2563eb;" />
+          🛟 Imprevisto
+        </label>
+        <div style="font-size:11px;color:#1d4ed8;margin-top:2px;">Gasto que não estava previsto: não pesa no orçamento da categoria e é coberto pelo resultado do mês ou pelo Cofrinho Imprevistos.</div>
+      </div>
+
       <!-- Nota: recolhida por padrão -->
       <div>
         <button type="button" onclick="toggleObs()" style="background:none;border:none;color:#94a3b8;font-size:13px;cursor:pointer;padding:0;" id="lanc-obs-toggle">+ Adicionar nota</button>
@@ -1210,14 +1219,6 @@
           </div>
         </div>
         <input type="hidden" id="cat-icone" value="📁" />
-      </div>
-
-      <div id="cat-reserva-group" style="background:#eff6ff;border-radius:10px;padding:10px 12px;">
-        <label style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;color:#1e3a8a;font-weight:600;margin:0;">
-          <input type="checkbox" id="cat-reserva" style="width:18px;height:18px;accent-color:#2563eb;" />
-          🛟 Reserva para imprevistos
-        </label>
-        <div style="font-size:12px;color:#1d4ed8;margin-top:4px;">Para gastos que não acontecem todo mês (ex.: manutenção do carro ou da casa). Gastar mais que o orçado aparece como "coberto pela reserva", não como estouro; o que sobrar no mês pode ir para o Cofrinho Imprevistos.</div>
       </div>
 
       <!-- campo holerite_tipo removido — holerite usa campos fixos automáticos -->
@@ -3711,9 +3712,8 @@ async function renderizarDashboard() {
   const categoriasAlerta = [];
   (orcDados || []).forEach(o => {
     if (o.categorias?.tipo !== 'despesa') return; // alertas só para despesas
-    if (ehReserva(o.categoria_id)) return;        // reserva de imprevistos: excedente é coberto pelo cofrinho
     const gasto = lancReais
-      .filter(l => l.categoria_id === o.categoria_id)
+      .filter(l => l.categoria_id === o.categoria_id && !l.imprevisto)   // imprevisto não conta como estouro
       .reduce((s, l) => s + Number(l.valor), 0);
     const pct = o.valor_planejado > 0 ? (gasto / o.valor_planejado) * 100 : 0;
     if (pct >= 80) categoriasAlerta.push({ nome: o.categorias?.nome, pct });
@@ -4402,6 +4402,7 @@ function abrirModalLancamento() {
   document.getElementById('lanc-data').value = new Date().toISOString().split('T')[0];
   document.getElementById('lanc-data-compra').value = '';
   document.getElementById('lanc-obs').value = '';
+  const _ckImp = document.getElementById('lanc-imprevisto'); if (_ckImp) _ckImp.checked = false;
   document.getElementById('lanc-obs').style.display = 'none';
   document.getElementById('lanc-obs-toggle').textContent = '+ Adicionar nota';
   document.getElementById('lanc-recorrente').checked = false;
@@ -4484,6 +4485,7 @@ async function editarLancamento(id) {
   document.getElementById('lanc-data').value = l.data;
   // Nota
   const obs = l.observacao || '';
+  const _ckImp2 = document.getElementById('lanc-imprevisto'); if (_ckImp2) _ckImp2.checked = !!l.imprevisto;
   document.getElementById('lanc-obs').value = obs;
   document.getElementById('lanc-obs').style.display = obs ? 'block' : 'none';
   document.getElementById('lanc-obs-toggle').textContent = obs ? '− Remover nota' : '+ Adicionar nota';
@@ -4543,6 +4545,7 @@ function setTipoLancamento(tipo) {
   document.getElementById('tab-receita').classList.toggle('active', tipo === 'receita');
   // Receita não tem forma de pagamento nem parcelas
   document.getElementById('lanc-forma-group').classList.toggle('hidden', tipo === 'receita');
+  document.getElementById('lanc-imprevisto-group')?.classList.toggle('hidden', tipo !== 'despesa');
   document.getElementById('lanc-cartao-group').classList.add('hidden');
   document.getElementById('lanc-parcelas-group').classList.add('hidden');
   if (tipo === 'despesa') setFormaPgto('dinheiro');
@@ -4910,6 +4913,7 @@ async function salvarLancamento() {
   const contaId = document.getElementById('lanc-conta')?.value || null;
   const grupoId = document.getElementById('lanc-grupo')?.value || null;
   const obs = document.getElementById('lanc-obs').value.trim() || null;
+  const _imprev = tipo === 'despesa' && !!document.getElementById('lanc-imprevisto')?.checked;
   const parcelas = parseInt(document.getElementById('lanc-parcelas').value) || 1;
   // Descrição vem do favorecido selecionado, ou da categoria, ou genérico
   const favNome = favId ? (favorecidos.find(f => f.id === favId)?.nome || '') : '';
@@ -4944,11 +4948,11 @@ async function salvarLancamento() {
     const aplicarTodas = parcelaGrupoEditando && document.getElementById('lanc-aplicar-todas').checked;
     if (aplicarTodas) {
       // Atualiza todas as parcelas do grupo — mantém a data e o "(x/y)" de cada uma
-      const { error } = await sb.from('lancamentos').update({ valor, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra }).eq('parcela_grupo_id', parcelaGrupoEditando);
+      const { error } = await sb.from('lancamentos').update({ valor, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra, imprevisto: _imprev }).eq('parcela_grupo_id', parcelaGrupoEditando);
       if (error) { toast('Erro ao salvar', 'erro'); return; }
       toast('Todas as parcelas foram atualizadas!', 'ok');
     } else {
-      const { error } = await sb.from('lancamentos').update({ descricao: desc, valor, data, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra }).eq('id', id);
+      const { error } = await sb.from('lancamentos').update({ descricao: desc, valor, data, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra, imprevisto: _imprev }).eq('id', id);
       if (error) { toast('Erro ao salvar', 'erro'); return; }
       toast('Lançamento atualizado!', 'ok');
     }
@@ -4974,7 +4978,7 @@ async function salvarLancamento() {
     const { data: novo, error: errLanc } = await sb.from('lancamentos').insert({
       user_id: uid, descricao: desc, valor, data, tipo,
       categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId,
-      conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra
+      conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra, imprevisto: _imprev
     }).select('id').single();
     if (errLanc) { toast('Erro ao salvar o lançamento', 'erro'); return; }
     const mesesRec = mesesParaGravar(lerChipsMeses('rec'));
@@ -5016,7 +5020,7 @@ async function salvarLancamento() {
         descricao: `${desc} (${i+1}/${parcelas})`,
         valor: valorParcela,
         data: dataParc,
-        tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra,
+        tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra, imprevisto: _imprev,
         parcela_atual: i+1, total_parcelas: parcelas, parcela_grupo_id: parcelaGrupoId
       });
     }
@@ -5028,7 +5032,7 @@ async function salvarLancamento() {
   } else {
     // Simples
     const uid = (await sb.auth.getUser()).data.user.id;
-    const { data: insSimples, error } = await sb.from('lancamentos').insert({ user_id: uid, descricao: desc, valor, data, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra, recorrencia_id: _lancRecorrenciaId || null }).select('id').single();
+    const { data: insSimples, error } = await sb.from('lancamentos').insert({ user_id: uid, descricao: desc, valor, data, tipo, categoria_id: catId, favorecido_id: favId, cartao_id: cartaoId, conta_id: contaId, grupo_id: grupoId, forma_pagamento: forma, observacao: obs, data_compra: dataCompra, imprevisto: _imprev, recorrencia_id: _lancRecorrenciaId || null }).select('id').single();
     if (error) { toast('Erro ao salvar', 'erro'); return; }
     idDestaque = insSimples?.id || null;
     toast(_lancRecorrenciaId ? 'Recorrência lançada!' : 'Lançamento salvo!', 'ok');
@@ -6377,7 +6381,7 @@ function _orcADesenhar() {
       corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
-        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.nome}${ehReserva(l.id) ? ' 🛟' : ''}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
       }
     }
   }
@@ -6682,7 +6686,7 @@ async function renderizarOrcamento() {
     .select('*, categorias(id,nome,icone,tipo,parent_id)').eq('mes', mesAtual).eq('ano', anoAtual);
 
   const [{ data: lancDesp }, { data: lancRec }] = await Promise.all([
-    sb.from('lancamentos').select('valor,categoria_id,observacao').eq('tipo','despesa').gte('data',dataInicio).lte('data',dataFim),
+    sb.from('lancamentos').select('id,data,descricao,valor,categoria_id,observacao,imprevisto').eq('tipo','despesa').gte('data',dataInicio).lte('data',dataFim),
     sb.from('lancamentos').select('valor,categoria_id,observacao').eq('tipo','receita').gte('data',dataInicio).lte('data',dataFim),
   ]);
 
@@ -6700,7 +6704,9 @@ async function renderizarOrcamento() {
   }
 
   const gastosPorCat = {};
-  (lancDesp || []).forEach(l => { if (foraDoMes(l)) return; gastosPorCat[l.categoria_id] = (gastosPorCat[l.categoria_id] || 0) + Number(l.valor); });
+  // Imprevistos (marcados no lançamento) não entram no gasto das categorias: aparecem à parte e consomem o resultado do mês
+  const imprevistosMes = (lancDesp || []).filter(l => l.imprevisto && !foraDoMes(l));
+  (lancDesp || []).forEach(l => { if (foraDoMes(l) || l.imprevisto) return; gastosPorCat[l.categoria_id] = (gastosPorCat[l.categoria_id] || 0) + Number(l.valor); });
   const receitasPorCat = {};
   (lancRec || []).forEach(l => { if (foraDoMes(l)) return; receitasPorCat[l.categoria_id] = (receitasPorCat[l.categoria_id] || 0) + Number(l.valor); });
 
@@ -6818,7 +6824,7 @@ async function renderizarOrcamento() {
   // ── SEÇÃO DESPESAS ─────────────────────────────────────────
   if (orcDespesa.length > 0) {
     const gruposDesp = montarGruposOrcamento(orcDespesa);
-    let totalPlanejado = 0, totalGasto = 0, totalExcRes = 0;
+    let totalPlanejado = 0, totalGasto = 0;
 
     if (orcReceita.length > 0) {
       html += `<div style="font-size:12px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;margin-top:8px;">📉 Despesas — Controle do Mês</div>`;
@@ -6854,10 +6860,7 @@ async function renderizarOrcamento() {
       const planejadoTotal = planejadoPai + planejadoSubs;
       totalPlanejado += planejadoTotal;
       totalGasto += gastoTotal;
-      // Excedente das subcategorias de reserva é coberto pelo cofrinho: não conta como estouro
-      const excRes = todasSubs.filter(c => ehReserva(c.id)).reduce((t, c) => t + Math.max(0, (gastosPorCat[c.id] || 0) - Number(subsOrcMap[c.id]?.valor_planejado || 0)), 0);
-      totalExcRes += excRes;
-      const gastoAval = gastoTotal - excRes;
+      const gastoAval = gastoTotal;
 
       const pct = planejadoTotal > 0 ? Math.min((gastoAval / planejadoTotal) * 100, 100) : 0;
       const pctReal = planejadoTotal > 0 ? (gastoAval / planejadoTotal) * 100 : 0;
@@ -6896,15 +6899,14 @@ async function renderizarOrcamento() {
           const gastoS = gastosPorCat[s.categoria_id] || 0;
           const pctS = s.valor_planejado > 0 ? Math.min((gastoS / s.valor_planejado) * 100, 100) : 0;
           const pctSReal = s.valor_planejado > 0 ? (gastoS / s.valor_planejado) * 100 : 0;
-          const resS = ehReserva(s.categoria_id);
-          const corS = resS && pctSReal > 100 ? '#2563eb' : progressCor(pctSReal);
+          const corS = progressCor(pctSReal);
           const editarSub = s.id
             ? `editarOrcamento('${s.id}','${s.categoria_id}',${s.valor_planejado},'${s.categorias?.parent_id}')`
             : `abrirModalOrcamento('${s.categoria_id}','')`;
           htmlDesp += `
             <div style="cursor:pointer;padding:10px 12px;background:#f8fafc;border-radius:8px;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'despesa')">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${resS ? ' <span title="Reserva de imprevistos">🛟</span>' : ''}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
+                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
                 <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? corS : '#94a3b8'};">
                   ${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}
                 </div>
@@ -6916,7 +6918,6 @@ async function renderizarOrcamento() {
               <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#94a3b8;">
                 <span style="color:${gastoS > 0 ? corS : '#94a3b8'};font-weight:600;">${R$(gastoS)}</span>
                 ${s.valor_planejado > 0 ? (() => { const sd = _saldoOrcamento(s.valor_planejado, gastoS);
-                  if (resS && sd.rotulo === 'Excedeu') return `<span style="color:#2563eb;font-weight:600;">🛟 ${R$(sd.valor)} coberto pela reserva</span>`;
                   return `<span style="color:${sd.cor};font-weight:600;">${sd.rotulo === 'Excedeu' ? 'excedeu' : 'resta'} ${R$(sd.valor)}</span>`; })() : ''}
                 <span onclick="event.stopPropagation();${editarSub}" title="Editar orçamento" style="cursor:pointer;text-decoration:underline dotted;">${s.valor_planejado > 0 ? R$(s.valor_planejado) + ' ✏️' : '+ definir orçamento'}</span>
               </div>
@@ -6927,14 +6928,13 @@ async function renderizarOrcamento() {
       htmlDesp += `</div>`;
     });
 
-    const pctTotal = totalPlanejado > 0 ? ((totalGasto - totalExcRes) / totalPlanejado) * 100 : 0;
+    const pctTotal = totalPlanejado > 0 ? (totalGasto / totalPlanejado) * 100 : 0;
     html += `<div class="card" style="padding:16px;margin-bottom:16px;border-left:4px solid #dc2626;">
       <div style="font-size:13px;color:#dc2626;margin-bottom:8px;font-weight:600;">📉 Total de Despesas</div>
       <div class="progress-bar" style="margin-bottom:8px;">
         <div class="progress-fill" style="width:${Math.min(pctTotal,100)}%;background:${progressCor(pctTotal)};"></div>
       </div>
-      ${totalExcRes > 0.004 ? `<div style="font-size:12px;color:#2563eb;margin-bottom:6px;">🛟 ${R$(totalExcRes)} além do orçado foram cobertos pela reserva de imprevistos</div>` : ''}
-      ${(() => { const sd = _saldoOrcamento(totalPlanejado, totalGasto - totalExcRes); return `
+      ${(() => { const sd = _saldoOrcamento(totalPlanejado, totalGasto); return `
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;font-size:13px;">
         <div><div style="font-size:11px;color:#64748b;">Gasto</div><strong style="color:${progressCor(pctTotal)}">${R$(totalGasto)}</strong></div>
         <div><div style="font-size:11px;color:#64748b;">${sd.rotulo}</div><strong style="color:${sd.cor}">${R$(sd.valor)}</strong></div>
@@ -6984,7 +6984,7 @@ async function renderizarOrcamento() {
   </div>`;
 
   let htmlRes = '';
-  try { htmlRes = await htmlCardReserva(orcVisivel, gastosPorCat); } catch (e) { console.warn('Reserva de imprevistos', e); }
+  try { htmlRes = await htmlCardImprevistos(totalMetaRecGeral - totalPlanDespGeral, imprevistosMes); } catch (e) { console.warn('Imprevistos', e); }
   el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? resumoCard : '') + htmlRes + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
   if (yAntes !== null) window.scrollTo(0, yAntes);
   _orcRenderFixos().catch(e => console.warn('contas fixas', e))
@@ -7083,24 +7083,13 @@ function _tagContaOrc(o) {
 // Conta prevista do valor orçado (sem conta = principal)
 function contaDoOrcamento(o) { return o?.conta_id || idContaPrincipal(); }
 
-// ---------- Reserva de imprevistos ----------
-function ehReserva(catId) {
-  const c = (categorias || []).find(x => x.id === catId);
-  if (!c) return false;
-  if (c.reserva) return true;
-  const p = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
-  return !!p?.reserva;
-}
+// ---------- Imprevistos (marcados no lançamento) + Cofrinho Imprevistos ----------
 function contaCofrinhoImprevistos() { return (contas || []).find(c => c.papel === 'imprevistos' && c.ativo !== false) || null; }
 
-// Card do orçamento mensal: quanto a reserva tinha, quanto foi usado, o que sobra e o cofrinho
-async function htmlCardReserva(orcRows, gastosPorCat) {
-  const resRows = (orcRows || []).filter(o => ehReserva(o.categoria_id));
-  const idsRes = (categorias || []).filter(c => ehReserva(c.id)).map(c => c.id);
-  const orcado = resRows.reduce((t, o) => t + Number(o.valor_planejado), 0);
-  const usado = idsRes.reduce((t, id) => t + (gastosPorCat[id] || 0), 0);
-  if (!orcado && !usado) return '';
+// resultadoOrcado = receitas orçadas − despesas orçadas do mês; imprevistos = lançamentos marcados 🛟
+async function htmlCardImprevistos(resultadoOrcado, imprevistos) {
   const cof = contaCofrinhoImprevistos();
+  const totImp = (imprevistos || []).reduce((t, l) => t + Number(l.valor), 0);
   const ym = `${anoAtual}-${String(mesAtual).padStart(2, '0')}`;
   const ini = `${ym}-01`, fim = `${ym}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2, '0')}`;
   let guardadoMes = 0, retiradoMes = 0, guardadoAno = 0, retiradoAno = 0, saldoCof = null;
@@ -7117,35 +7106,37 @@ async function htmlCardReserva(orcRows, gastosPorCat) {
       if (v < 0) { guardadoAno += -v; if (noMes) guardadoMes += -v; } else { retiradoAno += v; if (noMes) retiradoMes += v; }
     }
   }
-  const sobra = Math.round((orcado - usado - guardadoMes) * 100) / 100;
-  const excedente = Math.round((usado - orcado - retiradoMes) * 100) / 100;
+  if (!totImp && !guardadoMes && !retiradoMes && !cof) return '';
+  // Resultado depois dos imprevistos, já considerando o que entrou/saiu do cofrinho no mês
+  const depois = Math.round((resultadoOrcado - totImp) * 100) / 100;
+  const falta = Math.round((-depois - retiradoMes) * 100) / 100;          // negativo a cobrir com o cofrinho
+  const sobra = Math.round((depois - guardadoMes) * 100) / 100;           // positivo que pode ir para o cofrinho
   const principal = idContaPrincipal();
   const hoje = new Date().toISOString().slice(0, 10);
   const dataSug = hoje > fim ? fim : (hoje < ini ? ini : hoje);
-  const notaMes = `reserva de imprevistos ${meses[mesAtual - 1]}/${anoAtual}`;
+  const nota = `resultado de ${meses[mesAtual - 1]}/${anoAtual}`;
+  const abrirT = (origem, destino, valor) => `abrirTransferencia({ origem: '${origem}', destino: '${destino}', valor: ${valor}, data: '${dataSug}', obs: '${nota}' })`;
   const btn = (txt, cor, fundo, onclick) => `<button type="button" onclick="${onclick}" style="flex:1;min-width:150px;background:${fundo};color:${cor};border:none;border-radius:10px;padding:9px 10px;font-size:13px;font-weight:600;cursor:pointer;">${txt}</button>`;
-  const abrirT = (origem, destino, valor) => `abrirTransferencia({ origem: '${origem}', destino: '${destino}', valor: ${valor}, data: '${dataSug}', obs: '${notaMes}' })`;
+  const linha = (rot, val, cor, forte) => `<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;${forte ? 'font-weight:700;border-top:1px solid #e2e8f0;margin-top:3px;padding-top:6px;' : ''}"><span style="color:#475569;">${rot}</span><span style="color:${cor};white-space:nowrap;">${val}</span></div>`;
   return `
     <div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #2563eb;">
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-        <div style="font-weight:700;font-size:15px;">🛟 Reserva de imprevistos · ${meses[mesAtual - 1]}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <div style="font-weight:700;font-size:15px;">🛟 Imprevistos · ${meses[mesAtual - 1]}</div>
         ${cof && saldoCof !== null ? `<div style="font-size:12px;color:#1d4ed8;font-weight:600;white-space:nowrap;">Cofrinho: ${R$(saldoCof)}</div>` : ''}
       </div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;margin:10px 0;font-size:13px;">
-        <div><div style="font-size:11px;color:#64748b;">Reservado</div><b>${R$(orcado)}</b></div>
-        <div><div style="font-size:11px;color:#64748b;">Usado</div><b style="color:#1d4ed8;">${R$(usado)}</b></div>
-        <div><div style="font-size:11px;color:#64748b;">${usado > orcado ? 'Além da reserva' : 'Sobra'}</div><b style="color:${usado > orcado ? '#1d4ed8' : '#059669'};">${R$(Math.abs(orcado - usado))}</b></div>
-      </div>
-      ${guardadoMes || retiradoMes ? `<div style="font-size:12px;color:#64748b;margin-bottom:8px;">${guardadoMes ? `Já guardado no cofrinho este mês: <b>${R$(guardadoMes)}</b>` : ''}${guardadoMes && retiradoMes ? ' · ' : ''}${retiradoMes ? `Retirado do cofrinho este mês: <b>${R$(retiradoMes)}</b>` : ''}</div>` : ''}
-      ${!cof ? `<div style="font-size:12px;color:#b45309;">Cadastre uma conta "Cofrinho Imprevistos" para guardar a sobra.</div>` : `
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        ${sobra > 0.004 ? btn(`💰 Guardar ${R$(sobra)} no cofrinho`, 'white', '#2563eb', abrirT(principal, cof.id, sobra)) : ''}
-        ${excedente > 0.004 ? btn(`🛟 Tirar ${R$(excedente)} do cofrinho`, '#1d4ed8', '#dbeafe', abrirT(cof.id, principal, excedente)) : btn('🛟 Usar do cofrinho', '#1d4ed8', '#eff6ff', abrirT(cof.id, principal, 0))}
+      ${linha('Resultado do orçamento (receitas − despesas orçadas)', R$(resultadoOrcado), resultadoOrcado >= 0 ? '#059669' : '#dc2626')}
+      ${linha(`🛟 Imprevistos do mês${imprevistos.length ? ` (${imprevistos.length})` : ''}`, totImp ? '− ' + R$(totImp) : R$(0), '#1d4ed8')}
+      ${linha('Resultado depois dos imprevistos', R$(depois), depois >= 0 ? '#059669' : '#dc2626', true)}
+      ${imprevistos.length ? `<div style="margin:8px 0 4px;font-size:12px;color:#64748b;">${imprevistos.map(l => `<div onclick="editarLancamento('${l.id}')" style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;cursor:pointer;"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.data.slice(8)}/${l.data.slice(5, 7)} · ${l.descricao || 'Imprevisto'}</span><span style="white-space:nowrap;">${R$(Number(l.valor))}</span></div>`).join('')}</div>` : `<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Nenhum lançamento marcado como 🛟 imprevisto neste mês.</div>`}
+      ${guardadoMes || retiradoMes ? `<div style="font-size:12px;color:#64748b;margin:4px 0 8px;">${guardadoMes ? `Guardado no cofrinho este mês: <b>${R$(guardadoMes)}</b>` : ''}${guardadoMes && retiradoMes ? ' · ' : ''}${retiradoMes ? `Tirado do cofrinho este mês: <b>${R$(retiradoMes)}</b>` : ''}</div>` : ''}
+      ${!cof ? `<div style="font-size:12px;color:#b45309;">Cadastre uma conta "Cofrinho Imprevistos" para guardar a sobra e cobrir os meses negativos.</div>` : `
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
+        ${falta > 0.004 ? btn(`🛟 Cobrir ${R$(falta)} com o cofrinho`, 'white', '#2563eb', abrirT(cof.id, principal, falta)) : ''}
+        ${sobra > 0.004 ? btn(`💰 Guardar no cofrinho (até ${R$(sobra)})`, '#1d4ed8', '#dbeafe', abrirT(principal, cof.id, sobra)) : ''}
       </div>`}
-      <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Gastos nas subcategorias 🛟 não contam como estouro: o que passar do reservado é coberto pelo cofrinho.${guardadoAno || retiradoAno ? ` No ano: guardado ${R$(guardadoAno)}, retirado ${R$(retiradoAno)}.` : ''}</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Marque 🛟 Imprevisto no lançamento. Ele não pesa no orçamento da categoria e consome o resultado do mês; se faltar, cubra com o Cofrinho Imprevistos. Na transferência você ajusta o valor.${guardadoAno || retiradoAno ? ` No ano: guardado ${R$(guardadoAno)}, tirado ${R$(retiradoAno)}.` : ''}</div>
     </div>`;
 }
-
 let _orcEditandoId = null;   // valor orçado aberto para edição (para poder excluir)
 
 function abrirModalOrcamento(catId = '', valor = '', contaId = null) {
@@ -8473,7 +8464,7 @@ async function renderizarExtrato(opts = {}) {
           ? `Transferência entre contas${notaT ? ' · ' + notaT : ''}${conf ? ' · conferido' : ''}`
           : ehPgtoFatura
           ? `Pagamento de fatura${conf ? ' · conferido' : ''}`
-          : `${l.categorias?.nome || 'Sem categoria'}${l.favorecidos ? ' · ' + l.favorecidos.nome : ''}${conf ? ' · conferido' : ''}`;
+          : `${l.imprevisto ? '🛟 imprevisto · ' : ''}${l.categorias?.nome || 'Sem categoria'}${l.favorecidos ? ' · ' + l.favorecidos.nome : ''}${conf ? ' · conferido' : ''}`;
         const acaoClique = ehTransf ? `editarTransferencia('${l.transf_grupo_id}')` : ehPgtoFatura ? `excluirPagamentoFatura('${l.id}')` : `editarLancamento('${l.id}')`;
         htmlLanc += `
           <div class="item-row" onclick="${acaoClique}" style="cursor:pointer;padding:12px 16px;${conf ? 'background:#ecfdf5;' : ''}">
@@ -10182,7 +10173,6 @@ function abrirModalCategoria(tipoDefault = 'despesa') {
   document.getElementById('cat-icone-preview').textContent = '📁';
   document.getElementById('cat-holerite-tipo').value = '';
   _prepararForaControle(false, null);
-  const _chkRes0 = document.getElementById('cat-reserva'); if (_chkRes0) _chkRes0.checked = false;
   document.getElementById('cat-btn-excluir').classList.add('hidden');
   document.getElementById('cat-tipo-group').classList.remove('hidden');
   document.getElementById('cat-parent-group').classList.add('hidden');
@@ -10198,7 +10188,6 @@ function abrirNovaSubcategoria(parentId, tipo) {
   document.getElementById('cat-icone-preview').textContent = '📁';
   document.getElementById('cat-holerite-tipo').value = '';
   _prepararForaControle(false, parentId);
-  const _chkRes1 = document.getElementById('cat-reserva'); if (_chkRes1) _chkRes1.checked = false;
   document.getElementById('cat-btn-excluir').classList.add('hidden');
   document.getElementById('cat-tipo-group').classList.add('hidden');
   document.getElementById('cat-tipo').value = tipo;
@@ -10236,7 +10225,6 @@ async function editarCategoria(id) {
   document.getElementById('cat-btn-excluir').classList.remove('hidden');
   document.getElementById('cat-btn-mover').style.display = c.parent_id ? '' : 'none';
   _prepararForaControle(c.fora_do_controle, c.parent_id, c.fundo);
-  const _chkRes2 = document.getElementById('cat-reserva'); if (_chkRes2) _chkRes2.checked = !!c.reserva;
   if (c.parent_id) {
     // É subcategoria: mostra seletor de pai, esconde tipo
     document.getElementById('cat-tipo-group').classList.add('hidden');
@@ -10277,8 +10265,6 @@ async function salvarCategoria() {
   const extra = {};
   const chkFora = document.getElementById('cat-fora-controle');
   if ((categorias[0] && 'fora_do_controle' in categorias[0]) && chkFora && !chkFora.disabled) extra.fora_do_controle = chkFora.checked;
-  const chkRes = document.getElementById('cat-reserva');
-  if (chkRes && categorias[0] && 'reserva' in categorias[0]) extra.reserva = chkRes.checked;
   const inpFundo = document.getElementById('cat-fundo');
   if ((categorias[0] && 'fundo' in categorias[0]) && inpFundo && !inpFundo.disabled) {
     extra.fundo = (chkFora && chkFora.checked && inpFundo.value.trim()) ? inpFundo.value.trim() : null;
