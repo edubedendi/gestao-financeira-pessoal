@@ -372,7 +372,11 @@
       <button class="tab-btn"        style="flex:1;" id="rel-tab-receitas"  onclick="relatorioTrocarAba('receita')">Receitas</button>
       <button class="tab-btn"        style="flex:1;" id="rel-tab-grupos"    onclick="relatorioTrocarAba('grupos')">Grupos</button>
       <button class="tab-btn"        style="flex:1;" id="rel-tab-terceiros" onclick="relatorioTrocarAba('terceiros')">Terceiros</button>
+      <button class="tab-btn"        style="flex:1;" id="rel-tab-evolucao"  onclick="relatorioTrocarAba('evolucao')">📊 Evolução</button>
     </div>
+
+    <!-- ABA EVOLUÇÃO -->
+    <div id="rel-aba-evolucao" style="display:none;"><div id="rel-evolucao-conteudo"></div></div>
 
     <!-- ABA RESUMO -->
     <div id="rel-aba-resumo">
@@ -413,7 +417,7 @@
     <button onclick="navegarPara('orcamento')" id="nav-orcamento">
       <span class="icon">📊</span><span>Orçamento</span>
     </button>
-    <button onclick="navegarPara('lancamentos')" id="nav-lancamentos">
+    <button onclick="navegarPara('lancamentos')" id="nav-lancamentos" style="display:none;">
       <span class="icon">📝</span><span>Lançamentos</span>
     </button>
     <button onclick="navegarPara('extrato')" id="nav-extrato">
@@ -3821,7 +3825,7 @@ async function renderizarDashboard() {
     </div>
 
     <!-- 2. Gráfico Receitas × Despesas -->
-    <div class="card" style="padding:20px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('lancamentos')">
+    <div class="card" style="padding:20px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('relatorio');relatorioTrocarAba('evolucao')">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-size:13px;color:#64748b;font-weight:500;">📊 Receitas × Despesas</div>
         <div style="font-size:12px;color:#94a3b8;">ver detalhes ▶</div>
@@ -4882,8 +4886,7 @@ async function salvarLancamento() {
     if (errRec) { toast('Lançamento salvo, mas a recorrência não foi criada: ' + errRec.message, 'erro'); }
     await carregarRecorrencias();
     fecharModal('modal-lancamento');
-    navegarPara('lancamentos');
-    await renderizarLancamentos();
+    _atualizarPaginaAtual();
     toast('Recorrência criada! Todo mês ela aparece em "Recorrências a lançar" no Início. 🔁', 'ok');
     return;
   } else if (parcelas > 1 && tipo === 'despesa') {
@@ -7148,10 +7151,12 @@ function relatorioTrocarAba(aba) {
   document.getElementById('rel-tab-receitas').classList.toggle('active', aba === 'receita');
   document.getElementById('rel-tab-grupos')  .classList.toggle('active', aba === 'grupos');
   document.getElementById('rel-tab-terceiros').classList.toggle('active', aba === 'terceiros');
+  document.getElementById('rel-tab-evolucao').classList.toggle('active', aba === 'evolucao');
   _mostrarAbaRelatorio();
   if (aba === 'resumo')         _renderizarRelatorioResumo();
   else if (aba === 'grupos')    _renderizarRelatorioGrupos();
   else if (aba === 'terceiros') _renderizarRelatorioTerceiros();
+  else if (aba === 'evolucao')  _renderizarRelatorioEvolucao();
   else                          _renderizarRelatorioConteudo();
 }
 
@@ -7194,14 +7199,195 @@ async function renderizarRelatorio() {
   if (relAba === 'resumo')         _renderizarRelatorioResumo();
   else if (relAba === 'grupos')    _renderizarRelatorioGrupos();
   else if (relAba === 'terceiros') _renderizarRelatorioTerceiros();
+  else if (relAba === 'evolucao')  _renderizarRelatorioEvolucao();
   else                             _renderizarRelatorioConteudo();
 }
+
+// ============================================================
+// RELATÓRIO · EVOLUÇÃO — receitas x despesas por mês (opcional: por conta)
+// Fora: holerite (detalhe), recursos de terceiros e transferências (pagamento de fatura,
+// aportes e transferências entre contas não são receita nem despesa).
+// Cartão conta na conta que paga a fatura.
+// ============================================================
+let relEvoConta = '';          // '' = todas
+let relEvoPeriodo = 'ano';     // 'ano' | '12m'
+let relEvoOrcado = false;
+let relEvoSel = null;          // índice do mês selecionado
+let _relEvo = null;
+
+function _relEvoMeses() {
+  const lista = [];
+  if (relEvoPeriodo === '12m') {
+    const h = new Date();
+    for (let k = 11; k >= 0; k--) { const d = new Date(h.getFullYear(), h.getMonth() - k, 1); lista.push({ y: d.getFullYear(), m: d.getMonth() + 1 }); }
+  } else {
+    for (let m = 1; m <= 12; m++) lista.push({ y: relAno, m });
+  }
+  return lista.map(x => ({ ...x, ym: `${x.y}-${String(x.m).padStart(2, '0')}` }));
+}
+
+async function _renderizarRelatorioEvolucao() {
+  const el = document.getElementById('rel-evolucao-conteudo');
+  el.innerHTML = '<div class="spinner"></div>';
+  const ms = _relEvoMeses();
+  const ini = `${ms[0].ym}-01`, ult = ms[ms.length - 1];
+  const fim = `${ult.ym}-${String(ultimoDiaDoMes(ult.y, ult.m)).padStart(2, '0')}`;
+  const anos = [...new Set(ms.map(x => x.y))];
+  let lanc, orc;
+  try {
+    [lanc, orc] = await Promise.all([
+      _cfTodos(() => sb.from('lancamentos').select('valor,tipo,data,categoria_id,observacao,conta_id,cartao_id')
+        .in('tipo', ['receita', 'despesa']).gte('data', ini).lte('data', fim).order('id')),
+      _cfTodos(() => sb.from('orcamento').select('valor_planejado,categoria_id,mes,ano,conta_id').in('ano', anos).order('id'))
+    ]);
+  } catch (e) { el.innerHTML = `<div class="card" style="padding:16px;color:#dc2626;">Erro ao carregar: ${e.message || e}</div>`; return; }
+  const principal = idContaPrincipal();
+  const hol = idsCategoriasHolerite();
+  const contaDoLanc = l => l.conta_id || (l.cartao_id ? (cartoes.find(c => c.id === l.cartao_id)?.conta_pagamento_id || principal) : principal);
+  const idx = {}; ms.forEach((x, i) => idx[x.ym] = i);
+  const dados = ms.map(x => ({ ...x, rec: 0, desp: 0, orcRec: 0, orcDesp: 0, cats: {} }));
+  for (const l of lanc) {
+    if (foraDoMes(l) || hol.has(l.categoria_id)) continue;
+    if (relEvoConta && contaDoLanc(l) !== relEvoConta) continue;
+    const i = idx[l.data.slice(0, 7)]; if (i === undefined) continue;
+    const v = Number(l.valor);
+    if (l.tipo === 'receita') dados[i].rec += v; else {
+      dados[i].desp += v;
+      const k = l.categoria_id || 'sem';
+      dados[i].cats[k] = (dados[i].cats[k] || 0) + v;
+    }
+  }
+  for (const o of orc) {
+    const i = idx[`${o.ano}-${String(o.mes).padStart(2, '0')}`]; if (i === undefined) continue;
+    if (hol.has(o.categoria_id) || categoriaForaDoControle(o.categoria_id)) continue;
+    if (relEvoConta && (o.conta_id || principal) !== relEvoConta) continue;
+    const c = categorias.find(x => x.id === o.categoria_id); if (!c) continue;
+    if (c.tipo === 'receita') dados[i].orcRec += Number(o.valor_planejado);
+    else if (c.tipo === 'despesa') dados[i].orcDesp += Number(o.valor_planejado);
+  }
+  _relEvo = dados;
+  if (relEvoSel === null || relEvoSel >= dados.length || !(dados[relEvoSel].rec || dados[relEvoSel].desp)) {
+    let ultimoComDado = -1; dados.forEach((d, i) => { if (d.rec || d.desp) ultimoComDado = i; });
+    relEvoSel = ultimoComDado >= 0 ? ultimoComDado : null;
+  }
+  _relEvoDesenhar();
+}
+
+function _relEvoSvg(d) {
+  const W = 640, H = 320, padL = 74, padR = 8, padT = 16, padB = 36;
+  const saldos = d.map(x => x.rec - x.desp);
+  const vals = d.flatMap(x => [x.rec, x.desp, relEvoOrcado ? x.orcRec : 0, relEvoOrcado ? x.orcDesp : 0]);
+  let max = Math.max(1, ...vals, ...saldos), min = Math.min(0, ...saldos);
+  // escala "redonda"
+  const passo = (() => { const bruto = (max - min) / 4; const p = Math.pow(10, Math.floor(Math.log10(bruto))); return [1, 2, 2.5, 5, 10].map(k => k * p).find(k => k >= bruto) || bruto; })();
+  max = Math.ceil(max / passo) * passo; min = Math.floor(min / passo) * passo;
+  const y = v => padT + (max - v) / (max - min) * (H - padT - padB);
+  const n = d.length, larg = (W - padL - padR) / n, bw = Math.min(22, larg * 0.32), gap = 2;
+  const cx = i => padL + larg * i + larg / 2;
+  const fmt = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + 'k' : Math.round(v).toLocaleString('pt-BR');
+  const barra = (x, v, cor) => {
+    if (!(v > 0)) return '';
+    const yt = y(v), yb = y(0), h = Math.max(1, yb - yt), r = Math.min(4, h, bw / 2);
+    return `<path d="M${x},${yb} V${yt + r} Q${x},${yt} ${x + r},${yt} H${x + bw - r} Q${x + bw},${yt} ${x + bw},${yt + r} V${yb} Z" fill="${cor}"/>`;
+  };
+  let g = '';
+  for (let v = min; v <= max + 0.001; v += passo) {
+    g += `<line x1="${padL}" x2="${W - padR}" y1="${y(v)}" y2="${y(v)}" stroke="${v === 0 ? '#94a3b8' : '#e2e8f0'}" stroke-width="1"/>`;
+    g += `<text x="${padL - 6}" y="${y(v) + 4}" text-anchor="end" font-size="16" fill="#64748b">${fmt(v)}</text>`;
+  }
+  d.forEach((x, i) => {
+    const sel = i === relEvoSel;
+    if (sel) g += `<rect x="${padL + larg * i + 1}" y="${padT}" width="${larg - 2}" height="${H - padT - padB}" fill="#eef2ff" rx="4"/>`;
+    g += barra(cx(i) - bw - gap / 2, x.rec, '#059669') + barra(cx(i) + gap / 2, x.desp, '#dc2626');
+    if (relEvoOrcado) {
+      if (x.orcRec > 0) g += `<line x1="${cx(i) - bw - gap / 2 - 2}" x2="${cx(i) - gap / 2 + 2}" y1="${y(x.orcRec)}" y2="${y(x.orcRec)}" stroke="#065f46" stroke-width="2" stroke-dasharray="3 2"/>`;
+      if (x.orcDesp > 0) g += `<line x1="${cx(i) + gap / 2 - 2}" x2="${cx(i) + gap / 2 + bw + 2}" y1="${y(x.orcDesp)}" y2="${y(x.orcDesp)}" stroke="#7f1d1d" stroke-width="2" stroke-dasharray="3 2"/>`;
+    }
+    g += `<text x="${cx(i)}" y="${H - 9}" text-anchor="middle" font-size="17" fill="${sel ? '#4338ca' : '#64748b'}" font-weight="${sel ? 700 : 400}">${_MESES_CURTOS[x.m - 1]}${relEvoPeriodo === '12m' && x.m === 1 ? "'" + String(x.y).slice(2) : ''}</text>`;
+  });
+  // linha do saldo (só meses com movimento)
+  const pts = d.map((x, i) => (x.rec || x.desp) ? [cx(i), y(x.rec - x.desp)] : null);
+  let path = '', aberto = false;
+  pts.forEach(p => { if (!p) { aberto = false; return; } path += (aberto ? ' L' : ' M') + p[0] + ',' + p[1]; aberto = true; });
+  if (path) g += `<path d="${path}" fill="none" stroke="#4f46e5" stroke-width="3"/>`;
+  pts.forEach(p => { if (p) g += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#4f46e5" stroke="white" stroke-width="2"/>`; });
+  // áreas de toque por mês
+  d.forEach((x, i) => {
+    const tip = `${meses[x.m - 1]}/${x.y} — receitas ${R$(x.rec)} · despesas ${R$(x.desp)} · saldo ${R$(x.rec - x.desp)}`;
+    g += `<rect x="${padL + larg * i}" y="${padT}" width="${larg}" height="${H - padT}" fill="transparent" style="cursor:pointer" onclick="relEvoSelecionar(${i})"><title>${tip}</title></rect>`;
+  });
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block;" role="img" aria-label="Receitas e despesas por mês">${g}</svg>`;
+}
+
+function _relEvoDesenhar() {
+  const el = document.getElementById('rel-evolucao-conteudo');
+  const d = _relEvo || [];
+  const chip = (on, rot, onclick) => `<button type="button" onclick="${onclick}" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
+  const ativas = (contas || []).filter(c => c.ativo !== false);
+  const nomeC = c => c.nome.replace(/\s*(corrente|conta)$/i, '').replace(/\s+—.*$/, '');
+  const totRec = d.reduce((t, x) => t + x.rec, 0), totDesp = d.reduce((t, x) => t + x.desp, 0);
+  const temDado = d.some(x => x.rec || x.desp);
+  const s = relEvoSel !== null ? d[relEvoSel] : null;
+  let det = '';
+  if (s) {
+    const top = Object.entries(s.cats).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([id, v]) => {
+      const c = categorias.find(x => x.id === id), p = c?.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
+      return { nome: c ? (p ? p.nome + ' › ' : '') + c.nome : 'Sem categoria', icone: c?.icone || p?.icone || '📁', v };
+    });
+    const sd = s.rec - s.desp;
+    det = `<div class="card" style="padding:14px 16px;margin-bottom:12px;">
+      <div style="font-weight:700;font-size:15px;margin-bottom:8px;">${meses[s.m - 1]} de ${s.y}</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;font-size:13px;margin-bottom:10px;">
+        <div><div style="font-size:11px;color:#64748b;">Receitas</div><b style="color:#059669;">${R$(s.rec)}</b>${s.orcRec ? `<div style="font-size:10px;color:#94a3b8;">orçado ${R$(s.orcRec)}</div>` : ''}</div>
+        <div><div style="font-size:11px;color:#64748b;">Despesas</div><b style="color:#dc2626;">${R$(s.desp)}</b>${s.orcDesp ? `<div style="font-size:10px;color:#94a3b8;">orçado ${R$(s.orcDesp)}</div>` : ''}</div>
+        <div><div style="font-size:11px;color:#64748b;">Saldo do mês</div><b style="color:${sd >= 0 ? '#059669' : '#dc2626'};">${R$(sd)}</b></div>
+      </div>
+      ${top.length ? `<div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Maiores despesas</div>
+      ${top.map(t => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid #f1f5f9;">
+        <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${t.icone} ${t.nome}</span>
+        <span style="white-space:nowrap;color:#374151;">${R$(t.v)} <span style="color:#94a3b8;font-size:11px;">${s.desp ? Math.round(t.v / s.desp * 100) : 0}%</span></span></div>`).join('')}` : ''}
+    </div>`;
+  }
+  const tabela = `<details class="card" style="padding:12px 16px;">
+    <summary style="cursor:pointer;font-size:13px;font-weight:600;color:#475569;">Ver em tabela</summary>
+    <div style="overflow-x:auto;margin-top:8px;"><table style="width:100%;border-collapse:collapse;font-size:12px;">
+      <tr style="color:#64748b;text-align:right;"><th style="text-align:left;padding:4px;">Mês</th><th style="padding:4px;">Receitas</th><th style="padding:4px;">Despesas</th><th style="padding:4px;">Saldo</th></tr>
+      ${d.map(x => `<tr style="text-align:right;border-top:1px solid #f1f5f9;"><td style="text-align:left;padding:4px;">${_MESES_CURTOS[x.m - 1]}/${String(x.y).slice(2)}</td><td style="padding:4px;">${x.rec ? R$(x.rec) : '—'}</td><td style="padding:4px;">${x.desp ? R$(x.desp) : '—'}</td><td style="padding:4px;color:${x.rec - x.desp < 0 ? '#dc2626' : '#374151'};">${x.rec || x.desp ? R$(x.rec - x.desp) : '—'}</td></tr>`).join('')}
+      <tr style="text-align:right;border-top:2px solid #e2e8f0;font-weight:700;"><td style="text-align:left;padding:4px;">Total</td><td style="padding:4px;">${R$(totRec)}</td><td style="padding:4px;">${R$(totDesp)}</td><td style="padding:4px;">${R$(totRec - totDesp)}</td></tr>
+    </table></div></details>`;
+  el.innerHTML = `
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      ${chip(relEvoPeriodo === 'ano', `Ano ${relAno}`, "relEvoPeriodo='ano';_renderizarRelatorioEvolucao()")}${chip(relEvoPeriodo === '12m', 'Últimos 12 meses', "relEvoPeriodo='12m';_renderizarRelatorioEvolucao()")}
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;margin-left:auto;cursor:pointer;"><input type="checkbox" ${relEvoOrcado ? 'checked' : ''} onchange="relEvoOrcado=this.checked;_relEvoDesenhar()" style="width:auto;margin:0;"> comparar com o orçado</label>
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;align-items:center;">
+      <span style="font-size:12px;color:#64748b;">🏦 Conta</span>
+      ${chip(!relEvoConta, 'Todas', "relEvoConta='';_renderizarRelatorioEvolucao()")}${ativas.map(c => chip(relEvoConta === c.id, nomeC(c), `relEvoConta='${c.id}';_renderizarRelatorioEvolucao()`)).join('')}
+    </div>
+    <div class="card" style="padding:14px 12px 10px;margin-bottom:12px;">
+      <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#475569;margin:0 4px 8px;">
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#059669;vertical-align:-1px;"></span> Receitas</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#dc2626;vertical-align:-1px;"></span> Despesas</span>
+        <span><span style="display:inline-block;width:14px;height:2px;background:#4f46e5;vertical-align:3px;"></span>● Saldo do mês</span>
+        ${relEvoOrcado ? `<span><span style="display:inline-block;width:14px;border-top:2px dashed #475569;vertical-align:3px;"></span> Orçado</span>` : ''}
+      </div>
+      ${temDado ? _relEvoSvg(d) : `<div style="padding:30px;text-align:center;color:#94a3b8;font-size:13px;">Sem lançamentos neste período${relEvoConta ? ' nesta conta' : ''}.</div>`}
+      <div style="font-size:11px;color:#94a3b8;margin:6px 4px 0;">Toque num mês para ver o detalhe. Sem holerite, recursos de terceiros e transferências; compras no cartão contam na conta que paga a fatura.</div>
+    </div>
+    ${det}
+    ${temDado ? tabela : ''}`;
+}
+
+function relEvoSelecionar(i) { relEvoSel = i; _relEvoDesenhar(); }
 
 function _mostrarAbaRelatorio() {
   document.getElementById('rel-aba-resumo')   .style.display = relAba === 'resumo' ? '' : 'none';
   document.getElementById('rel-aba-detalhe')  .style.display = (relAba === 'despesa' || relAba === 'receita') ? '' : 'none';
   document.getElementById('rel-aba-grupos')   .style.display = relAba === 'grupos' ? '' : 'none';
   document.getElementById('rel-aba-terceiros').style.display = relAba === 'terceiros' ? '' : 'none';
+  document.getElementById('rel-aba-evolucao').style.display = relAba === 'evolucao' ? '' : 'none';
+  // O seletor de meses não se aplica à Evolução (ela mostra o ano todo)
+  const scr = document.getElementById('rel-meses-scroll'); if (scr) scr.style.display = relAba === 'evolucao' ? 'none' : 'flex';
 }
 
 // ============================================================
