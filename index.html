@@ -8079,12 +8079,28 @@ async function renderizarExtrato(opts = {}) {
       <span style="font-size:13px;color:#64748b;">↕️ Ordem no dia</span>
       ${_chipOrdem('banco', '🏦 Como no banco')}${_chipOrdem('receitas', '💰 Receitas primeiro')}
     </div>` : '';
+  // Faixa de conferência: cada dia com lançamento, colorido pela situação; toque filtra o dia
+  const _stDia = d => { const n = grupos[d].length, c = grupos[d].filter(l => l.conciliado).length; return c === n ? 'ok' : c > 0 ? 'parcial' : 'nada'; };
+  const diasPend = diasMes.filter(d => _stDia(d) !== 'ok');
+  const _corDia = { ok: ['#d1fae5', '#065f46'], parcial: ['#fef3c7', '#92400e'], nada: ['#fee2e2', '#991b1b'] };
+  const htmlConferencia = diasMes.length ? `
+    <div class="card" style="padding:10px 12px;margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
+        <span style="font-size:13px;font-weight:700;color:#374151;">🗓️ Conferência do mês</span>
+        <span style="font-size:12px;font-weight:600;color:${diasPend.length ? '#b45309' : '#059669'};">${diasPend.length ? `${diasPend.length} ${diasPend.length === 1 ? 'dia falta' : 'dias faltam'} conferir` : '✅ tudo conferido'}</span>
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+        ${diasMes.map(d => { const st = _stDia(d), [bg, fg] = _corDia[st];
+          return `<button type="button" onclick="filtrarDiaExtrato('${d === diaFiltro ? '' : d}')" title="${st === 'ok' ? 'Conferido' : st === 'parcial' ? 'Parte conferida' : 'A conferir'}" style="min-width:34px;padding:5px 0;border-radius:8px;border:2px solid ${d === diaFiltro ? '#4f46e5' : 'transparent'};background:${bg};color:${fg};font-size:12px;font-weight:700;cursor:pointer;">${d.slice(8, 10)}</button>`; }).join('')}
+      </div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:6px;">🟩 conferido · 🟨 parte conferida · 🟥 a conferir — toque num dia para ver só ele</div>
+    </div>` : '';
   const htmlFiltroDia = htmlOrdem + (diasMes.length > 1 ? `
     <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
       <span style="font-size:13px;color:#64748b;white-space:nowrap;">📅 Dia</span>
       <select onchange="filtrarDiaExtrato(this.value)" style="flex:1;margin:0;">
         <option value="">Todos os dias (${diasMes.length}) · ${diasMes.filter(d => grupos[d].every(l => l.conciliado)).length} conferidos</option>
-        ${diasMes.map(d => {
+        ${diasMes.slice().reverse().map(d => {
           const dt = new Date(d + 'T12:00:00');
           const sem = dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
           const n = grupos[d].length;
@@ -8095,7 +8111,7 @@ async function renderizarExtrato(opts = {}) {
           return `<option value="${d}" ${d === diaFiltro ? 'selected' : ''}>${st} ${d.slice(8,10)}/${d.slice(5,7)} · ${sem} · ${det}</option>`;
         }).join('')}
       </select>
-    </div>` : '');
+    </div>` : '') + htmlConferencia;
 
   if (lancamentos.length === 0) {
     htmlLanc = `<div style="text-align:center;padding:40px;color:#94a3b8;">
@@ -8115,7 +8131,7 @@ async function renderizarExtrato(opts = {}) {
 
       const todosConferidos = grupo.every(l => l.conciliado);
       const idsDia = grupo.map(l => l.id).join(',');
-      htmlLanc += `<div style="margin-bottom:14px;">
+      htmlLanc += `<!--DIA--><div style="margin-bottom:14px;">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
           <div style="display:flex;align-items:center;gap:8px;">
             <button onclick="conciliarDia('${idsDia}', ${todosConferidos ? 'false' : 'true'})" title="${todosConferidos ? 'Desmarcar o dia inteiro' : 'Conferir o dia inteiro'}" style="border:none;background:none;cursor:pointer;padding:0;display:flex;align-items:center;">
@@ -8189,6 +8205,8 @@ async function renderizarExtrato(opts = {}) {
 
       htmlLanc += `</div></div>`;
     });
+    // Dias do mais recente para o mais antigo (o saldo de cada dia foi calculado em ordem cronológica)
+    htmlLanc = htmlLanc.split('<!--DIA-->').filter(Boolean).reverse().join('');
   }
 
   el.innerHTML = `
