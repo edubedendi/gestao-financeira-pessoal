@@ -1462,7 +1462,29 @@ function toast(msg, tipo='info') {
   setTimeout(() => el.classList.remove('show'), 3000);
 }
 
-function fecharModal(id) { document.getElementById(id).classList.add('hidden'); }
+function fecharModal(id) {
+  document.getElementById(id).classList.add('hidden');
+  // Edição aberta a partir da fatura: ao fechar, volta para a mesma fatura (já atualizada)
+  if (id === 'modal-lancamento' && window._voltarFatura) {
+    const v = window._voltarFatura; window._voltarFatura = null;
+    setTimeout(() => {
+      document.getElementById('fatura-cartao-sel').value = v.cartao;
+      document.getElementById('fatura-mes-sel').value = v.mes;
+      document.getElementById('fatura-ano-sel').value = v.ano;
+      abrirModal('modal-fatura');
+      carregarFaturaDetalhada();
+    }, 250);
+  }
+}
+function editarLancamentoDaFatura(id) {
+  window._voltarFatura = {
+    cartao: document.getElementById('fatura-cartao-sel').value,
+    mes: document.getElementById('fatura-mes-sel').value,
+    ano: document.getElementById('fatura-ano-sel').value
+  };
+  fecharModal('modal-fatura');
+  editarLancamento(id);
+}
 function abrirModal(id) { document.getElementById(id).classList.remove('hidden'); }
 
 // ============================================================
@@ -2200,8 +2222,8 @@ function _cfHtmlLista(d) {
         const k = idxFat++;
         clique = `onclick="cfAlternarFatura(${k})"`;
         extra = `<div id="cf-fat-${k}" class="hidden" style="margin:6px 0 0 30px;border-left:2px solid #e2e8f0;padding-left:8px;">
-          ${e.itens.map(i => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#475569;padding:2px 0;">
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_cfEsc(i.nome)}</span><span style="white-space:nowrap;">${R$(i.valor)}</span></div>`).join('')}
+          ${e.itens.map(i => `<div ${i.id ? `onclick="event.stopPropagation();editarLancamento('${i.id}')"` : ''} style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#475569;padding:2px 0;${i.id ? 'cursor:pointer;' : ''}">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${_cfEsc(i.nome)}</span><span style="white-space:nowrap;">${R$(i.valor)}${i.id ? ' ✏️' : ''}</span></div>`).join('')}
         </div>`;
       } else if (e.transfGrupo) {
         clique = `onclick="editarTransferencia('${e.transfGrupo}')"`;
@@ -9066,14 +9088,14 @@ async function carregarFaturaDetalhada() {
     const obs = l.observacao || '';
     const parcInfo = l.total_parcelas > 1 ? ` (${l.parcela_atual}/${l.total_parcelas})` : '';
     return `
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;align-items:start;padding:10px 0;border-bottom:1px solid #f1f5f9;">
+      <div onclick="editarLancamentoDaFatura('${l.id}')" title="Toque para corrigir" style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;align-items:start;padding:10px 0;border-bottom:1px solid #f1f5f9;cursor:pointer;">
         <div>
           <div style="font-size:13px;font-weight:600;color:#374151;">${catNome}</div>
           ${subNome ? `<div style="font-size:11px;color:#94a3b8;">${subNome}</div>` : ''}
         </div>
         <div style="font-size:13px;color:#374151;">${fav}${parcInfo}</div>
         <div style="font-size:13px;color:#94a3b8;font-size:12px;">${obs}</div>
-        <div style="font-size:14px;font-weight:700;color:#dc2626;text-align:right;white-space:nowrap;">${R$(l.valor)}</div>
+        <div style="font-size:14px;font-weight:700;color:#dc2626;text-align:right;white-space:nowrap;">${R$(l.valor)} <span style="font-size:11px;">✏️</span></div>
       </div>`;
   }).join('');
 
