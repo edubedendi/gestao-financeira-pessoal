@@ -332,12 +332,14 @@
     <div style="background:#f1f5f9;padding-top:4px;padding-bottom:10px;margin-bottom:4px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <h2 style="font-size:18px;font-weight:700;margin:0;">Extrato</h2>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
+          <button class="btn-secondary" style="width:auto;padding:8px 12px;" onclick="abrirBuscaExtrato()">🔍 Buscar</button>
           <button class="btn-secondary" style="width:auto;padding:8px 12px;" onclick="abrirModalConta()">+ Conta</button>
           <button class="btn-primary" style="width:auto;padding:8px 14px;" onclick="abrirModalLancamentoExtrato()">+ Lançamento</button>
         </div>
       </div>
     </div>
+    <div id="extrato-busca" class="hidden"></div>
     <div style="margin-bottom:14px;" id="extrato-sel-conta-wrap"></div>
     <div id="extrato-conta-content"><div class="spinner"></div></div>
   </div>
@@ -2573,7 +2575,7 @@ function navegarPara(pagina) {
   if (pagina === 'holerite') renderizarHolerite();
   if (pagina === 'poupanca') renderizarPoupanca();
   if (pagina === 'relatorio') renderizarRelatorio();
-  if (pagina === 'extrato') renderizarExtrato();
+  if (pagina === 'extrato') { _buscaExt.aberta = false; renderizarExtrato(); }
   if (pagina === 'contas') renderizarContasFuturas();
   if (pagina === 'config') { configTopico = null; renderizarConfig(); }
   if (pagina === 'reuniao') { _reuMesAberto = null; renderizarReuniao(); window.scrollTo({ top: 0 }); }
@@ -8711,10 +8713,229 @@ function trocarOrdemExtrato(v) {
   renderizarExtrato({ preservarScroll: true });
 }
 
+// ============================================================
+// BUSCA NO EXTRATO — procura em todos os lançamentos (contas e cartões)
+// Filtros: texto, onde (conta/cartão), período, categoria, tipo.
+// ============================================================
+let _buscaExt = { aberta: false, texto: '', onde: '', periodo: 'u3', de: '', ate: '', cat: '', tipo: '' };
+let _buscaSeq = 0;
+
+function abrirBuscaExtrato() {
+  _buscaExt.aberta = true;
+  renderizarExtrato();
+  window.scrollTo({ top: 0 });
+}
+function fecharBuscaExtrato() {
+  _buscaExt.aberta = false;
+  document.getElementById('extrato-busca')?.classList.add('hidden');
+  document.getElementById('extrato-sel-conta-wrap')?.classList.remove('hidden');
+  document.getElementById('extrato-conta-content')?.classList.remove('hidden');
+  renderizarExtrato();
+  window.scrollTo({ top: 0 });
+}
+
+function _buscaIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+function _buscaIntervalo() {
+  const h = new Date();
+  const hoje = _buscaIso(h);
+  const mm = String(mesAtual).padStart(2, '0');
+  switch (_buscaExt.periodo) {
+    case 'mes':    return { de: `${anoAtual}-${mm}-01`, ate: `${anoAtual}-${mm}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2, '0')}`, rot: `${meses[mesAtual - 1]}/${anoAtual}` };
+    case 'futuro': return { de: hoje, ate: _buscaIso(new Date(h.getFullYear() + 3, h.getMonth(), h.getDate())), rot: 'daqui para frente' };
+    case 'u3':     return { de: _buscaIso(new Date(h.getFullYear(), h.getMonth() - 2, 1)), ate: hoje, rot: 'últimos 3 meses' };
+    case 'u6':     return { de: _buscaIso(new Date(h.getFullYear(), h.getMonth() - 5, 1)), ate: hoje, rot: 'últimos 6 meses' };
+    case 'u12':    return { de: _buscaIso(new Date(h.getFullYear(), h.getMonth() - 11, 1)), ate: hoje, rot: 'últimos 12 meses' };
+    case 'tudo':   return { de: '2000-01-01', ate: '2100-12-31', rot: 'todo o período' };
+    default: {
+      const de = _buscaExt.de || hoje, ate = _buscaExt.ate || hoje;
+      return { de: de <= ate ? de : ate, ate: de <= ate ? ate : de, rot: `${_cfBR(de)}/${de.slice(0, 4)} a ${_cfBR(ate)}/${ate.slice(0, 4)}` };
+    }
+  }
+}
+
+function buscaExtSet(campo, valor) {
+  _buscaExt[campo] = valor;
+  if (campo === 'periodo') { _desenharPainelBusca(); }
+  _executarBuscaExtrato();
+}
+let _buscaTimer = null;
+function buscaExtTexto(valor) {
+  _buscaExt.texto = valor;
+  clearTimeout(_buscaTimer);
+  _buscaTimer = setTimeout(_executarBuscaExtrato, 350);
+}
+function limparBuscaExtrato() {
+  Object.assign(_buscaExt, { texto: '', onde: '', periodo: 'u3', de: '', ate: '', cat: '', tipo: '' });
+  _desenharPainelBusca();
+  _executarBuscaExtrato();
+}
+
+function _desenharPainelBusca() {
+  const box = document.getElementById('extrato-busca');
+  if (!box) return;
+  const b = _buscaExt;
+  const optsOnde = [
+    `<option value="">Todas as contas e cartões</option>`,
+    `<optgroup label="Contas">${(contas || []).map(c => `<option value="c:${c.id}" ${b.onde === 'c:' + c.id ? 'selected' : ''}>🏦 ${c.nome}</option>`).join('')}</optgroup>`,
+    (cartoes || []).length ? `<optgroup label="Cartões">${cartoes.map(c => `<option value="k:${c.id}" ${b.onde === 'k:' + c.id ? 'selected' : ''}>💳 ${c.nome}${c.ativo === false ? ' (inativo)' : ''}</option>`).join('')}</optgroup>` : ''
+  ].join('');
+  const pais = (categorias || []).filter(c => !c.parent_id).sort((a, x) => a.tipo.localeCompare(x.tipo) || a.nome.localeCompare(x.nome, 'pt-BR'));
+  const optsCat = `<option value="">Todas as categorias</option>` + pais.map(p => {
+    const subs = categorias.filter(c => c.parent_id === p.id).sort((a, x) => a.nome.localeCompare(x.nome, 'pt-BR'));
+    return `<option value="${p.id}" ${b.cat === p.id ? 'selected' : ''}>${p.icone || '📁'} ${p.nome} (todas)</option>` +
+      subs.map(s => `<option value="${s.id}" ${b.cat === s.id ? 'selected' : ''}>&nbsp;&nbsp;&nbsp;↳ ${s.icone || ''} ${s.nome}</option>`).join('');
+  }).join('');
+  const chip = (v, rot) => `<button type="button" onclick="buscaExtSet('periodo','${v}')" style="padding:5px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${b.periodo === v ? '#4f46e5' : '#e2e8f0'};background:${b.periodo === v ? '#eef2ff' : 'white'};color:${b.periodo === v ? '#4338ca' : '#64748b'};">${rot}</button>`;
+  const chipT = (v, rot) => `<button type="button" onclick="buscaExtSet('tipo','${v}')" style="padding:5px 10px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${b.tipo === v ? '#4f46e5' : '#e2e8f0'};background:${b.tipo === v ? '#eef2ff' : 'white'};color:${b.tipo === v ? '#4338ca' : '#64748b'};">${rot}</button>`;
+  box.innerHTML = `
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;">
+        <div style="font-weight:700;font-size:15px;">🔍 Buscar lançamentos</div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" onclick="limparBuscaExtrato()" style="background:#f1f5f9;color:#475569;border:none;border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;">Limpar</button>
+          <button type="button" onclick="fecharBuscaExtrato()" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;">‹ Voltar ao extrato</button>
+        </div>
+      </div>
+      <input id="busca-ext-texto" type="search" value="${(b.texto || '').replace(/"/g, '&quot;')}" oninput="buscaExtTexto(this.value)" placeholder="Favorecido, descrição ou nota (ex.: La Farine, 99)" style="margin:0 0 10px;" />
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+        <select onchange="buscaExtSet('onde', this.value)" style="margin:0;">${optsOnde}</select>
+        <select onchange="buscaExtSet('cat', this.value)" style="margin:0;">${optsCat}</select>
+      </div>
+      <div style="font-size:12px;color:#64748b;margin-bottom:5px;">📅 Período</div>
+      <div style="display:flex;flex-wrap:wrap;gap:5px;margin-bottom:${b.periodo === 'custom' ? '8px' : '10px'};">
+        ${chip('futuro', '⏭️ Daqui para frente')}${chip('mes', `${meses[mesAtual - 1]}/${anoAtual}`)}${chip('u3', 'Últimos 3 meses')}${chip('u6', '6 meses')}${chip('u12', '12 meses')}${chip('tudo', 'Tudo')}${chip('custom', 'Escolher datas')}
+      </div>
+      ${b.periodo === 'custom' ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
+        <label style="font-size:12px;color:#64748b;">De<input type="date" value="${b.de}" onchange="buscaExtSet('de', this.value)" style="margin:2px 0 0;" /></label>
+        <label style="font-size:12px;color:#64748b;">Até<input type="date" value="${b.ate}" onchange="buscaExtSet('ate', this.value)" style="margin:2px 0 0;" /></label>
+      </div>` : ''}
+      <div style="display:flex;flex-wrap:wrap;gap:5px;">
+        ${chipT('', 'Tudo')}${chipT('despesa', '📉 Despesas')}${chipT('receita', '📈 Receitas')}${chipT('transferencia', '↔ Transferências')}
+      </div>
+    </div>
+    <div id="busca-ext-res"></div>`;
+}
+
+async function _executarBuscaExtrato(preservarScroll = false) {
+  const res = document.getElementById('busca-ext-res');
+  if (!res) return;
+  const y = preservarScroll ? window.scrollY : null;
+  const seq = ++_buscaSeq;
+  const b = _buscaExt;
+  const iv = _buscaIntervalo();
+  if (!preservarScroll) res.innerHTML = '<div class="spinner"></div>';
+  try {
+    const [tipoOnde, idOnde] = b.onde ? b.onde.split(':') : ['', ''];
+    const lista = await _cfTodos(() => {
+      let q = sb.from('lancamentos')
+        .select('id,data,descricao,valor,tipo,categoria_id,observacao,cartao_id,conta_id,parcela_atual,total_parcelas,transf_grupo_id,imprevisto,conciliado,favorecidos(nome)')
+        .gte('data', iv.de).lte('data', iv.ate);
+      if (tipoOnde === 'c') q = q.eq('conta_id', idOnde);
+      if (tipoOnde === 'k') q = q.eq('cartao_id', idOnde);
+      if (b.tipo) q = q.eq('tipo', b.tipo);
+      return q.order('id');
+    });
+    if (seq !== _buscaSeq) return;   // uma busca mais nova já foi disparada
+    const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+    const termos = norm(b.texto).split(/\s+/).filter(Boolean);
+    let catIds = null;
+    if (b.cat) { catIds = new Set([b.cat, ...(categorias || []).filter(c => c.parent_id === b.cat).map(c => c.id)]); }
+    const nomeCat = id => { const c = (categorias || []).find(x => x.id === id); if (!c) return ''; const p = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null; return (p ? p.nome + ' ' : '') + c.nome; };
+    const achados = lista.filter(l => {
+      if (l.observacao === '__hol__') return false;
+      if (catIds && !catIds.has(l.categoria_id)) return false;
+      if (!termos.length) return true;
+      const alvo = norm([l.favorecidos?.nome, l.descricao, l.observacao, nomeCat(l.categoria_id)].join(' '));
+      return termos.every(t => alvo.includes(t));
+    });
+    const futuro = b.periodo === 'futuro';
+    achados.sort((a, x) => futuro ? a.data.localeCompare(x.data) : x.data.localeCompare(a.data));
+
+    // Transferência: mostra só a perna de saída (valor positivo), para não contar em dobro
+    const vis = achados.filter(l => !(l.transf_grupo_id && Number(l.valor) < 0 && !(tipoOnde === 'c')));
+    const totDesp = vis.filter(l => l.tipo === 'despesa').reduce((t, l) => t + Number(l.valor), 0);
+    const totRec = vis.filter(l => l.tipo === 'receita').reduce((t, l) => t + Number(l.valor), 0);
+    const totTransf = vis.filter(l => l.tipo === 'transferencia').reduce((t, l) => t + Math.abs(Number(l.valor)), 0);
+    const ondeRot = !b.onde ? 'todas as contas e cartões' : tipoOnde === 'c' ? (contas.find(c => c.id === idOnde)?.nome || 'conta') : (cartoes.find(c => c.id === idOnde)?.nome || 'cartão');
+
+    if (!vis.length) {
+      res.innerHTML = `<div class="card" style="padding:24px;text-align:center;color:#94a3b8;font-size:14px;">Nenhum lançamento encontrado em ${ondeRot}, ${iv.rot}.</div>`;
+      if (y !== null) window.scrollTo(0, y);
+      return;
+    }
+
+    const grupos = {};
+    vis.forEach(l => (grupos[l.data.slice(0, 7)] = grupos[l.data.slice(0, 7)] || []).push(l));
+    const ordemMeses = Object.keys(grupos).sort((a, x) => futuro ? a.localeCompare(x) : x.localeCompare(a));
+    const linha = l => {
+      const nome = l.favorecidos?.nome || l.descricao || 'Lançamento';
+      const ehT = l.tipo === 'transferencia';
+      const cor = l.tipo === 'receita' ? '#059669' : ehT ? '#6d28d9' : '#dc2626';
+      const sinal = l.tipo === 'receita' ? '+ ' : ehT ? '' : '− ';
+      const onde = l.cartao_id ? `💳 ${cartoes.find(c => c.id === l.cartao_id)?.nome || 'Cartão'}` : l.conta_id ? `🏦 ${contas.find(c => c.id === l.conta_id)?.nome || 'Conta'}` : '';
+      const cat = l.categoria_id ? _nomeCatCompleto(l.categoria_id) : (ehT ? (l.observacao === '__pgtofatura__' ? 'Pagamento de fatura' : 'Transferência entre contas') : 'Sem categoria');
+      const clique = l.transf_grupo_id ? `editarTransferencia('${l.transf_grupo_id}')` : `editarLancamento('${l.id}')`;
+      const desc = l.favorecidos?.nome && l.descricao && !norm(l.descricao).startsWith(norm(l.favorecidos.nome)) ? l.descricao : '';
+      return `<div onclick="${clique}" style="cursor:pointer;display:flex;justify-content:space-between;align-items:flex-start;gap:10px;padding:9px 0;border-top:1px solid #f1f5f9;">
+        <div style="min-width:0;flex:1;">
+          <div style="font-size:14px;font-weight:600;color:#1e293b;">${nome}${l.total_parcelas > 1 ? ` <span style="font-size:11px;color:#6d28d9;background:#ede9fe;border-radius:999px;padding:1px 6px;">${l.parcela_atual}/${l.total_parcelas}</span>` : ''}${l.imprevisto ? ' <span style="font-size:11px;color:#1d4ed8;">🛟</span>' : ''}</div>
+          ${desc ? `<div style="font-size:12px;color:#64748b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${desc}</div>` : ''}
+          <div style="font-size:12px;color:#94a3b8;">${_cfBR(l.data)} · ${cat} · ${onde}</div>
+        </div>
+        <div style="font-weight:700;font-size:14px;color:${cor};white-space:nowrap;">${sinal}${R$(Math.abs(Number(l.valor)))}</div>
+      </div>`;
+    };
+    const resumo = [
+      totDesp > 0.004 ? `<div><div style="font-size:11px;color:#64748b;">Despesas</div><div style="font-weight:700;font-size:17px;color:#dc2626;">${R$(totDesp)}</div></div>` : '',
+      totRec > 0.004 ? `<div><div style="font-size:11px;color:#64748b;">Receitas</div><div style="font-weight:700;font-size:17px;color:#059669;">${R$(totRec)}</div></div>` : '',
+      totTransf > 0.004 ? `<div><div style="font-size:11px;color:#64748b;">Transferências</div><div style="font-weight:700;font-size:17px;color:#6d28d9;">${R$(totTransf)}</div></div>` : ''
+    ].filter(Boolean).join('');
+    res.innerHTML = `
+      <div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #4f46e5;">
+        <div style="font-size:13px;color:#475569;margin-bottom:8px;"><b>${vis.length}</b> lançamento${vis.length > 1 ? 's' : ''} · ${ondeRot} · ${iv.rot}${b.texto ? ` · “${b.texto}”` : ''}</div>
+        <div style="display:flex;gap:22px;flex-wrap:wrap;">${resumo}</div>
+      </div>
+      ${ordemMeses.map(ym => {
+        const ls = grupos[ym];
+        const [yy, mmN] = ym.split('-').map(Number);
+        const dM = ls.filter(l => l.tipo === 'despesa').reduce((t, l) => t + Number(l.valor), 0);
+        const rM = ls.filter(l => l.tipo === 'receita').reduce((t, l) => t + Number(l.valor), 0);
+        return `<div class="card" style="padding:12px 16px;margin-bottom:12px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
+            <div style="font-weight:700;font-size:15px;">${meses[mmN - 1]}/${yy}</div>
+            <div style="font-size:12px;color:#64748b;">${dM > 0.004 ? `<b style="color:#dc2626;">− ${R$(dM)}</b>` : ''}${dM > 0.004 && rM > 0.004 ? ' · ' : ''}${rM > 0.004 ? `<b style="color:#059669;">+ ${R$(rM)}</b>` : ''}</div>
+          </div>
+          ${ls.map(linha).join('')}
+        </div>`;
+      }).join('')}
+      <div style="font-size:11px;color:#94a3b8;margin:0 4px 14px;">Toque num lançamento para editar. Compras no cartão aparecem no mês da fatura.</div>`;
+    if (y !== null) window.scrollTo(0, y);
+  } catch (e) {
+    console.error('Busca', e);
+    if (seq === _buscaSeq) res.innerHTML = `<div class="card" style="padding:16px;color:#b91c1c;font-size:14px;">Não foi possível buscar: ${e?.message || e}</div>`;
+  }
+}
+
+async function renderizarBuscaExtrato(preservarScroll = false) {
+  document.getElementById('extrato-sel-conta-wrap')?.classList.add('hidden');
+  document.getElementById('extrato-conta-content')?.classList.add('hidden');
+  const box = document.getElementById('extrato-busca');
+  if (!box) return;
+  box.classList.remove('hidden');
+  try { await Promise.all([carregarContas(), carregarCartoes(), (categorias && categorias.length) ? null : carregarCategorias()]); } catch (e) { console.warn(e); }
+  if (!preservarScroll || !document.getElementById('busca-ext-res')) _desenharPainelBusca();
+  await _executarBuscaExtrato(preservarScroll);
+}
+
 async function renderizarExtrato(opts = {}) {
   const el = document.getElementById('extrato-conta-content');
   const wrap = document.getElementById('extrato-sel-conta-wrap');
   if (!el) return;
+  // Busca aberta: atualiza os resultados em vez do extrato da conta
+  if (_buscaExt.aberta) return renderizarBuscaExtrato(!!opts.preservarScroll);
+  document.getElementById('extrato-busca')?.classList.add('hidden');
+  el.classList.remove('hidden');
+  wrap?.classList.remove('hidden');
 
   // Em atualizações leves (ex.: marcar conferido) guardamos a posição do scroll
   // para o usuário não ser jogado de volta ao topo da página.
