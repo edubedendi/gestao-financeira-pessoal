@@ -8362,7 +8362,7 @@ async function renderizarExtrato(opts = {}) {
   const diasPend = diasMes.filter(d => _stDia(d) !== 'ok');
   const _corDia = { ok: ['#d1fae5', '#065f46'], parcial: ['#fef3c7', '#92400e'], nada: ['#fee2e2', '#991b1b'] };
   const htmlConferencia = diasMes.length ? `
-    <div class="card" style="padding:10px 12px;margin-bottom:12px;">
+    <div class="card" id="extrato-conferencia" style="padding:10px 12px;margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
         <span style="font-size:13px;font-weight:700;color:#374151;">🗓️ Conferência do mês</span>
         <span style="font-size:12px;font-weight:600;color:${diasPend.length ? '#b45309' : '#059669'};">${diasPend.length ? `${diasPend.length} ${diasPend.length === 1 ? 'dia falta' : 'dias faltam'} conferir` : '✅ tudo conferido'}</span>
@@ -8527,7 +8527,7 @@ async function renderizarExtrato(opts = {}) {
         : `<div style="font-size:12px;color:#059669;margin-top:6px;">Tudo conferido! ✓</div>`}
     </div>` : ''}
     ${htmlFiltroDia}
-    ${htmlLanc}`;
+    <div id="extrato-lancs">${htmlLanc}</div>`;
 
   // Volta para onde o usuário estava antes da atualização
   if (opts.preservarScroll && scrollY != null) window.scrollTo(0, scrollY);
@@ -8817,9 +8817,22 @@ async function definirColchao(contaId) {
 
 // Filtro de dia do Extrato: vale só para a conta e o mês em que foi escolhido
 let extratoFiltroDia = { chave: '', dia: '' };
-function filtrarDiaExtrato(dia) {
+async function filtrarDiaExtrato(dia) {
   extratoFiltroDia = { chave: `${extratoContaAtual}|${anoAtual}-${mesAtual}`, dia };
-  renderizarExtrato();
+  await renderizarExtrato();
+  // Leva direto à conferência do mês, com os lançamentos filtrados logo abaixo (sem voltar ao topo)
+  const alvo = document.getElementById('extrato-conferencia') || document.getElementById('extrato-lancs');
+  if (!alvo) return;
+  let topoFixo = 0;
+  for (const e of document.elementsFromPoint(window.innerWidth / 2, 2)) {
+    let n = e;
+    while (n && n !== document.body) {
+      const pos = getComputedStyle(n).position;
+      if (pos === 'fixed' || pos === 'sticky') { topoFixo = Math.max(topoFixo, n.getBoundingClientRect().bottom); break; }
+      n = n.parentElement;
+    }
+  }
+  window.scrollTo({ top: Math.max(0, alvo.getBoundingClientRect().top + window.scrollY - topoFixo - 8) });
 }
 
 function trocarContaExtrato(id) {
