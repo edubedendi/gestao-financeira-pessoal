@@ -154,7 +154,22 @@
 
   <!-- PÁGINAS -->
   <div id="page-dashboard" class="page active">
+    <button type="button" onclick="navegarPara('reuniao')" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,#4f46e5,#6d28d9);color:white;border:none;border-radius:12px;padding:13px 16px;margin-bottom:14px;cursor:pointer;box-shadow:0 2px 6px rgba(79,70,229,.25);text-align:left;">
+      <span><span style="display:block;font-weight:700;font-size:15px;">🗓️ Reunião de gestão financeira</span><span style="display:block;font-size:12px;opacity:.85;">Placar, riscos e os próximos 6 meses</span></span>
+      <span style="font-size:22px;opacity:.8;">›</span>
+    </button>
     <div id="dashboard-content"><div class="spinner"></div></div>
+  </div>
+
+  <div id="page-reuniao" class="page">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px;">
+      <h2 style="font-size:18px;font-weight:700;margin:0;">🗓️ Reunião de gestão financeira</h2>
+      <div style="display:flex;gap:6px;">
+        <button type="button" onclick="renderizarReuniao()" title="Atualizar" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer;">↻</button>
+        <button type="button" onclick="navegarPara('dashboard')" style="background:#f1f5f9;color:#334155;border:none;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;cursor:pointer;">‹ Início</button>
+      </div>
+    </div>
+    <div id="reuniao-content"></div>
   </div>
 
   <div id="page-lancamentos" class="page">
@@ -2561,6 +2576,7 @@ function navegarPara(pagina) {
   if (pagina === 'extrato') renderizarExtrato();
   if (pagina === 'contas') renderizarContasFuturas();
   if (pagina === 'config') { configTopico = null; renderizarConfig(); }
+  if (pagina === 'reuniao') { _reuMesAberto = null; renderizarReuniao(); window.scrollTo({ top: 0 }); }
 }
 
 // ============================================================
@@ -6985,10 +7001,467 @@ async function renderizarOrcamento() {
 
   let htmlRes = '';
   try { htmlRes = await htmlCardImprevistos(totalMetaRecGeral - totalPlanDespGeral, imprevistosMes); } catch (e) { console.warn('Imprevistos', e); }
-  el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? resumoCard : '') + htmlRes + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
+  let htmlSal = '';
+  try { htmlSal = htmlCardSalario(calcSalarioDespesas(orcVisivel, lancRec, lancDesp)); } catch (e) { console.warn('Salário × Despesas', e); }
+  el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? resumoCard : '') + htmlRes + htmlSal + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
   if (yAntes !== null) window.scrollTo(0, yAntes);
   _orcRenderFixos().catch(e => console.warn('contas fixas', e))
     .finally(() => { if (yAntes !== null) window.scrollTo(0, yAntes); });
+}
+
+// ============================================================
+// SALÁRIO × DESPESAS
+// Salário = categorias "Salário Cocal" e "Benefícios Cocal" (e as subcategorias delas).
+// Despesas = todas as despesas do mês, inclusive imprevistos; fora: transferências, holerite e terceiros.
+// ============================================================
+function _normNomeCat(n) {
+  return (n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase();
+}
+function idsCategoriasSalario() {
+  const alvo = new Set(['salario cocal', 'beneficios cocal']);
+  const base = (categorias || []).filter(c => alvo.has(_normNomeCat(c.nome)));
+  const ids = new Set(base.map(c => c.id));
+  // Categoria principal com esse nome: entram todas as subcategorias dela
+  base.filter(c => !c.parent_id).forEach(p => (categorias || []).filter(c => c.parent_id === p.id).forEach(c => ids.add(c.id)));
+  return ids;
+}
+function _nomeCatCompleto(id) {
+  const c = (categorias || []).find(x => x.id === id);
+  if (!c) return 'Sem categoria';
+  const pai = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
+  return `${(pai || c).icone || '📁'} ${pai ? pai.nome + ' › ' : ''}${c.nome}`;
+}
+// orcRows: linhas do orçamento do mês; lancRec / lancDesp: lançamentos do mês (receita / despesa)
+function calcSalarioDespesas(orcRows, lancRec, lancDesp) {
+  const salIds = idsCategoriasSalario();
+  const holIds = idsCategoriasHolerite();
+  const tipoCat = id => (categorias || []).find(c => c.id === id)?.tipo;
+  const valido = o => !holIds.has(o.categoria_id) && !categoriaForaDoControle(o.categoria_id);
+  const orc = (orcRows || []).filter(valido);
+  const salOrc = orc.filter(o => tipoCat(o.categoria_id) === 'receita' && salIds.has(o.categoria_id)).reduce((t, o) => t + Number(o.valor_planejado), 0);
+  const despOrcPlan = orc.filter(o => tipoCat(o.categoria_id) === 'despesa').reduce((t, o) => t + Number(o.valor_planejado), 0);
+  const rec = (lancRec || []).filter(l => !foraDoMes(l));
+  const desp = (lancDesp || []).filter(l => !foraDoMes(l));
+  const imprev = desp.filter(l => l.imprevisto).reduce((t, l) => t + Number(l.valor), 0);
+  const salReal = rec.filter(l => salIds.has(l.categoria_id)).reduce((t, l) => t + Number(l.valor), 0);
+  const despReal = desp.reduce((t, l) => t + Number(l.valor), 0);
+  // Outras rendas (fora do salário), agrupadas pela categoria
+  const agrupa = (lista, val) => {
+    const m = {};
+    lista.forEach(x => { const k = _nomeCatCompleto(x.categoria_id); m[k] = (m[k] || 0) + val(x); });
+    return Object.entries(m).map(([nome, valor]) => ({ nome, valor })).filter(x => x.valor > 0.004).sort((a, b) => b.valor - a.valor);
+  };
+  const outrasReal = agrupa(rec.filter(l => !salIds.has(l.categoria_id)), l => Number(l.valor));
+  const outrasOrc = agrupa(orc.filter(o => tipoCat(o.categoria_id) === 'receita' && !salIds.has(o.categoria_id)), o => Number(o.valor_planejado));
+  const despOrc = despOrcPlan + imprev;   // o imprevisto não é orçado, mas consome o salário
+  return {
+    achou: salIds.size > 0, salOrc, salReal, despOrc, despOrcPlan, despReal, imprev,
+    sobraOrc: salOrc - despOrc, sobraReal: salReal - despReal, outrasOrc, outrasReal
+  };
+}
+
+function htmlCardSalario(s, titulo) {
+  if (!s.achou) return `<div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #f59e0b;font-size:13px;color:#92400e;">
+    💼 <b>Salário × Despesas:</b> não encontrei as categorias "Salário Cocal" e "Benefícios Cocal". Se foram renomeadas, me avise.</div>`;
+  const cor = v => v >= 0 ? '#059669' : '#dc2626';
+  const linha = (rot, a, b, forte, corV) => `
+    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;align-items:center;padding:7px 0;${forte ? 'border-top:2px solid #e2e8f0;' : 'border-top:1px solid #f1f5f9;'}">
+      <div style="font-size:13px;color:#374151;${forte ? 'font-weight:700;' : ''}">${rot}</div>
+      <div style="text-align:right;font-size:13px;white-space:nowrap;${forte ? 'font-weight:700;' : ''}color:${corV ? corV(a) : '#374151'};">${R$(a)}</div>
+      <div style="text-align:right;font-size:14px;white-space:nowrap;font-weight:700;color:${corV ? corV(b) : '#374151'};">${R$(b)}</div>
+    </div>`;
+  const faltou = s.sobraReal < 0;
+  const somaOutras = s.outrasReal.reduce((t, x) => t + x.valor, 0);
+  let veredito;
+  if (s.salReal <= 0.004 && s.despReal <= 0.004) veredito = `<div style="color:#64748b;">Ainda não há salário nem despesas lançados neste mês.</div>`;
+  else if (!faltou) veredito = `<div style="color:#047857;font-weight:600;">✅ O salário cobriu as despesas — sobrou ${R$(s.sobraReal)}.</div>`;
+  else {
+    const falta = -s.sobraReal;
+    const cobertoOutras = Math.min(falta, somaOutras);
+    const doSaldo = falta - cobertoOutras;
+    veredito = `<div style="color:#b91c1c;font-weight:600;">⚠️ Faltou ${R$(falta)} para o salário cobrir as despesas.</div>
+      ${s.outrasReal.length ? `<div style="font-size:12px;color:#475569;margin-top:6px;">Outras rendas do mês (${R$(somaOutras)}):</div>
+      <div style="display:flex;flex-direction:column;gap:2px;margin-top:3px;">
+        ${s.outrasReal.map(x => `<div style="display:flex;justify-content:space-between;font-size:12px;color:#475569;"><span>${x.nome}</span><span style="font-weight:600;">${R$(x.valor)}</span></div>`).join('')}
+      </div>` : `<div style="font-size:12px;color:#475569;margin-top:4px;">Nenhuma outra renda lançada no mês.</div>`}
+      <div style="font-size:12px;margin-top:6px;color:${doSaldo > 0.004 ? '#b91c1c' : '#047857'};">${doSaldo > 0.004
+        ? `As outras rendas cobriram ${R$(cobertoOutras)}; ${R$(doSaldo)} saiu do saldo.`
+        : 'As outras rendas cobriram a diferença.'}</div>`;
+  }
+  return `<div class="card" style="padding:14px 16px;margin-bottom:14px;">
+    <div style="font-weight:700;font-size:15px;margin-bottom:6px;">💼 Salário × Despesas${titulo ? ' · ' + titulo : ''}</div>
+    <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">
+      <div></div><div style="text-align:right;">Orçado</div><div style="text-align:right;">Realizado</div>
+    </div>
+    ${linha('💼 Salário (Cocal + benefícios)', s.salOrc, s.salReal)}
+    ${linha(`− Despesas do mês${s.imprev > 0.004 ? ' <span style="font-size:11px;color:#1d4ed8;">(inclui 🛟 ' + R$(s.imprev) + ')</span>' : ''}`, s.despOrc, s.despReal)}
+    ${linha('= Sobra só com o salário', s.sobraOrc, s.sobraReal, true, cor)}
+    <div style="margin-top:10px;font-size:13px;">${veredito}</div>
+    ${s.sobraOrc < 0 ? `<div style="font-size:12px;color:#b45309;margin-top:6px;">No orçado, o salário já não cobre as despesas planejadas: faltam ${R$(-s.sobraOrc)}${s.outrasOrc.length ? ', que dependem de ' + s.outrasOrc.slice(0, 3).map(x => x.nome.replace(/^\S+\s/, '')).join(', ') : ''}.</div>` : ''}
+  </div>`;
+}
+
+// ============================================================
+// REUNIÃO DE GESTÃO FINANCEIRA (só leitura)
+// Placar · O que está bem · O que ajustar · Em perigo · Próximos 6 meses · Para conversar
+// ============================================================
+let _reuMesAberto = null;
+let _reuDados = null;
+
+function _reuHoje() {
+  const h = new Date();
+  return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
+}
+
+async function _reuCarregar() {
+  const hoje = _reuHoje();
+  const y0 = Number(hoje.slice(0, 4)), m0 = Number(hoje.slice(5, 7));
+  const mesesJ = [];
+  for (let k = 0; k < 6; k++) {
+    const d = new Date(y0, m0 - 1 + k, 1);
+    const y = d.getFullYear(), m = d.getMonth() + 1;
+    const ym = `${y}-${String(m).padStart(2, '0')}`;
+    mesesJ.push({ k, y, m, ym, ini: `${ym}-01`, fim: _cfFimMes(y, m) });
+  }
+  const dPrev = new Date(y0, m0 - 2, 1);
+  const ymPrev = `${dPrev.getFullYear()}-${String(dPrev.getMonth() + 1).padStart(2, '0')}`;
+  const fim5 = mesesJ[5].fim;
+  const anos = [...new Set([y0, ...mesesJ.map(j => j.y)])];
+
+  await Promise.all([carregarCategorias(), carregarContas(), carregarCartoes(), carregarRecorrencias()]);
+
+  const contasProj = (contas || []).filter(c => c.ativo !== false && c.tipo !== 'investimento' && c.tipo !== 'poupanca');
+  const cof = contaCofrinhoImprevistos();
+  const [orcRows, lancs, puladas, projs, cofSaldo] = await Promise.all([
+    _cfTodos(() => sb.from('orcamento').select('categoria_id,mes,ano,valor_planejado,conta_id').in('ano', anos).order('id')),
+    _cfTodos(() => sb.from('lancamentos')
+      .select('id,data,descricao,valor,tipo,categoria_id,observacao,imprevisto,cartao_id,conta_id,conciliado,parcela_atual,total_parcelas,transf_grupo_id,recorrencia_id,favorecidos(nome)')
+      .gte('data', `${ymPrev}-01`).lte('data', fim5).order('id')),
+    _recPuladasSet(),
+    Promise.all(contasProj.map(c => projetarContas(c.id, { hoje, de: hoje, ate: fim5 }).catch(e => { console.warn('projeção', c.nome, e); return null; }))),
+    cof ? saldoContaAte(cof.id, hoje).catch(() => null) : Promise.resolve(null)
+  ]);
+  return { hoje, mesesJ, ymPrev, orcRows, lancs, puladas, contasProj, projs, cof, cofSaldo };
+}
+
+function _reuAnalisar(D) {
+  const { hoje, mesesJ, ymPrev, orcRows, lancs, puladas, contasProj, projs, cof, cofSaldo } = D;
+  const holIds = idsCategoriasHolerite();
+  const cat = id => (categorias || []).find(c => c.id === id);
+  const orcValido = o => !holIds.has(o.categoria_id) && !categoriaForaDoControle(o.categoria_id) && cat(o.categoria_id);
+  const orcDoMes = (y, m) => orcRows.filter(o => o.ano === y && o.mes === m && orcValido(o));
+  const lancDoMes = ym => lancs.filter(l => l.data.slice(0, 7) === ym);
+  const M0 = mesesJ[0];
+  const diaHoje = Number(hoje.slice(8, 10));
+  const diasNoMes = Number(M0.fim.slice(8, 10));
+  const fracMes = diaHoje / diasNoMes;
+  const itens = [];   // { nivel: 'ok'|'ate'|'des', bloco: 'bem'|'ajustar'|'perigo', texto, det }
+  const add = (bloco, nivel, texto, det = '') => itens.push({ bloco, nivel, texto, det });
+
+  // ---------- Mês atual ----------
+  const orc0 = orcDoMes(M0.y, M0.m);
+  const l0 = lancDoMes(M0.ym);
+  const rec0 = l0.filter(l => l.tipo === 'receita');
+  const desp0 = l0.filter(l => l.tipo === 'despesa');
+  const sal = calcSalarioDespesas(orc0, rec0, desp0);
+  const recOrc0 = orc0.filter(o => cat(o.categoria_id).tipo === 'receita').reduce((t, o) => t + Number(o.valor_planejado), 0);
+  const despOrc0 = orc0.filter(o => cat(o.categoria_id).tipo === 'despesa').reduce((t, o) => t + Number(o.valor_planejado), 0);
+  const recReal0 = rec0.filter(l => !foraDoMes(l)).reduce((t, l) => t + Number(l.valor), 0);
+  const imprevs0 = desp0.filter(l => l.imprevisto && !foraDoMes(l));
+  const totImprev0 = imprevs0.reduce((t, l) => t + Number(l.valor), 0);
+  const resOrc0 = recOrc0 - despOrc0;
+  const resDepois0 = resOrc0 - totImprev0;
+
+  // Gasto por subcategoria (sem imprevistos, como no Orçamento)
+  const gasto = {};
+  desp0.forEach(l => { if (foraDoMes(l) || l.imprevisto || !l.categoria_id) return; gasto[l.categoria_id] = (gasto[l.categoria_id] || 0) + Number(l.valor); });
+  const orcDesp0 = orc0.filter(o => cat(o.categoria_id).tipo === 'despesa');
+  const comOrc = new Set();
+  const dentro = [], quase = [], excedeu = [];
+  orcDesp0.forEach(o => {
+    const c = cat(o.categoria_id);
+    const ids = [c.id, ...(c.parent_id ? [] : categorias.filter(x => x.parent_id === c.id).map(x => x.id))];
+    ids.forEach(id => comOrc.add(id));
+    const g = ids.reduce((t, id) => t + (gasto[id] || 0), 0);
+    const p = Number(o.valor_planejado);
+    if (p <= 0) return;
+    const reg = { nome: _nomeCatCompleto(c.id), gasto: g, plan: p, pct: g / p * 100 };
+    if (g > p + 0.004) excedeu.push(reg);
+    else if (g / p >= 0.8 && g < p - 0.01 && fracMes < 0.85) quase.push(reg);   // 100% exato = conta já paga
+    else dentro.push(reg);
+  });
+  // Gastos sem orçamento (subcategoria sem valor orçado no mês)
+  const semOrcMap = {};
+  desp0.forEach(l => {
+    if (foraDoMes(l) || l.imprevisto) return;
+    const k = l.categoria_id || '';
+    if (k && comOrc.has(k)) return;
+    semOrcMap[k] = (semOrcMap[k] || 0) + Number(l.valor);
+  });
+  const semOrc = Object.entries(semOrcMap).map(([id, v]) => ({ nome: id ? _nomeCatCompleto(id) : '❔ Sem categoria', valor: v })).sort((a, b) => b.valor - a.valor);
+  const totSemOrc = semOrc.reduce((t, x) => t + x.valor, 0);
+
+  // Conferência do Extrato: lançamentos de conta até hoje ainda não conferidos
+  const naoConf = l0.filter(l => l.conta_id && !l.cartao_id && l.data <= hoje && !l.conciliado && l.observacao !== '__hol__');
+  const diasNaoConf = new Set(naoConf.map(l => l.conta_id + '|' + l.data)).size;
+
+  // Recorrências atrasadas (não lançadas, dia já passou)
+  const jaLanc = new Set(l0.filter(l => l.recorrencia_id).map(l => l.recorrencia_id));
+  const recAtras = (recorrencias || []).filter(r => r.ativa !== false)
+    .filter(r => !(Array.isArray(r.meses) && r.meses.length && !r.meses.includes(M0.m)))
+    .filter(r => !jaLanc.has(r.id) && !puladas.has(`${r.id}|${M0.ym}`))
+    .filter(r => `${M0.ym}-${String(Math.min(Number(r.dia_do_mes) || 1, 28)).padStart(2, '0')}` < hoje);
+
+  // Cofrinho: guardado / retirado no mês
+  let cofMov = 0;
+  if (cof) l0.filter(l => l.conta_id === cof.id && l.transf_grupo_id).forEach(l => { cofMov += efeitoSaldo(l); });
+
+  // ---------- O que está bem / ajustar ----------
+  if (orcDesp0.length) {
+    const nTot = dentro.length + quase.length + excedeu.length;
+    if (dentro.length) add('bem', 'ok', `${dentro.length} de ${nTot} subcategorias dentro do orçado`);
+  }
+  if (recOrc0 > 0) {
+    if (recReal0 >= recOrc0 - 0.004) add('bem', 'ok', `Receitas do mês já atingiram o orçado (${R$(recReal0)})`);
+  }
+  if (sal.achou && (sal.salReal > 0 || sal.despReal > 0)) {
+    if (sal.sobraReal >= 0) add('bem', 'ok', `O salário cobriu as despesas até agora — sobra de ${R$(sal.sobraReal)}`);
+    else add('ajustar', 'ate', `O salário não cobriu as despesas — faltaram ${R$(-sal.sobraReal)}`, sal.outrasReal.length ? 'Completado por: ' + sal.outrasReal.slice(0, 3).map(x => `${x.nome.replace(/^\S+\s/, '')} ${R$(x.valor)}`).join(', ') : '');
+  }
+  if (sal.achou && sal.salOrc > 0 && sal.sobraOrc < 0) add('ajustar', 'ate', `No orçado, o salário não cobre as despesas planejadas (faltam ${R$(-sal.sobraOrc)})`);
+  if (cof) {
+    if (cofMov > 0.004) add('bem', 'ok', `Guardaram ${R$(cofMov)} no Cofrinho Imprevistos neste mês`, `Saldo do cofrinho: ${R$(cofSaldo || 0)}`);
+    else if (cofMov < -0.004) add('ajustar', 'ate', `Usaram ${R$(-cofMov)} do Cofrinho Imprevistos neste mês`, `Saldo do cofrinho: ${R$(cofSaldo || 0)}`);
+  }
+  if (!naoConf.length && l0.some(l => l.conta_id && !l.cartao_id && l.data <= hoje)) add('bem', 'ok', 'Extrato conferido até hoje');
+
+  excedeu.sort((a, b) => (b.gasto - b.plan) - (a.gasto - a.plan)).forEach(x =>
+    add('ajustar', 'des', `${x.nome.replace(/^\S+\s/, '')} passou do orçado em ${R$(x.gasto - x.plan)}`, `Gasto ${R$(x.gasto)} de ${R$(x.plan)}`));
+  quase.sort((a, b) => b.pct - a.pct).forEach(x =>
+    add('ajustar', 'ate', `${x.nome.replace(/^\S+\s/, '')} já usou ${Math.round(x.pct)}% do orçado`, `Resta ${R$(x.plan - x.gasto)} até o fim do mês (dia ${diaHoje} de ${diasNoMes})`));
+  if (totSemOrc > 0.004) add('ajustar', 'ate', `${R$(totSemOrc)} gastos fora do orçamento`, semOrc.slice(0, 4).map(x => `${x.nome.replace(/^\S+\s/, '')} ${R$(x.valor)}`).join(' · '));
+  if (imprevs0.length) add('ajustar', 'ate', `${imprevs0.length} imprevisto${imprevs0.length > 1 ? 's' : ''} no mês: ${R$(totImprev0)}`, imprevs0.map(l => `${l.descricao || l.favorecidos?.nome || 'Lançamento'} ${R$(l.valor)}`).join(' · '));
+  if (diasNaoConf) add('ajustar', 'ate', `${naoConf.length} lançamento${naoConf.length > 1 ? 's' : ''} do Extrato ainda não conferido${naoConf.length > 1 ? 's' : ''} (${diasNaoConf} dia${diasNaoConf > 1 ? 's' : ''})`);
+  if (recAtras.length) add('ajustar', 'ate', `${recAtras.length} recorrência${recAtras.length > 1 ? 's' : ''} atrasada${recAtras.length > 1 ? 's' : ''} para lançar ou pular`, recAtras.map(r => `${_recNome(r)} ${R$(r.valor)}`).join(' · '));
+
+  // ---------- Em perigo ----------
+  if (orc0.length) {
+    if (resDepois0 < 0) {
+      const cobre = (cofSaldo || 0) >= -resDepois0;
+      add('perigo', cobre ? 'ate' : 'des', `O resultado de ${meses[M0.m - 1]} depois dos imprevistos está negativo: ${R$(resDepois0)}`,
+        cof ? (cobre ? `O Cofrinho Imprevistos (${R$(cofSaldo || 0)}) cobre a diferença.` : `O Cofrinho Imprevistos (${R$(cofSaldo || 0)}) não cobre: faltaria tirar de outro investimento.`) : '');
+    } else if (totImprev0 > 0.004) add('bem', 'ok', `Mesmo com os imprevistos, ${meses[M0.m - 1]} fecha positivo no orçado (${R$(resDepois0)})`);
+    else if (resOrc0 >= 0) add('bem', 'ok', `${meses[M0.m - 1]} fecha positivo no orçado (${R$(resOrc0)})`);
+  }
+
+  // Projeção das contas: saldo por mês
+  const projMes = mesesJ.map(j => ({ ...j, fimSaldo: 0, menor: null, contas: [] }));
+  projs.forEach((p, i) => {
+    if (!p) return;
+    const c = contasProj[i];
+    projMes.forEach(pm => {
+      const dias = p.dias.filter(d => d.data.slice(0, 7) === pm.ym);
+      if (!dias.length) return;
+      const fim = dias[dias.length - 1].saldo;
+      const men = dias.reduce((a, b) => (b.saldo < a.saldo ? b : a), dias[0]);
+      pm.fimSaldo += fim;
+      pm.contas.push({ c, fim, menor: men });
+    });
+    if (p.primeiroNegativo) add('perigo', 'des', `${c.nome}: saldo projetado fica negativo em ${_cfBR(p.primeiroNegativo.data)} (${R$(p.primeiroNegativo.saldo)})`,
+      `Menor saldo previsto: ${R$(p.menor.saldo)} em ${_cfBR(p.menor.data)}`);
+    else if (p.primeiroAbaixoColchao) add('perigo', 'ate', `${c.nome}: saldo projetado fica abaixo do limite de segurança (${R$(p.colchao)}) em ${_cfBR(p.primeiroAbaixoColchao.data)}`,
+      `Saldo nesse dia: ${R$(p.primeiroAbaixoColchao.saldo)}`);
+    if (p.temVencida) add('perigo', 'des', `${c.nome}: há fatura de cartão vencida sem pagamento registrado`);
+  });
+
+  // ---------- Próximos 6 meses ----------
+  // "Não é todo mês": orçada no mês, mas não no mês anterior nem no seguinte (ex.: IPVA em janeiro)
+  const temOrc = (y, m, id) => { const d = new Date(y, m - 1, 1); return orcRows.some(o => o.ano === d.getFullYear() && o.mes === d.getMonth() + 1 && o.categoria_id === id && Number(o.valor_planejado) > 0); };
+  const naoMensal = (y, m, id) => !temOrc(y, m - 1, id) && !temOrc(y, m + 1, id);
+  const despOrcRef = despOrc0 || Math.max(0, ...mesesJ.map(j => orcDoMes(j.y, j.m).filter(o => cat(o.categoria_id).tipo === 'despesa').reduce((t, o) => t + Number(o.valor_planejado), 0)));
+  const fatPorCartaoMes = {};
+  lancs.filter(l => l.cartao_id && l.tipo === 'despesa').forEach(l => {
+    const k = l.cartao_id + '|' + l.data.slice(0, 7);
+    fatPorCartaoMes[k] = (fatPorCartaoMes[k] || 0) + Number(l.valor);
+  });
+  const linhas = mesesJ.map((j, idx) => {
+    const orcM = orcDoMes(j.y, j.m);
+    const recOrc = orcM.filter(o => cat(o.categoria_id).tipo === 'receita').reduce((t, o) => t + Number(o.valor_planejado), 0);
+    const despOrcM = orcM.filter(o => cat(o.categoria_id).tipo === 'despesa');
+    const despOrc = despOrcM.reduce((t, o) => t + Number(o.valor_planejado), 0);
+    const lM = lancDoMes(j.ym).filter(l => !foraDoMes(l));
+    const cartoesM = (cartoes || []).filter(c => c.ativo !== false).map(c => ({ c, total: fatPorCartaoMes[c.id + '|' + j.ym] || 0 })).filter(x => x.total > 0.004);
+    const totCartoes = cartoesM.reduce((t, x) => t + x.total, 0);
+    const parcelas = lM.filter(l => l.tipo === 'despesa' && l.total_parcelas > 1);
+    const totParcelas = parcelas.reduce((t, l) => t + Number(l.valor), 0);
+    const lancadoDesp = lM.filter(l => l.tipo === 'despesa').reduce((t, l) => t + Number(l.valor), 0);
+    const recPend = idx === 0 ? [] : (recorrencias || []).filter(r => r.ativa !== false)
+      .filter(r => !(Array.isArray(r.meses) && r.meses.length && !r.meses.includes(j.m)))
+      .filter(r => !lM.some(l => l.recorrencia_id === r.id) && !puladas.has(`${r.id}|${j.ym}`));
+    // Não mensais do mês: orçamento de categoria pouco frequente + recorrências só de alguns meses
+    const sazonais = [];
+    if (idx > 0) despOrcM.forEach(o => { if (naoMensal(j.y, j.m, o.categoria_id)) sazonais.push({ nome: _nomeCatCompleto(o.categoria_id), valor: Number(o.valor_planejado) }); });
+    if (idx > 0) (recorrencias || []).filter(r => r.ativa !== false && r.tipo !== 'receita' && Array.isArray(r.meses) && r.meses.length && r.meses.length <= 6 && r.meses.includes(j.m))
+      .forEach(r => { if (!sazonais.some(s => s.nome === _nomeCatCompleto(r.categoria_id))) sazonais.push({ nome: `🔁 ${_recNome(r)}`, valor: Number(r.valor) }); });
+    sazonais.sort((a, b) => b.valor - a.valor);
+    const pm = projMes[idx];
+    const incompleto = idx > 0 && (despOrc <= 0.004 || (despOrcRef > 0 && despOrc < despOrcRef * 0.5));
+    const res = recOrc - despOrc - (idx === 0 ? totImprev0 : 0);
+    const topOrc = despOrcM.map(o => ({ nome: _nomeCatCompleto(o.categoria_id), valor: Number(o.valor_planejado) })).sort((a, b) => b.valor - a.valor).slice(0, 8);
+    return { ...j, recOrc, despOrc, res, totCartoes, cartoesM, totParcelas, nParcelas: parcelas.length, lancadoDesp, recPend, sazonais, incompleto, pm, topOrc };
+  });
+  const jaAvisado = new Set();
+  linhas.forEach((L, idx) => {
+    if (idx === 0) return;
+    if (!L.incompleto && L.res < -0.004) add('perigo', 'des', `${meses[L.m - 1]}/${L.y}: orçamento fecha negativo (${R$(L.res)})`);
+    if (idx <= 3) L.sazonais.forEach(s => { if (jaAvisado.has(s.nome)) return; jaAvisado.add(s.nome);
+      add('perigo', 'ate', `${meses[L.m - 1]}/${L.y}: ${s.nome.replace(/^\S+\s/, '')} ${R$(s.valor)}`, 'Despesa que não é todo mês'); });
+  });
+  const incomp = linhas.filter(L => L.incompleto);
+  if (incomp.length) add('ajustar', 'ate', `Orçamento incompleto em ${incomp.map(L => meses[L.m - 1]).join(', ')}`,
+    'A projeção desses meses pode estar otimista: cadastre no Orçamento anual o que já se sabe (IPVA, IPTU, seguros, matrícula…).');
+  // Faturas que sobem forte: próximo mês × mês atual
+  if (linhas[1]) (cartoes || []).filter(c => c.ativo !== false).forEach(c => {
+    const a = fatPorCartaoMes[c.id + '|' + M0.ym] || 0, b = fatPorCartaoMes[c.id + '|' + linhas[1].ym] || 0;
+    if (b > a * 1.3 && b - a > 300) add('perigo', 'ate', `Fatura ${c.nome} de ${meses[linhas[1].m - 1]} já está em ${R$(b)} (${meses[M0.m - 1]}: ${R$(a)})`);
+  });
+  const menorProj = projMes.flatMap(pm => pm.contas).reduce((a, b) => (!a || b.menor.saldo < a.menor.saldo ? b : a), null);
+
+  return { hoje, M0, sal, recOrc0, despOrc0, resOrc0, resDepois0, totImprev0, itens, linhas, cof, cofSaldo, menorProj, fracMes };
+}
+
+function _reuPlacar(A) {
+  const frases = [];
+  const nDes = A.itens.filter(i => i.nivel === 'des').length;
+  const nAte = A.itens.filter(i => i.nivel === 'ate').length;
+  const mNome = meses[A.M0.m - 1];
+  if (A.recOrc0 || A.despOrc0) frases.push(A.resDepois0 >= 0
+    ? { nivel: 'ok', t: `${mNome} fecha positivo no orçado: ${R$(A.resDepois0)}${A.totImprev0 > 0.004 ? ' já descontando os imprevistos' : ''}.` }
+    : { nivel: 'des', t: `${mNome} fecha negativo no orçado: ${R$(A.resDepois0)}.` });
+  if (A.sal.achou && (A.sal.salReal > 0 || A.sal.despReal > 0)) frases.push(A.sal.sobraReal >= 0
+    ? { nivel: 'ok', t: `O salário está cobrindo as despesas (sobra ${R$(A.sal.sobraReal)}).` }
+    : { nivel: 'ate', t: `O salário não cobriu as despesas: faltaram ${R$(-A.sal.sobraReal)}.` });
+  const ruim = A.linhas.slice(1).find(L => !L.incompleto && L.res < -0.004);
+  if (ruim) frases.push({ nivel: 'des', t: `${meses[ruim.m - 1]} é o próximo mês com orçamento negativo (${R$(ruim.res)}).` });
+  if (A.menorProj) frases.push(A.menorProj.menor.saldo < 0
+    ? { nivel: 'des', t: `Menor saldo previsto: ${R$(A.menorProj.menor.saldo)} na ${A.menorProj.c.nome} em ${_cfBR(A.menorProj.menor.data)}.` }
+    : { nivel: 'ok', t: `Nos próximos 6 meses nenhuma conta fica negativa (menor saldo: ${R$(A.menorProj.menor.saldo)} em ${_cfBR(A.menorProj.menor.data)}).` });
+  const proxSaz = A.linhas.slice(1).find(L => L.sazonais.length);
+  if (proxSaz) frases.push({ nivel: 'ate', t: `Próxima despesa fora do comum: ${proxSaz.sazonais[0].nome.replace(/^\S+\s/, '')} em ${meses[proxSaz.m - 1]} (${R$(proxSaz.sazonais[0].valor)}).` });
+  frases.push(nDes || nAte
+    ? { nivel: nDes ? 'des' : 'ate', t: `${nDes ? nDes + ' ponto' + (nDes > 1 ? 's' : '') + ' vermelho' + (nDes > 1 ? 's' : '') : ''}${nDes && nAte ? ' e ' : ''}${nAte ? nAte + ' ponto' + (nAte > 1 ? 's' : '') + ' de atenção' : ''} para conversar.` }
+    : { nivel: 'ok', t: 'Nenhum ponto de atenção nesta semana.' });
+  return frases.slice(0, 6);
+}
+
+const _REU_COR = { ok: ['#d1fae5', '#065f46', '🟢'], ate: ['#fef3c7', '#92400e', '🟡'], des: ['#fee2e2', '#991b1b', '🔴'] };
+
+function _reuItem(i) {
+  const [bg, fg, ic] = _REU_COR[i.nivel];
+  return `<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;background:${bg};margin-bottom:6px;">
+    <span style="font-size:13px;line-height:1.5;">${ic}</span>
+    <div style="flex:1;min-width:0;">
+      <div style="font-size:14px;font-weight:600;color:${fg};">${i.texto}</div>
+      ${i.det ? `<div style="font-size:12px;color:#475569;margin-top:2px;">${i.det}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function _reuBloco(titulo, lista, vazio) {
+  return `<div class="card" style="padding:14px 16px;margin-bottom:14px;">
+    <div style="font-weight:700;font-size:16px;margin-bottom:10px;">${titulo}</div>
+    ${lista.length ? lista.map(_reuItem).join('') : `<div style="font-size:13px;color:#94a3b8;">${vazio}</div>`}
+  </div>`;
+}
+
+function _reuHtmlMeses(A) {
+  const cor = v => v < 0 ? '#dc2626' : '#0f766e';
+  return `<div class="card" style="padding:14px 16px;margin-bottom:14px;">
+    <div style="font-weight:700;font-size:16px;margin-bottom:4px;">📅 Próximos 6 meses</div>
+    <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">Toque num mês para ver o detalhe.</div>
+    ${A.linhas.map((L, idx) => {
+      const aberto = _reuMesAberto === L.ym;
+      const nivel = (L.res < -0.004 || (L.pm.contas.some(x => x.menor.saldo < 0))) ? 'des' : (L.incompleto || L.sazonais.length) ? 'ate' : 'ok';
+      const [bg, fg, ic] = _REU_COR[nivel];
+      return `<div style="border-top:1px solid #f1f5f9;">
+        <div onclick="reuAlternarMes('${L.ym}')" style="cursor:pointer;padding:10px 0;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <div style="font-weight:700;font-size:15px;">${ic} ${meses[L.m - 1]}/${L.y}${idx === 0 ? ' <span style="font-size:11px;color:#64748b;font-weight:500;">(atual)</span>' : ''} <span style="font-size:11px;color:#94a3b8;">${aberto ? '▾' : '▸'}</span></div>
+            <div style="font-size:12px;color:#64748b;">Saldo fim do mês <b style="color:${cor(L.pm.fimSaldo)};font-size:14px;">${L.pm.contas.length ? R$(L.pm.fimSaldo) : '—'}</b></div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px;text-align:center;">
+            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Receita orç.</div><div style="font-size:13px;font-weight:600;color:#059669;">${R$(L.recOrc)}</div></div>
+            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Despesa orç.</div><div style="font-size:13px;font-weight:600;color:#dc2626;">${R$(L.despOrc)}</div></div>
+            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Cartões</div><div style="font-size:13px;font-weight:600;color:#475569;">${R$(L.totCartoes)}</div></div>
+            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Resultado</div><div style="font-size:13px;font-weight:700;color:${cor(L.res)};">${R$(L.res)}</div></div>
+          </div>
+          ${L.incompleto ? `<div style="margin-top:6px;font-size:12px;color:#92400e;background:#fef3c7;border-radius:8px;padding:4px 8px;">⚠️ ${L.despOrc > 0.004 ? 'Pouco' : 'Nenhum'} orçamento de despesas cadastrado — a projeção pode estar otimista.</div>` : ''}
+          ${L.sazonais.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${L.sazonais.map(s => `<span style="background:#ffedd5;color:#9a3412;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;">${s.nome.replace(/^\S+\s/, '')} ${R$(s.valor)}</span>`).join('')}</div>` : ''}
+        </div>
+        ${aberto ? `<div style="padding:0 0 12px;font-size:13px;color:#374151;">
+          ${L.pm.contas.length ? `<div style="font-weight:600;margin:4px 0;">🏦 Saldo das contas</div>
+            ${L.pm.contas.map(x => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${x.c.nome}</span><span>fim <b style="color:${cor(x.fim)};">${R$(x.fim)}</b> · menor <span style="color:${cor(x.menor.saldo)};">${R$(x.menor.saldo)}</span> (${_cfBR(x.menor.data)})</span></div>`).join('')}` : ''}
+          ${L.cartoesM.length ? `<div style="font-weight:600;margin:8px 0 4px;">💳 Faturas já lançadas</div>
+            ${L.cartoesM.map(x => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${x.c.nome}</span><b>${R$(x.total)}</b></div>`).join('')}` : ''}
+          ${L.nParcelas ? `<div style="margin-top:6px;color:#64748b;">Parcelas no mês: ${L.nParcelas} · ${R$(L.totParcelas)}</div>` : ''}
+          ${L.recPend.length ? `<div style="font-weight:600;margin:8px 0 4px;">🔁 Recorrências do mês</div>
+            ${L.recPend.map(r => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${_recNome(r)}</span><span style="color:${r.tipo === 'receita' ? '#059669' : '#dc2626'};">${R$(r.valor)}</span></div>`).join('')}` : ''}
+          ${L.topOrc.length ? `<div style="font-weight:600;margin:8px 0 4px;">📊 Maiores despesas orçadas</div>
+            ${L.topOrc.map(x => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${x.nome}</span><span>${R$(x.valor)}</span></div>`).join('')}` : ''}
+        </div>` : ''}
+      </div>`;
+    }).join('')}
+    <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Resultado = receitas orçadas − despesas orçadas${' '}(no mês atual, também menos os imprevistos). Saldo fim do mês = soma das contas correntes projetada com lançamentos, faturas, recorrências e orçamento ainda não realizado.</div>
+  </div>`;
+}
+
+function _reuDesenhar() {
+  const el = document.getElementById('reuniao-content');
+  const A = _reuDados;
+  if (!el || !A) return;
+  const placar = _reuPlacar(A);
+  const bem = A.itens.filter(i => i.bloco === 'bem');
+  const ajustar = A.itens.filter(i => i.bloco === 'ajustar').sort((a, b) => (b.nivel === 'des') - (a.nivel === 'des'));
+  const perigo = A.itens.filter(i => i.bloco === 'perigo').sort((a, b) => (b.nivel === 'des') - (a.nivel === 'des'));
+  const conversar = A.itens.filter(i => i.nivel !== 'ok').sort((a, b) => (b.nivel === 'des') - (a.nivel === 'des'));
+  const dt = new Date(A.hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  el.innerHTML = `
+    <div style="font-size:13px;color:#64748b;margin:-8px 0 12px;">${dt}</div>
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
+      <div style="font-weight:700;font-size:16px;margin-bottom:10px;">🚦 Placar</div>
+      ${placar.map(f => { const [bg, fg, ic] = _REU_COR[f.nivel]; return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #f1f5f9;"><span>${ic}</span><span style="font-size:14px;color:${fg};font-weight:600;">${f.t}</span></div>`; }).join('')}
+    </div>
+    ${_reuBloco('✅ O que está bem', bem, 'Nada para destacar ainda neste mês.')}
+    ${A.sal ? htmlCardSalario(A.sal, meses[A.M0.m - 1]) : ''}
+    ${_reuBloco('⚠️ O que precisamos ajustar', ajustar, 'Nada a ajustar. 👏')}
+    ${_reuBloco('🔴 Em perigo', perigo, 'Nenhum risco nos próximos 6 meses.')}
+    ${_reuHtmlMeses(A)}
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
+      <div style="font-weight:700;font-size:16px;margin-bottom:10px;">💬 Para conversar</div>
+      ${conversar.length ? `<ol style="margin:0;padding-left:20px;">${conversar.map(i => `<li style="padding:4px 0;font-size:14px;color:#374151;">${_REU_COR[i.nivel][2]} ${i.texto}</li>`).join('')}</ol>`
+        : '<div style="font-size:13px;color:#94a3b8;">Nenhum ponto pendente. Reunião rápida hoje! 🎉</div>'}
+    </div>`;
+}
+
+function reuAlternarMes(ym) {
+  _reuMesAberto = _reuMesAberto === ym ? null : ym;
+  const y = window.scrollY;
+  _reuDesenhar();
+  window.scrollTo(0, y);
+}
+
+async function renderizarReuniao() {
+  const el = document.getElementById('reuniao-content');
+  if (!el) return;
+  el.innerHTML = '<div class="spinner"></div>';
+  try {
+    const D = await _reuCarregar();
+    _reuDados = _reuAnalisar(D);
+    _reuDesenhar();
+  } catch (e) {
+    console.error('Reunião', e);
+    el.innerHTML = `<div class="card" style="padding:16px;color:#b91c1c;font-size:14px;">Não foi possível montar a reunião: ${e?.message || e}</div>`;
+  }
 }
 
 function atualizarSubcategoriasOrcamento() {
