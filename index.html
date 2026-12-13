@@ -2560,7 +2560,7 @@ function navegarPara(pagina) {
   if (pagina === 'relatorio') renderizarRelatorio();
   if (pagina === 'extrato') renderizarExtrato();
   if (pagina === 'contas') renderizarContasFuturas();
-  if (pagina === 'config') renderizarConfig();
+  if (pagina === 'config') { configTopico = null; renderizarConfig(); }
 }
 
 // ============================================================
@@ -9953,7 +9953,8 @@ async function renderizarConfig() {
       </div>`;
   }).join('');
 
-  el.innerHTML = `
+  const _todoHtml = `
+    <!--SEC:regras-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-weight:700;font-size:15px;">⚡ Regras de categorização</div>
@@ -9970,6 +9971,7 @@ async function renderizarConfig() {
         : `<div style="font-size:13px;color:#94a3b8;">Nenhuma regra ainda. Crie na importação de extrato, pelo link "⚡ Criar regra" de cada transação.</div>`}
     </div>
 
+    <!--SEC:contas-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-weight:700;font-size:15px;">🏦 Contas Bancárias</div>
@@ -9984,6 +9986,7 @@ async function renderizarConfig() {
           <button onclick="editarConta('${c.id}')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 8px;font-size:13px;cursor:pointer;">✏️</button>
         </div>`).join('') : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma conta cadastrada.</div>'}
     </div>
+    <!--SEC:despesas-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-weight:700;font-size:15px;">💸 Despesas</div>
@@ -9993,6 +9996,7 @@ async function renderizarConfig() {
         ${despesas.length ? renderArvore(despesas) : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma categoria ainda.</div>'}
       </div>
     </div>
+    <!--SEC:receitas-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-weight:700;font-size:15px;">💰 Receitas</div>
@@ -10002,6 +10006,7 @@ async function renderizarConfig() {
         ${receitas.length ? renderArvore(receitas) : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma categoria ainda.</div>'}
       </div>
     </div>
+    <!--SEC:recorrencias-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="font-weight:700;font-size:15px;margin-bottom:12px;">🔁 Recorrências ativas</div>
       <div style="max-height:280px;overflow-y:auto;padding-right:4px;">
@@ -10027,6 +10032,7 @@ async function renderizarConfig() {
       }).join('') : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma recorrência ativa. Marque "Repete todo mês" ao criar um lançamento.</div>'}
       </div>
     </div>
+    <!--SEC:favorecidos-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-weight:700;font-size:15px;">👥 Favorecidos</div>
@@ -10040,6 +10046,7 @@ async function renderizarConfig() {
         </div>`).join('') : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhum favorecido ainda. Exemplos: Vivo, Energisa, Condomínio...</div>'}
       </div>
     </div>
+    <!--SEC:grupos-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-weight:700;font-size:15px;">🎯 Grupos</div>
@@ -10053,10 +10060,71 @@ async function renderizarConfig() {
         </div>`).join('') : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhum grupo ainda. Exemplos: Férias Serra Negra Julho, Reforma da casa, Natal...</div>'}
       </div>
     </div>
+    <!--SEC:sair-->
     <div class="card" style="padding:16px;">
       <button onclick="fazerLogout()" class="btn-danger" style="width:100%;text-align:left;">🚪 Sair da conta</button>
     </div>`;
+  // Divide em tópicos: o menu mostra só a lista; ao tocar, abre um tópico por vez
+  const secoes = {};
+  _todoHtml.split('<!--SEC:').slice(1).forEach(b => {
+    const k = b.slice(0, b.indexOf('-->'));
+    secoes[k] = b.slice(b.indexOf('-->') + 3);
+  });
+  const nSubs = tipo => categorias.filter(c => c.tipo === tipo).length;
+  const topicos = [
+    { id: 'regras',       icone: '⚡', nome: 'Regras de categorização', info: `${regras.length} regra${regras.length === 1 ? '' : 's'}` },
+    { id: 'contas',       icone: '🏦', nome: 'Contas bancárias',        info: `${contas.length} conta${contas.length === 1 ? '' : 's'}` },
+    { id: 'despesas',     icone: '💸', nome: 'Categorias de despesa',   info: `${despesas.length} categorias · ${nSubs('despesa') - despesas.length} subcategorias` },
+    { id: 'receitas',     icone: '💰', nome: 'Categorias de receita',   info: `${receitas.length} categorias · ${nSubs('receita') - receitas.length} subcategorias` },
+    { id: 'recorrencias', icone: '🔁', nome: 'Recorrências ativas',     info: `${recorrencias.length} ativa${recorrencias.length === 1 ? '' : 's'}` },
+    { id: 'favorecidos',  icone: '👥', nome: 'Favorecidos',             info: `${favorecidos.length} cadastrado${favorecidos.length === 1 ? '' : 's'}` },
+    { id: 'grupos',       icone: '🎯', nome: 'Grupos',                  info: `${grupos.length} grupo${grupos.length === 1 ? '' : 's'}` },
+  ];
+  const titulo = document.querySelector('#page-config > h2');
+  const aberto = topicos.find(t => t.id === configTopico);
+  if (!aberto) {
+    configTopico = null;
+    if (titulo) titulo.style.display = '';
+    el.innerHTML = `
+      <div class="card" style="padding:6px 0;margin-bottom:14px;">
+        ${topicos.map((t, i) => `
+          <button type="button" onclick="abrirTopicoConfig('${t.id}')" style="display:flex;align-items:center;gap:12px;width:100%;background:none;border:none;${i ? 'border-top:1px solid #f1f5f9;' : ''}padding:13px 16px;cursor:pointer;text-align:left;">
+            <span style="font-size:22px;width:28px;text-align:center;">${t.icone}</span>
+            <span style="flex:1;min-width:0;">
+              <span style="display:block;font-weight:600;font-size:15px;color:#1e293b;">${t.nome}</span>
+              <span style="display:block;font-size:12px;color:#94a3b8;">${t.info}</span>
+            </span>
+            <span style="font-size:20px;color:#cbd5e1;">›</span>
+          </button>`).join('')}
+      </div>
+      ${secoes.sair || ''}`;
+    return;
+  }
+  if (titulo) titulo.style.display = 'none';
+  // Dentro do tópico a lista aparece inteira (sem rolagem interna)
+  const corpo = (secoes[aberto.id] || '').replace(/max-height:\d+px;overflow-y:auto;/g, '');
+  el.innerHTML = `
+    <div style="position:sticky;top:0;z-index:30;background:#f1f5f9;padding:6px 0 10px;margin-bottom:4px;">
+      <button type="button" onclick="fecharTopicoConfig()" style="display:flex;align-items:center;gap:8px;background:white;border:1px solid #e2e8f0;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:600;color:#4f46e5;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05);">
+        ‹ Menu <span style="color:#94a3b8;font-weight:500;">· ${aberto.icone} ${aberto.nome}</span>
+      </button>
+    </div>
+    ${corpo}`;
 }
+
+// Configurações em tópicos: null = menu; senão, o id do tópico aberto
+let configTopico = null;
+function abrirTopicoConfig(id) {
+  configTopico = id;
+  renderizarConfig();
+  window.scrollTo({ top: 0 });
+}
+function fecharTopicoConfig() {
+  configTopico = null;
+  renderizarConfig();
+  window.scrollTo({ top: 0 });
+}
+
 
 function abrirModalCategoriaRapido() {
   // Abre o modal de categoria a partir do modal de lançamento
