@@ -6763,8 +6763,18 @@ function _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje) {
   const linha = (rot, cel, tot, estilo = '', cls = '') => `<tr class="orcA-imprev ${cls}"><td class="orcA-fixa" style="${estilo}">${rot}</td>${Array.from({ length: 12 }, (_, i) => cel(i + 1)).join('')}<td class="orcA-tot">${tot}</td></tr>`;
   let tRes = 0, tUso = 0, tLivre = 0, tDif = 0;
   for (let m = 1; m <= 12; m++) { tRes += reserva(m); tUso += usado[m]; tLivre += sobraPlan(m) - reserva(m); tDif += reserva(m) - usado[m]; }
-  let h = linha('🛟 Imprevistos (% da sobra)', m => `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)})" class="orcA-ed" title="Toque para definir o % de ${meses[m - 1]}" style="${bg(m)}color:#1d4ed8;font-weight:700;">${pcts[m] ? _imprevPctTxt(pcts[m]) : '<span style="color:#94a3b8;font-weight:400;">+ %</span>'}</td>`, '', 'color:#1d4ed8;', 'orcA-imprev-ini');
+  const despPlan = m => soma(totaisTipo.despesa, m, planCel);
+  const sug = m => imprevSugestaoPct(sobraPlan(m), despPlan(m));
+  let h = linha('🛟 Imprevistos (% da sobra)', m => `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${sug(m) ?? 'null'})" class="orcA-ed" title="Toque para definir o % de ${meses[m - 1]}" style="${bg(m)}color:#1d4ed8;font-weight:700;">${pcts[m] ? _imprevPctTxt(pcts[m]) : '<span style="color:#94a3b8;font-weight:400;">+ %</span>'}</td>`, '', 'color:#1d4ed8;', 'orcA-imprev-ini');
   if (orcAModo === 'plan') {
+    let tSug = 0;
+    for (let m = 1; m <= 12; m++) tSug += imprevSugestaoValor(despPlan(m));
+    const tSugPct = (() => { let s = 0; for (let m = 1; m <= 12; m++) s += sobraPlan(m); return imprevSugestaoPct(s, tSug / IMPREV_SUG_BASE * 100); })();
+    h += linha(`💡 Sugestão (${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas)`, m => {
+      const p = sug(m), v = imprevSugestaoValor(despPlan(m));
+      const tip = p == null ? `${meses[m - 1]}: sem sobra orçada, não há de onde reservar` : `${meses[m - 1]}: ${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas orçadas = ${R$(v)}, que é ${_imprevPctTxt(p)} da sobra (${R$(sobraPlan(m))}). Toque para usar.`;
+      return `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${p ?? 'null'})" class="orcA-ed" title="${tip}" style="${bg(m)}color:${p == null ? '#94a3b8' : p >= 80 ? '#b45309' : '#64748b'};font-style:italic;">${p == null ? '—' : _imprevPctTxt(p)}</td>`;
+    }, `<span style="color:#64748b;font-style:italic;" title="Reserva sugerida no ano: ${R$(tSug)}">${tSugPct == null ? '—' : _imprevPctTxt(tSugPct)}</span>`, 'color:#64748b;font-style:italic;');
     h += linha('🛟 Reserva imprevistos', m => `<td style="${bg(m)}color:#1d4ed8;">${_orcANum(reserva(m))}</td>`, _orcANum(tRes), 'color:#1d4ed8;font-weight:600;');
     h += linha('💵 Sobra depois da reserva', m => { const v = sobraPlan(m) - reserva(m); return `<td style="${bg(m)}${cor(v)}font-weight:700;">${_orcANum(v) || '0'}</td>`; }, `<span style="${cor(tLivre)}">${_orcANum(tLivre) || '0'}</span>`, 'font-weight:700;');
   } else if (orcAModo === 'real') {
@@ -8018,10 +8028,19 @@ async function imprevPercentuais(ano, forcar = false) {
 function imprevReserva(sobraOrcada, pct) {
   return sobraOrcada > 0 && pct > 0 ? Math.round(sobraOrcada * pct) / 100 : 0;
 }
+// Sugestão: reservar IMPREV_SUG_BASE% das despesas orçadas do mês, convertido em % da sobra (arredondado, até 100%).
+// Mês sem sobra orçada fica sem sugestão (null).
+const IMPREV_SUG_BASE = 10;
+function imprevSugestaoValor(despOrcada) { return despOrcada > 0 ? Math.round(despOrcada * IMPREV_SUG_BASE) / 100 : 0; }
+function imprevSugestaoPct(sobraOrcada, despOrcada) {
+  if (!(sobraOrcada > 0.004)) return null;
+  const v = imprevSugestaoValor(despOrcada);
+  return v > 0 ? Math.min(100, Math.round(v / sobraOrcada * 100)) : 0;
+}
 function _imprevPctTxt(p) { return (Number(p) || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + '%'; }
 
 // Modal para definir o % de um mês (com as mesmas opções de "aplicar em" da grade anual)
-async function imprevEditarPct(ano, mes, sobraOrcada) {
+async function imprevEditarPct(ano, mes, sobraOrcada, sugerido = null) {
   const pcts = await imprevPercentuais(ano);
   const atual = pcts[mes] || 0;
   const opc = (v, rot, on) => `<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid #e2e8f0;border-radius:10px;cursor:pointer;font-size:14px;"><input type="radio" name="orcA-escopo" value="${v}" ${on ? 'checked' : ''} onchange="orcAEscopoMudou()" style="width:auto;margin:0;"> ${rot}</label>`;
@@ -8032,6 +8051,7 @@ async function imprevEditarPct(ano, mes, sobraOrcada) {
     <label style="font-size:13px;font-weight:600;color:#374151;">Percentual da sobra (%)</label>
     <input type="text" inputmode="decimal" id="imprev-pct" value="${atual ? String(atual).replace('.', ',') : ''}" placeholder="Ex: 10" style="font-size:18px;font-weight:700;margin:4px 0 4px;" oninput="imprevPreviewPct()" onkeydown="if(event.key==='Enter')imprevSalvarPct()">
     <div id="imprev-pct-preview" style="font-size:13px;color:#1d4ed8;margin-bottom:12px;min-height:18px;"></div>
+    ${sugerido != null ? `<button type="button" onclick="const i=document.getElementById('imprev-pct');i.value='${String(sugerido).replace('.', ',')}';imprevPreviewPct();i.focus();" style="display:block;width:100%;text-align:left;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:8px 10px;margin:-4px 0 12px;font-size:13px;color:#475569;cursor:pointer;">💡 Sugestão: <b>${_imprevPctTxt(sugerido)}</b> da sobra (${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas orçadas). Toque para usar.</button>` : ''}
     <div style="font-size:13px;font-weight:600;color:#374151;margin-bottom:6px;">Aplicar em</div>
     <div style="display:grid;gap:6px;">
       ${opc('mes', `Só em ${meses[mes - 1]}`, true)}
