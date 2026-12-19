@@ -936,6 +936,17 @@
         <label>Saldo Inicial (R$)</label>
         <input type="number" id="conta-saldo-inicial" placeholder="0,00" step="0.01" />
       </div>
+      <div>
+        <label>Reserva</label>
+        <select id="conta-papel">
+          <option value="">Automático (poupança e investimento contam como reserva)</option>
+          <option value="emergencia">🛡️ Reserva de emergência</option>
+          <option value="imprevistos">🛟 Cofrinho Imprevistos</option>
+          <option value="reserva">💰 Outra reserva</option>
+          <option value="nenhum">Não é reserva</option>
+        </select>
+        <div style="font-size:11px;color:#64748b;margin-top:4px;">Aparece no rodapé do Orçamento anual com o saldo real.</div>
+      </div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px;">
       <button class="btn-secondary" onclick="fecharModal('modal-conta')">Cancelar</button>
@@ -6540,7 +6551,48 @@ async function _orcACarregar(ano) {
     const rc = (realConta[ct] = realConta[ct] || {});
     (rc[l.categoria_id] = rc[l.categoria_id] || Array(13).fill(0))[m] += Number(l.valor);
   }
-  return { ano, plan, real, planConta, realConta, imprevPct, imprevReal };
+  let reservas = [];
+  try { reservas = await reservasSaldoReal(); } catch (e) { console.warn('Reservas:', e?.message || e); }
+  return { ano, plan, real, planConta, realConta, imprevPct, imprevReal, reservas };
+}
+
+// ---------- Reservas: saldo real de hoje das contas de reserva (muda quando o saldo é atualizado) ----------
+const _RESERVA_GRUPOS = [
+  { papel: 'emergencia', rot: '🛡️ Reserva de emergência', cor: '#047857' },
+  { papel: 'imprevistos', rot: '🛟 Cofrinho Imprevistos', cor: '#1d4ed8' },
+  { papel: 'reserva', rot: '💰 Outras reservas', cor: '#7c3aed' }
+];
+function papelReserva(c) {
+  if (c.papel === 'nenhum') return null;
+  if (_RESERVA_GRUPOS.some(g => g.papel === c.papel)) return c.papel;
+  return (c.tipo === 'investimento' || c.tipo === 'poupanca') ? 'reserva' : null;
+}
+async function reservasSaldoReal() {
+  const hoje = new Date();
+  const hj = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, '0')}-${String(hoje.getDate()).padStart(2, '0')}`;
+  const lista = (contas || []).filter(c => c.ativo !== false && papelReserva(c));
+  const saldos = await Promise.all(lista.map(c => saldoContaAte(c.id, hj)));
+  return lista.map((c, i) => ({ id: c.id, nome: c.nome, papel: papelReserva(c), saldo: Math.round((saldos[i] || 0) * 100) / 100 }));
+}
+function _orcAHtmlReservas() {
+  const rs = _orcA?.reservas || [];
+  const hoje = new Date().toLocaleDateString('pt-BR');
+  if (!rs.length) return `<div class="card" style="padding:12px 14px;margin-top:10px;font-size:13px;color:#64748b;">🏦 Nenhuma conta de reserva. Em Configurações › Contas, marque no campo <b>Reserva</b> as contas que guardam a reserva de emergência e o Cofrinho Imprevistos.</div>`;
+  const total = rs.reduce((t, r) => t + r.saldo, 0);
+  const grupos = _RESERVA_GRUPOS.map(g => ({ ...g, itens: rs.filter(r => r.papel === g.papel) })).filter(g => g.itens.length);
+  const linhaConta = r => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#475569;padding:2px 0 2px 22px;"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${r.nome}</span><span style="color:${r.saldo < 0 ? '#dc2626' : '#475569'};">${R$(r.saldo)}</span></div>`;
+  return `<div class="card" style="padding:12px 14px;margin-top:10px;">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
+      <div style="font-weight:700;font-size:15px;">🏦 Reservas disponíveis <span style="font-weight:400;font-size:12px;color:#64748b;">· saldo real em ${hoje}</span></div>
+      <div style="font-weight:700;font-size:16px;color:${total < 0 ? '#dc2626' : '#059669'};">${R$(total)}</div>
+    </div>
+    <div style="display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));">
+      ${grupos.map(g => { const t = g.itens.reduce((s, r) => s + r.saldo, 0); return `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:8px 10px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:13px;color:${g.cor};"><span>${g.rot}</span><span>${R$(t)}</span></div>
+        ${g.itens.map(linhaConta).join('')}</div>`; }).join('')}
+    </div>
+    <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Dinheiro guardado que pode cobrir um mês apertado. Não entra nas receitas nem na sobra do orçamento. O valor muda quando você atualiza o saldo das contas (📈 Atualizar saldo) ou lança transferências. Para escolher quais contas aparecem, edite a conta e use o campo Reserva.</div>
+  </div>`;
 }
 
 async function renderizarOrcamentoAnual() {
@@ -6722,6 +6774,7 @@ function _orcADesenhar() {
         <tbody>${corpo}</tbody>
       </table>
     </div>
+    ${orcAConta ? '' : _orcAHtmlReservas()}
     <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque no nome da subcategoria para ver o histórico dos últimos 12 meses. Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos. Na linha 🛟 Imprevistos, defina o % da sobra de cada mês que fica reservado para gastos não previstos.' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros). Os marcados 🛟 imprevisto aparecem só na linha de imprevistos, como no Orçamento mensal.' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
 }
 
@@ -9294,6 +9347,7 @@ function abrirModalConta() {
   document.getElementById('conta-banco').value = 'Bradesco';
   document.getElementById('conta-tipo').value = 'corrente';
   document.getElementById('conta-saldo-inicial').value = '';
+  document.getElementById('conta-papel').value = '';
   document.getElementById('conta-btn-excluir').classList.add('hidden');
   abrirModal('modal-conta');
 }
@@ -9307,6 +9361,7 @@ async function editarConta(id) {
   document.getElementById('conta-banco').value = c.banco || 'Bradesco';
   document.getElementById('conta-tipo').value = c.tipo || 'corrente';
   document.getElementById('conta-saldo-inicial').value = c.saldo_inicial || 0;
+  document.getElementById('conta-papel').value = c.papel || '';
   document.getElementById('conta-btn-excluir').classList.remove('hidden');
   abrirModal('modal-conta');
 }
@@ -9317,10 +9372,14 @@ async function salvarConta() {
   const banco = document.getElementById('conta-banco').value.trim() || 'Bradesco';
   const tipo = document.getElementById('conta-tipo').value;
   const saldoInicial = parseFloat(document.getElementById('conta-saldo-inicial').value) || 0;
+  const papel = document.getElementById('conta-papel').value || null;
+  if (papel === 'imprevistos' && contas.some(c => c.papel === 'imprevistos' && c.id !== document.getElementById('conta-id').value)) {
+    toast('Já existe uma conta marcada como Cofrinho Imprevistos.', 'erro'); return;
+  }
   const uid = (await sb.auth.getUser()).data.user.id;
   const id = document.getElementById('conta-id').value;
   if (id) {
-    const { error } = await sb.from('contas').update({ nome, banco, tipo, saldo_inicial: saldoInicial }).eq('id', id);
+    const { error } = await sb.from('contas').update({ nome, banco, tipo, saldo_inicial: saldoInicial, papel }).eq('id', id);
     if (error) { toast('Erro ao salvar', 'erro'); return; }
     toast('Conta atualizada!', 'ok');
   } else {
@@ -9329,7 +9388,7 @@ async function salvarConta() {
     if (contas.some(c => c.nome.toLowerCase() === nomeLower)) {
       toast('Já existe uma conta com este nome.', 'erro'); return;
     }
-    const { error } = await sb.from('contas').insert({ user_id: uid, nome, banco, tipo, saldo_inicial: saldoInicial });
+    const { error } = await sb.from('contas').insert({ user_id: uid, nome, banco, tipo, saldo_inicial: saldoInicial, papel });
     if (error) { toast('Erro ao salvar', 'erro'); return; }
     toast('Conta criada!', 'ok');
   }
