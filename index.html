@@ -6246,6 +6246,7 @@ let orcATodas = false;            // mostrar todas as categorias (não só as or
 let orcAConta = '';               // filtro por conta ('' = todas)
 let orcAAno = null;               // ano exibido na grade
 const orcAFechadas = new Set();   // categorias-pai recolhidas
+const orcABlocosFechados = new Set();   // blocos Receitas / Despesas recolhidos
 const orcAExtras = new Set();     // categorias incluídas com "+ Categoria" (ainda sem valor)
 let _orcA = null;                 // dados carregados da grade
 
@@ -6317,6 +6318,7 @@ async function renderizarOrcamentoAnual() {
 }
 
 function _orcADesenhar() {
+  const _orcAPais = [];   // categorias com subcategorias (para recolher/mostrar todas)
   const el = document.getElementById('orcamento-content');
   const wrapAnt = el.querySelector('.orcA-wrap');
   const pos = { y: window.scrollY, l: wrapAnt?.scrollLeft || 0, t: wrapAnt?.scrollTop || 0, tinha: !!wrapAnt };
@@ -6386,20 +6388,23 @@ function _orcADesenhar() {
     const idsTipo = grupos.flatMap(g => g.linhas.map(l => l.id));
     totaisTipo[tipo] = idsTipo;
     const corT = tipo === 'receita' ? '#059669' : '#dc2626';
-    corpo += `<tr class="orcA-bloco"><td class="orcA-fixa" style="color:${corT};">${tipo === 'receita' ? '📈 Receitas' : '📉 Despesas'}</td>${Array.from({ length: 12 }, (_, i) => `<td style="color:${corT};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${_orcANum(somaMes(idsTipo, i + 1))}</td>`).join('')}<td style="color:${corT};">${_orcANum(somaAno(idsTipo))}</td></tr>`;
+    grupos.filter(g => g.temFilhas).forEach(g => _orcAPais.push(g.p.id));
+    const blocoFechado = orcABlocosFechados.has(tipo);
+    corpo += `<tr class="orcA-bloco" onclick="orcAAlternarBloco('${tipo}')" style="cursor:pointer;"><td class="orcA-fixa" style="color:${corT};">${blocoFechado ? '▸' : '▾'} ${tipo === 'receita' ? '📈 Receitas' : '📉 Despesas'} <button type="button" onclick="event.stopPropagation();orcAAlternarBloco('${tipo}')" style="margin-left:4px;background:white;color:#475569;border:1px solid #cbd5e1;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;cursor:pointer;">${blocoFechado ? 'mostrar' : 'recolher'}</button></td>${Array.from({ length: 12 }, (_, i) => `<td style="color:${corT};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${_orcANum(somaMes(idsTipo, i + 1))}</td>`).join('')}<td style="color:${corT};">${_orcANum(somaAno(idsTipo))}</td></tr>`;
+    if (blocoFechado) continue;
     if (!grupos.length) corpo += `<tr><td class="orcA-fixa" colspan="1" style="color:#94a3b8;font-weight:400;">Nada orçado</td><td colspan="13"></td></tr>`;
     for (const g of grupos) {
       const ids = g.linhas.map(l => l.id);
       if (!g.temFilhas) {
         const l = g.linhas[0];
-        corpo += `<tr><td class="orcA-fixa" title="${g.p.nome}">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-hist" title="${g.p.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
         continue;
       }
       const fechada = orcAFechadas.has(g.p.id);
       corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
-        corpo += `<tr><td class="orcA-fixa orcA-sub" title="${l.nome}">${l.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-sub orcA-hist" title="${l.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${l.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
       }
     }
   }
@@ -6417,13 +6422,18 @@ function _orcADesenhar() {
   const vazio = !Object.keys(plan).length;
   const contasUsadas = [...new Set([principalId, ...Object.values(planConta).flatMap(a => a.filter(Boolean))])]
     .filter(id => contas.some(c => c.id === id));
+  window._orcAPaisIds = _orcAPais;
   el.innerHTML = `
     <style>
       .orcA-wrap { overflow:auto; max-height:70vh; border:1px solid #e2e8f0; border-radius:12px; background:white; }
       .orcA { border-collapse:separate; border-spacing:0; font-size:12px; min-width:100%; }
       .orcA th, .orcA td { padding:7px 8px; text-align:right; white-space:nowrap; border-bottom:1px solid #f1f5f9; min-width:62px; }
       .orcA thead th { position:sticky; top:0; background:#f8fafc; z-index:2; font-weight:700; color:#475569; }
-      .orcA .orcA-fixa { position:sticky; left:0; background:white; z-index:1; text-align:left; min-width:140px; max-width:170px; overflow:hidden; text-overflow:ellipsis; font-weight:600; border-right:1px solid #e2e8f0; }
+      .orcA .orcA-fixa { position:sticky; left:0; background:white; z-index:1; text-align:left; width:var(--orcAcol,170px); min-width:var(--orcAcol,170px); max-width:var(--orcAcol,170px); overflow:hidden; text-overflow:ellipsis; font-weight:600; border-right:1px solid #e2e8f0; }
+      .orcA thead th.orcA-fixa { overflow:visible; }
+      .orcA .orcA-resize { position:absolute; top:0; right:-8px; width:16px; height:100%; cursor:col-resize; touch-action:none; z-index:5; display:flex; justify-content:center; }
+      .orcA .orcA-resize::after { content:''; width:4px; height:70%; margin-top:15%; border-radius:2px; background:#c7d2fe; }
+      .orcA .orcA-resize:hover::after, .orcA .orcA-resize.ativo::after { background:#4f46e5; }
       .orcA thead th.orcA-fixa { z-index:3; background:#f8fafc; }
       .orcA .orcA-sub { padding-left:22px; font-weight:400; color:#374151; }
       .orcA tr.orcA-pai td { background:#fafbff; font-weight:700; cursor:pointer; }
@@ -6433,6 +6443,8 @@ function _orcADesenhar() {
       .orcA tr.orcA-saldo td { background:#f1f5f9; font-weight:800; border-top:2px solid #cbd5e1; position:sticky; bottom:0; }
       .orcA tr.orcA-saldo td.orcA-fixa { background:#f1f5f9; z-index:2; }
       .orcA td.orcA-ed { cursor:pointer; }
+      .orcA td.orcA-hist { cursor:pointer; }
+      .orcA td.orcA-hist:hover { color:#4f46e5; text-decoration:underline; }
       .orcA td.orcA-ed:hover { background:#eef2ff !important; outline:1px solid #c7d2fe; }
       .orcA td.orcA-tot, .orcA th.orcA-tot { font-weight:700; background:#fcfcfd; }
     </style>
@@ -6449,6 +6461,8 @@ function _orcADesenhar() {
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
       ${chip(orcAModo === 'plan', '📝 Planejado', "orcAModoSet('plan')")}${chip(orcAModo === 'real', '✅ Realizado', "orcAModoSet('real')")}${chip(orcAModo === 'dif', '± Diferença', "orcAModoSet('dif')")}
+      ${_orcAPais.length ? (() => { const todasFechadas = _orcAPais.every(id => orcAFechadas.has(id));
+        return `<button type="button" onclick="orcAAlternarTodas(${todasFechadas ? 'false' : 'true'})" style="background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;">${todasFechadas ? '⊞ Mostrar subcategorias' : '⊟ Recolher subcategorias'}</button>`; })() : ''}
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;margin-left:auto;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
     </div>
     ${contasUsadas.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
@@ -6457,16 +6471,60 @@ function _orcADesenhar() {
     </div>` : ''}
     ${vazio && orcAModo === 'plan' ? `<div class="card" style="padding:14px;margin-bottom:10px;font-size:13px;color:#475569;">Ainda não há orçamento para ${ano}. Toque em <b>✨ Montar ${ano}</b> para começar a partir de 2026 (ou em branco), ou em qualquer célula para digitar.</div>` : ''}
     <div class="orcA-wrap">
-      <table class="orcA">
-        <thead><tr><th class="orcA-fixa">Categoria</th>${Array.from({ length: 12 }, (_, i) => thMes(i + 1)).join('')}<th class="orcA-tot">Ano</th></tr></thead>
+      <table class="orcA" style="--orcAcol:${_orcAColW()}px;">
+        <thead><tr><th class="orcA-fixa">Categoria<span class="orcA-resize" onpointerdown="orcAIniciarResize(event)" ondblclick="orcAResetCol()" title="Arraste para ajustar a largura (toque duplo volta ao padrão)"></span></th>${Array.from({ length: 12 }, (_, i) => thMes(i + 1)).join('')}<th class="orcA-tot">Ano</th></tr></thead>
         <tbody>${corpo}</tbody>
       </table>
     </div>
-    <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos.' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros).' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
+    <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque no nome da subcategoria para ver o histórico dos últimos 12 meses. Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos.' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros).' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
+}
+
+// Largura da coluna Categoria: arrastável como no Excel, guardada no aparelho
+function _orcAColW() {
+  let w = 170;
+  try { w = Number(localStorage.getItem('orcAColW')) || 170; } catch (e) {}
+  return Math.min(480, Math.max(90, w));
+}
+function orcAIniciarResize(ev) {
+  ev.preventDefault(); ev.stopPropagation();
+  const alca = ev.currentTarget, tabela = alca.closest('table');
+  const x0 = ev.clientX, w0 = _orcAColW();
+  let w = w0;
+  alca.classList.add('ativo');
+  try { alca.setPointerCapture(ev.pointerId); } catch (e) {}
+  const mover = e => { w = Math.min(480, Math.max(90, Math.round(w0 + e.clientX - x0))); tabela.style.setProperty('--orcAcol', w + 'px'); };
+  const soltar = () => {
+    alca.classList.remove('ativo');
+    alca.removeEventListener('pointermove', mover);
+    alca.removeEventListener('pointerup', soltar);
+    alca.removeEventListener('pointercancel', soltar);
+    try { localStorage.setItem('orcAColW', String(w)); } catch (e) {}
+  };
+  alca.addEventListener('pointermove', mover);
+  alca.addEventListener('pointerup', soltar);
+  alca.addEventListener('pointercancel', soltar);
+}
+function orcAResetCol() {
+  try { localStorage.removeItem('orcAColW'); } catch (e) {}
+  document.querySelector('table.orcA')?.style.setProperty('--orcAcol', '170px');
 }
 
 function orcAModoSet(m) { orcAModo = m; _orcADesenhar(); }
 function orcAContaSet(id) { orcAConta = id; _orcADesenhar(); }
+function orcAAlternarBloco(tipo) {
+  orcABlocosFechados.has(tipo) ? orcABlocosFechados.delete(tipo) : orcABlocosFechados.add(tipo);
+  const w = document.querySelector('.orcA-wrap'), y = w?.scrollTop || 0;
+  _orcADesenhar();
+  const w2 = document.querySelector('.orcA-wrap'); if (w2) w2.scrollTop = y;
+}
+function orcAAlternarTodas(recolher) {
+  window._orcAPaisIds = window._orcAPaisIds || [];
+  if (recolher) window._orcAPaisIds.forEach(id => orcAFechadas.add(id));
+  else orcAFechadas.clear();
+  const y = document.querySelector('.orcA-wrap')?.scrollTop || 0;
+  _orcADesenhar();
+  const w = document.querySelector('.orcA-wrap'); if (w) w.scrollTop = recolher ? 0 : y;
+}
 function orcAAlternarPai(id) { orcAFechadas.has(id) ? orcAFechadas.delete(id) : orcAFechadas.add(id); _orcADesenhar(); }
 function orcAMudarAno(d) { orcAAno += d; renderizarOrcamentoAnual(); }
 
@@ -6489,6 +6547,86 @@ function _orcANomeCat(id) {
   if (!c) return '—';
   const p = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null;
   return (p ? `${p.icone || ''} ${p.nome} › ` : `${c.icone || ''} `) + c.nome;
+}
+
+// ---------- Histórico da subcategoria (últimos 12 meses) ----------
+async function orcAHistorico(catId) {
+  const cat = categorias.find(c => c.id === catId);
+  if (!cat) return;
+  _orcAModal(`<h3 style="margin:0 0 8px;font-size:17px;">${_orcANomeCat(catId)}</h3><div class="spinner" style="margin:24px auto;"></div>`);
+  const h = new Date();
+  const janela = [];
+  for (let k = 11; k >= 0; k--) { const d = new Date(h.getFullYear(), h.getMonth() - k, 1); janela.push({ y: d.getFullYear(), m: d.getMonth() + 1 }); }
+  const ini = `${janela[0].y}-${String(janela[0].m).padStart(2, '0')}-01`;
+  const fim = `${janela[11].y}-${String(janela[11].m).padStart(2, '0')}-${String(ultimoDiaDoMes(janela[11].y, janela[11].m)).padStart(2, '0')}`;
+  const anos = [...new Set(janela.map(j => j.y))];
+  let lanc = [], orc = [];
+  try {
+    [lanc, orc] = await Promise.all([
+      _cfTodos(() => sb.from('lancamentos').select('id,data,valor,tipo,descricao,observacao,imprevisto,cartao_id,conta_id,categoria_id,favorecidos(nome)')
+        .eq('categoria_id', catId).in('tipo', ['receita', 'despesa']).gte('data', ini).lte('data', fim).order('id')),
+      _cfTodos(() => sb.from('orcamento').select('mes,ano,valor_planejado').eq('categoria_id', catId).in('ano', anos).order('id'))
+    ]);
+  } catch (e) {
+    document.getElementById('modal-orc-anual-box').innerHTML = `<h3 style="margin:0 0 8px;font-size:17px;">${_orcANomeCat(catId)}</h3><div style="color:#b91c1c;font-size:14px;">Não foi possível carregar o histórico: ${e?.message || e}</div>`;
+    return;
+  }
+  lanc = lanc.filter(l => !foraDoMes(l));
+  const chave = (y, m) => y * 100 + m;
+  const real = {}, plan = {};
+  lanc.forEach(l => { const k = chave(Number(l.data.slice(0, 4)), Number(l.data.slice(5, 7))); real[k] = (real[k] || 0) + Number(l.valor); });
+  orc.forEach(o => { const k = chave(o.ano, o.mes); plan[k] = (plan[k] || 0) + Number(o.valor_planejado); });
+  const linhas = janela.map(j => ({ ...j, r: real[chave(j.y, j.m)] || 0, p: plan[chave(j.y, j.m)] || 0 }));
+  const comGasto = linhas.filter(l => l.r > 0.004);
+  const total = linhas.reduce((t, l) => t + l.r, 0);
+  const mediaCom = comGasto.length ? total / comGasto.length : 0;
+  const ult3 = linhas.slice(-3).reduce((t, l) => t + l.r, 0) / 3;
+  const maior = comGasto.reduce((a, b) => (!a || b.r > a.r ? b : a), null);
+  const menor = comGasto.reduce((a, b) => (!a || b.r < a.r ? b : a), null);
+  const maxV = Math.max(1, ...linhas.map(l => Math.max(l.r, l.p)));
+  const mesHoje = h.getMonth() + 1, anoHoje = h.getFullYear();
+  const corR = cat.tipo === 'receita' ? '#059669' : '#4f46e5';
+  // Favorecidos mais frequentes
+  const fav = {};
+  lanc.forEach(l => { const n = l.favorecidos?.nome || l.descricao || 'Sem favorecido'; (fav[n] = fav[n] || { n, v: 0, q: 0 }); fav[n].v += Number(l.valor); fav[n].q++; });
+  const topFav = Object.values(fav).sort((a, b) => b.v - a.v).slice(0, 5);
+  const ultimos = [...lanc].sort((a, b) => b.data.localeCompare(a.data)).slice(0, 8);
+  const stat = (rot, v, sub) => `<div style="background:#f8fafc;border-radius:10px;padding:8px 10px;"><div style="font-size:11px;color:#64748b;">${rot}</div><div style="font-weight:700;font-size:15px;color:#1e293b;">${v}</div>${sub ? `<div style="font-size:11px;color:#94a3b8;">${sub}</div>` : ''}</div>`;
+  document.getElementById('modal-orc-anual-box').innerHTML = `
+    <h3 style="margin:0 0 2px;font-size:17px;">${_orcANomeCat(catId)}</h3>
+    <div style="font-size:12px;color:#64748b;margin-bottom:12px;">Histórico de ${_MESES_CURTOS[janela[0].m - 1]}/${janela[0].y} a ${_MESES_CURTOS[janela[11].m - 1]}/${janela[11].y} · ${cat.tipo === 'receita' ? 'recebido' : 'gasto'} por mês</div>
+    ${comGasto.length ? `
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-bottom:12px;">
+      ${stat('Média dos meses com lançamento', R$(mediaCom), `${comGasto.length} de 12 meses`)}
+      ${stat('Média dos últimos 3 meses', R$(ult3))}
+      ${stat('Maior mês', maior ? R$(maior.r) : '—', maior ? `${_MESES_CURTOS[maior.m - 1]}/${maior.y}` : '')}
+      ${stat('Menor mês', menor ? R$(menor.r) : '—', menor ? `${_MESES_CURTOS[menor.m - 1]}/${menor.y}` : '')}
+      ${stat('Total em 12 meses', R$(total))}
+      ${stat('Média ao longo de 12 meses', R$(total / 12), 'total ÷ 12')}
+    </div>` : `<div style="background:#f8fafc;border-radius:10px;padding:12px;font-size:13px;color:#64748b;margin-bottom:12px;">Nenhum lançamento nesta subcategoria nos últimos 12 meses.</div>`}
+    <div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Mês a mês <span style="font-weight:400;color:#94a3b8;">(barra = realizado · traço = orçado)</span></div>
+    <div style="max-height:260px;overflow:auto;border:1px solid #f1f5f9;border-radius:10px;padding:4px 8px;margin-bottom:12px;">
+      ${linhas.map(l => `
+        <div style="display:grid;grid-template-columns:62px 1fr 78px 78px;gap:6px;align-items:center;padding:4px 0;font-size:12px;${l.y === anoHoje && l.m === mesHoje ? 'font-weight:700;' : ''}">
+          <span style="color:#475569;">${_MESES_CURTOS[l.m - 1]}/${String(l.y).slice(2)}</span>
+          <span style="position:relative;height:10px;background:#f1f5f9;border-radius:5px;">
+            <span style="position:absolute;left:0;top:0;bottom:0;width:${(l.r / maxV * 100).toFixed(1)}%;background:${corR};border-radius:5px;opacity:.85;"></span>
+            ${l.p > 0 ? `<span style="position:absolute;top:-3px;bottom:-3px;left:calc(${(l.p / maxV * 100).toFixed(1)}% - 1px);width:2px;background:#f59e0b;"></span>` : ''}
+          </span>
+          <span style="text-align:right;color:#1e293b;">${l.r > 0.004 ? R$(l.r) : '—'}</span>
+          <span style="text-align:right;color:#b45309;">${l.p > 0.004 ? R$(l.p) : ''}</span>
+        </div>`).join('')}
+      <div style="display:grid;grid-template-columns:62px 1fr 78px 78px;gap:6px;font-size:10px;color:#94a3b8;text-transform:uppercase;padding-top:2px;"><span></span><span></span><span style="text-align:right;">Realizado</span><span style="text-align:right;">Orçado</span></div>
+    </div>
+    ${topFav.length ? `<div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Com quem</div>
+    <div style="margin-bottom:12px;">${topFav.map(f => `<div style="display:flex;justify-content:space-between;font-size:12px;padding:2px 0;color:#475569;"><span>${f.n} <span style="color:#94a3b8;">(${f.q}×)</span></span><b>${R$(f.v)}</b></div>`).join('')}</div>` : ''}
+    ${ultimos.length ? `<details style="margin-bottom:12px;"><summary style="font-size:12px;color:#4f46e5;cursor:pointer;">Últimos lançamentos (${ultimos.length})</summary>
+      ${ultimos.map(l => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:3px 0;border-top:1px solid #f1f5f9;color:#475569;"><span>${_cfBR(l.data)}/${l.data.slice(2, 4)} · ${l.favorecidos?.nome || l.descricao || 'Lançamento'}${l.imprevisto ? ' 🛟' : ''}</span><b>${R$(l.valor)}</b></div>`).join('')}
+    </details>` : ''}
+    <div style="display:flex;gap:8px;">
+      <button type="button" class="btn-secondary" style="flex:1;" onclick="fecharModal('modal-orc-anual')">Fechar</button>
+      <button type="button" class="btn-primary" style="flex:1;" onclick="orcAEditar('${catId}', 1)">✏️ Definir valor em ${_orcA.ano}</button>
+    </div>`;
 }
 
 function orcAEditar(catId, mes) {
