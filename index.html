@@ -1677,8 +1677,13 @@ function _calcHint(inp) {
   }
   return h;
 }
+function _calcDica(inp) {
+  const h = _calcHint(inp);
+  h.style.color = '#94a3b8';
+  h.textContent = '🧮 Dá para fazer contas: 150+89,90*2 · (1200-300)/3 · 100-10%';
+}
 function _calcMostrar(inp) {
-  if (!_calcTemConta(inp.value)) { if (inp._calcHint) inp._calcHint.textContent = ''; return; }
+  if (!_calcTemConta(inp.value)) { if (document.activeElement === inp) _calcDica(inp); else if (inp._calcHint) inp._calcHint.textContent = ''; return; }
   const r = calcAvaliar(inp.value);
   const h = _calcHint(inp);
   h.style.color = isNaN(r) ? '#94a3b8' : '#4f46e5';
@@ -1707,7 +1712,8 @@ function calcPreparar(inp) {
   inp.setAttribute('autocomplete', 'off');
   if (!inp.title) inp.title = 'Dá para fazer contas: 150+89,90*2';
   inp.addEventListener('input', () => _calcMostrar(inp));
-  inp.addEventListener('blur', () => calcResolver(inp));
+  inp.addEventListener('focus', () => _calcMostrar(inp));
+  inp.addEventListener('blur', () => { calcResolver(inp); if (inp._calcHint?.textContent.startsWith('🧮')) inp._calcHint.textContent = ''; });
 }
 // Campos de dinheiro: number com centavos (step 0.01) e os de texto decimal
 const _CALC_SELETOR = 'input[type="number"][step="0.01"], input[inputmode="decimal"]';
