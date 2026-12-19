@@ -1672,18 +1672,13 @@ function _calcHint(inp) {
     h = document.createElement('div');
     h.className = 'calc-hint';
     h.style.cssText = 'font-size:12px;color:#4f46e5;font-weight:600;margin:2px 0 0;min-height:0;';
-    inp.insertAdjacentElement('afterend', h);
+    (inp.parentNode?.classList?.contains('calc-wrap') ? inp.parentNode : inp).insertAdjacentElement('afterend', h);
     inp._calcHint = h;
   }
   return h;
 }
-function _calcDica(inp) {
-  const h = _calcHint(inp);
-  h.style.color = '#94a3b8';
-  h.textContent = '🧮 Dá para fazer contas: 150+89,90*2 · (1200-300)/3 · 100-10%';
-}
 function _calcMostrar(inp) {
-  if (!_calcTemConta(inp.value)) { if (document.activeElement === inp) _calcDica(inp); else if (inp._calcHint) inp._calcHint.textContent = ''; return; }
+  if (!_calcTemConta(inp.value)) { if (inp._calcHint) inp._calcHint.textContent = ''; return; }
   const r = calcAvaliar(inp.value);
   const h = _calcHint(inp);
   h.style.color = isNaN(r) ? '#94a3b8' : '#4f46e5';
@@ -1710,11 +1705,126 @@ function calcPreparar(inp) {
   inp._calcOk = true;
   if (inp.type === 'number') { inp.type = 'text'; inp.setAttribute('inputmode', 'decimal'); }
   inp.setAttribute('autocomplete', 'off');
-  if (!inp.title) inp.title = 'Dá para fazer contas: 150+89,90*2';
   inp.addEventListener('input', () => _calcMostrar(inp));
-  inp.addEventListener('focus', () => _calcMostrar(inp));
-  inp.addEventListener('blur', () => { calcResolver(inp); if (inp._calcHint?.textContent.startsWith('🧮')) inp._calcHint.textContent = ''; });
+  inp.addEventListener('blur', () => calcResolver(inp));
+  _calcBotao(inp);
 }
+// ---------- Calculadora de verdade: botão 🧮 no campo abre um teclado ----------
+function _calcBotao(inp) {
+  if (inp._calcBtn || !inp.parentNode) return;
+  const larg = inp.style.width;
+  const wrap = document.createElement('span');
+  wrap.className = 'calc-wrap';
+  wrap.style.cssText = `position:relative;display:${larg && !larg.endsWith('%') ? 'inline-block' : 'block'};${larg ? 'width:' + larg + ';' : ''}`;
+  if (inp.style.margin) { wrap.style.margin = inp.style.margin; inp.style.margin = '0'; }
+  inp.parentNode.insertBefore(wrap, inp);
+  wrap.appendChild(inp);
+  if (larg) inp.style.width = '100%';
+  inp.style.paddingRight = '40px';
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = '🧮'; b.title = 'Abrir calculadora'; b.tabIndex = -1;
+  b.setAttribute('aria-label', 'Abrir calculadora');
+  b.style.cssText = 'position:absolute;right:4px;top:50%;transform:translateY(-50%);background:#eef2ff;border:none;border-radius:7px;width:30px;height:min(30px,calc(100% - 6px));font-size:15px;cursor:pointer;padding:0;line-height:1;display:flex;align-items:center;justify-content:center;';
+  b.addEventListener('pointerdown', e => e.preventDefault());
+  b.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); calcAbrir(inp); });
+  wrap.appendChild(b);
+  inp._calcBtn = b;
+}
+
+let _calcAlvo = null, _calcExpr = '', _calcNovo = true;   // _calcNovo: o próximo número começa uma conta nova
+function _calcFmt(n) { return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function calcAbrir(inp) {
+  _calcAlvo = inp;
+  const v = String(inp.value || '').trim();
+  const n = _calcTemConta(v) ? calcAvaliar(v) : (v.includes(',') ? _calcNumero(v) : Number(v));
+  _calcExpr = v && isFinite(n) && n ? String(n).replace('.', ',') : '';
+  _calcNovo = true;
+  let ov = document.getElementById('calc-overlay');
+  if (!ov) {
+    ov = document.createElement('div');
+    ov.id = 'calc-overlay';
+    ov.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.45);z-index:80;display:flex;align-items:flex-end;justify-content:center;';
+    ov.addEventListener('click', e => { if (e.target === ov) calcFechar(); });
+    const k = (t, a, estilo = '') => `<button type="button" data-calc="${a}" style="height:54px;border:none;border-radius:12px;font-size:21px;font-weight:600;cursor:pointer;${estilo}">${t}</button>`;
+    const num = 'background:#f1f5f9;color:#0f172a;', op = 'background:#e0e7ff;color:#4338ca;', fn = 'background:#e2e8f0;color:#334155;font-size:17px;';
+    ov.innerHTML = `<div style="background:white;width:100%;max-width:360px;border-radius:18px 18px 0 0;padding:14px 14px 18px;box-shadow:0 -6px 24px rgba(0,0,0,.15);">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <div style="font-weight:700;font-size:15px;color:#334155;">🧮 Calculadora</div>
+        <button type="button" data-calc="fechar" style="background:none;border:none;font-size:22px;color:#94a3b8;cursor:pointer;" aria-label="Fechar">✕</button>
+      </div>
+      <div style="background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:10px;text-align:right;">
+        <div id="calc-expr" style="font-size:18px;color:#64748b;min-height:24px;word-break:break-all;"></div>
+        <div id="calc-res" style="font-size:30px;font-weight:800;color:#0f172a;min-height:38px;"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:8px;">
+        ${k('C', 'C', fn)}${k('⌫', 'back', fn)}${k('%', '%', fn)}${k('÷', '÷', op)}
+        ${k('7', '7', num)}${k('8', '8', num)}${k('9', '9', num)}${k('×', '×', op)}
+        ${k('4', '4', num)}${k('5', '5', num)}${k('6', '6', num)}${k('−', '−', op)}
+        ${k('1', '1', num)}${k('2', '2', num)}${k('3', '3', num)}${k('+', '+', op)}
+        ${k('0', '0', num + 'grid-column:span 2;')}${k(',', ',', num)}${k('=', '=', 'background:#4f46e5;color:white;')}
+      </div>
+      <button type="button" data-calc="usar" id="calc-usar" style="width:100%;margin-top:10px;height:50px;border:none;border-radius:12px;background:#059669;color:white;font-size:16px;font-weight:700;cursor:pointer;">Usar valor</button>
+    </div>`;
+    ov.addEventListener('click', e => { const b = e.target.closest('[data-calc]'); if (b) calcTecla(b.dataset.calc); });
+    document.body.appendChild(ov);
+  }
+  ov.style.display = 'flex';
+  _calcPintar();
+}
+function calcFechar() { const ov = document.getElementById('calc-overlay'); if (ov) ov.style.display = 'none'; _calcAlvo = null; }
+function _calcAberta() { const ov = document.getElementById('calc-overlay'); return ov && ov.style.display !== 'none' && _calcAlvo; }
+function _calcPintar() {
+  const r = _calcExpr ? calcAvaliar(_calcExpr) : 0;
+  document.getElementById('calc-expr').textContent = _calcExpr || '0';
+  document.getElementById('calc-res').textContent = isNaN(r) ? '…' : _calcFmt(r);
+  document.getElementById('calc-usar').textContent = isNaN(r) ? 'Usar valor' : `Usar ${_calcFmt(r)}`;
+}
+function calcTecla(t) {
+  const ops = '+−×÷';
+  const ult = _calcExpr.slice(-1);
+  if (t === 'fechar') return calcFechar();
+  const novo = _calcNovo;
+  _calcNovo = false;
+  if (novo && (/^\d$/.test(t) || t === ',')) _calcExpr = '';
+  if (t === 'C') _calcExpr = '';
+  else if (t === 'back') _calcExpr = _calcExpr.slice(0, -1);
+  else if (t === '=') { const r = calcAvaliar(_calcExpr); if (!isNaN(r)) { _calcExpr = String(r).replace('.', ','); _calcNovo = true; } }
+  else if (t === 'usar') {
+    const r = _calcExpr ? calcAvaliar(_calcExpr) : 0;
+    if (isNaN(r)) return;
+    const inp = _calcAlvo;
+    calcFechar();
+    if (inp) {
+      inp.value = r ? String(r) : '';
+      if (inp._calcHint) inp._calcHint.textContent = '';
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    return;
+  }
+  else if (ops.includes(t)) {
+    if (!_calcExpr) { if (t === '−') _calcExpr = '−'; }
+    else if (ops.includes(ult)) _calcExpr = _calcExpr.slice(0, -1) + t;
+    else _calcExpr += t;
+  }
+  else if (t === ',') {
+    const trecho = _calcExpr.split(/[+−×÷]/).pop();
+    if (!trecho.includes(',')) _calcExpr += (trecho === '' ? '0,' : ',');
+  }
+  else if (t === '%') { if (/\d$/.test(_calcExpr)) _calcExpr += '%'; }
+  else _calcExpr += t;
+  _calcPintar();
+}
+document.addEventListener('keydown', e => {
+  if (!_calcAberta()) return;
+  const mapa = { '+': '+', '-': '−', '*': '×', 'x': '×', '/': '÷', ',': ',', '.': ',', '%': '%', 'Backspace': 'back', 'Delete': 'C', 'Escape': 'fechar', 'Enter': 'usar', '=': '=' };
+  const t = /^\d$/.test(e.key) ? e.key : mapa[e.key];
+  if (!t) return;
+  e.preventDefault(); e.stopPropagation();
+  calcTecla(t);
+}, true);
+
+
 // Campos de dinheiro: number com centavos (step 0.01) e os de texto decimal
 const _CALC_SELETOR = 'input[type="number"][step="0.01"], input[inputmode="decimal"]';
 function calcPrepararTodos(raiz = document) {
