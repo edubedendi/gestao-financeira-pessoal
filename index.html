@@ -6767,14 +6767,15 @@ function _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje) {
   const sug = m => imprevSugestaoPct(sobraPlan(m), despPlan(m));
   let h = linha('🛟 Imprevistos (% da sobra)', m => `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${sug(m) ?? 'null'})" class="orcA-ed" title="Toque para definir o % de ${meses[m - 1]}" style="${bg(m)}color:#1d4ed8;font-weight:700;">${pcts[m] ? _imprevPctTxt(pcts[m]) : '<span style="color:#94a3b8;font-weight:400;">+ %</span>'}</td>`, '', 'color:#1d4ed8;', 'orcA-imprev-ini');
   if (orcAModo === 'plan') {
-    let tSug = 0;
-    for (let m = 1; m <= 12; m++) tSug += imprevSugestaoValor(despPlan(m));
-    const tSugPct = (() => { let s = 0; for (let m = 1; m <= 12; m++) s += sobraPlan(m); return imprevSugestaoPct(s, tSug / IMPREV_SUG_BASE * 100); })();
-    h += linha(`💡 Sugestão (${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas)`, m => {
-      const p = sug(m), v = imprevSugestaoValor(despPlan(m));
-      const tip = p == null ? `${meses[m - 1]}: sem sobra orçada, não há de onde reservar` : `${meses[m - 1]}: ${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas orçadas = ${R$(v)}, que é ${_imprevPctTxt(p)} da sobra (${R$(sobraPlan(m))}). Toque para usar.`;
-      return `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${p ?? 'null'})" class="orcA-ed" title="${tip}" style="${bg(m)}color:${p == null ? '#94a3b8' : p >= 80 ? '#b45309' : '#64748b'};font-style:italic;">${p == null ? '—' : _imprevPctTxt(p)}</td>`;
-    }, `<span style="color:#64748b;font-style:italic;" title="Reserva sugerida no ano: ${R$(tSug)}">${tSugPct == null ? '—' : _imprevPctTxt(tSugPct)}</span>`, 'color:#64748b;font-style:italic;');
+    // Sobra que fica depois de reservar IMPREV_SUG_BASE% das despesas (em R$); tocar usa o % sugerido no modal
+    const sobraSug = m => Math.round((sobraPlan(m) - imprevSugestaoValor(despPlan(m))) * 100) / 100;
+    let tSug = 0, tSobraSug = 0;
+    for (let m = 1; m <= 12; m++) { tSug += imprevSugestaoValor(despPlan(m)); tSobraSug += sobraSug(m); }
+    h += linha(`💡 Sobra c/ reserva sugerida (${_imprevPctTxt(IMPREV_SUG_BASE)} desp.)`, m => {
+      const p = sug(m), v = imprevSugestaoValor(despPlan(m)), r = sobraSug(m);
+      const tip = `${meses[m - 1]}: sobra orçada ${R$(sobraPlan(m))} − reserva sugerida ${R$(v)} (${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas) = ${R$(r)}.${p == null ? ' Sem sobra orçada, não há de onde reservar.' : ` A reserva equivale a ${_imprevPctTxt(p)} da sobra. Toque para usar.`}`;
+      return `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${p ?? 'null'})" class="orcA-ed" title="${tip}" style="${bg(m)}${cor(r)}font-style:italic;">${_orcANum(r) || '0'}</td>`;
+    }, `<span style="${cor(tSobraSug)}font-style:italic;" title="Reserva sugerida no ano: ${R$(tSug)}">${_orcANum(tSobraSug) || '0'}</span>`, 'color:#64748b;font-style:italic;');
     h += linha('🛟 Reserva imprevistos', m => `<td style="${bg(m)}color:#1d4ed8;">${_orcANum(reserva(m))}</td>`, _orcANum(tRes), 'color:#1d4ed8;font-weight:600;');
     h += linha('💵 Sobra depois da reserva', m => { const v = sobraPlan(m) - reserva(m); return `<td style="${bg(m)}${cor(v)}font-weight:700;">${_orcANum(v) || '0'}</td>`; }, `<span style="${cor(tLivre)}">${_orcANum(tLivre) || '0'}</span>`, 'font-weight:700;');
   } else if (orcAModo === 'real') {
