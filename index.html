@@ -6731,7 +6731,8 @@ function _orcADesenhar() {
   const rotSaldo = (orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : cmp ? '💰 Saldo do mês' : '💰 Diferença no mês') + (orcAConta ? ` · ${nomeContaCurto(orcAConta)}` : '');
   corpo += `<tr class="orcA-saldo"><td class="orcA-fixa">${rotSaldo}</td>${celsSaldo}<td style="color:${cmp ? '#334155' : saldoAno < 0 ? '#dc2626' : '#059669'};">${cmp ? _orcATri(saldoAnoM) : (_orcANum(saldoAno) || '0')}</td></tr>`;
   if (!orcAConta) corpo += _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje);
-  const cabResumo = _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje);
+  const resumoOculto = orcAResumoOculto();
+  const cabResumo = resumoOculto ? '' : _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje);
 
   const chip = (on, rot, onclick) => `<button type="button" onclick="${onclick}" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
   const vazio = !Object.keys(plan).length;
@@ -6746,7 +6747,8 @@ function _orcADesenhar() {
       .orcA thead { position:sticky; top:0; z-index:3; }
       .orcA thead th { background:#f8fafc; font-weight:700; color:#475569; }
       .orcA thead tr.orcA-res th { font-size:12px; padding:5px 8px; border-bottom:1px solid #e2e8f0; }
-      .orcA thead tr.orcA-res-ult th { border-bottom:2px solid #cbd5e1; background:#eef2ff; }
+      .orcA thead tr.orcA-res-ult th { background:#eef2ff; }
+      .orcA thead tr.orcA-res-pct th { border-bottom:2px solid #cbd5e1; font-size:11px; }
       .orcA thead tr.orcA-res th.orcA-fixa { overflow:hidden; }
       .orcA .orcA-fixa { position:sticky; left:0; background:white; z-index:1; text-align:left; width:var(--orcAcol,170px); min-width:var(--orcAcol,170px); max-width:var(--orcAcol,170px); overflow:hidden; text-overflow:ellipsis; font-weight:600; border-right:1px solid #e2e8f0; }
       .orcA thead th.orcA-fixa { overflow:visible; }
@@ -6786,6 +6788,7 @@ function _orcADesenhar() {
     </div>
     <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
       ${chip(orcAModo === 'plan', '📝 Planejado', "orcAModoSet('plan')")}${chip(orcAModo === 'real', '✅ Realizado', "orcAModoSet('real')")}${chip(orcAModo === 'dif', '± Diferença', "orcAModoSet('dif')")}${chip(cmp, '📊 Comparar', "orcAModoSet('cmp')")}
+      <button type="button" onclick="orcAAlternarResumo()" title="Mostra ou esconde as linhas de resumo no topo da grade" style="background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;">${resumoOculto ? '⊞ Mostrar resumo' : '⊟ Esconder resumo'}</button>
       ${_orcAPais.length ? (() => { const todasFechadas = _orcAPais.every(id => orcAFechadas.has(id));
         return `<button type="button" onclick="orcAAlternarTodas(${todasFechadas ? 'false' : 'true'})" style="background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;">${todasFechadas ? '⊞ Mostrar subcategorias' : '⊟ Recolher subcategorias'}</button>`; })() : ''}
       <div style="position:relative;margin-left:auto;display:flex;align-items:center;">
@@ -6835,12 +6838,28 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
     return { rec, desp, imp, ult };
   };
   const anoT = f => { let t = 0; for (let m = 1; m <= 12; m++) t += f(m); return t; };
+  // 📊 Resultado em % da receita (dif = pontos percentuais: realizado − orçado)
+  const FP = { plan: fns('plan'), real: fns('real') };
+  const pctDe = (u, r) => Math.abs(r) < 0.005 ? null : u / r * 100;
+  const pctMes = (mo, m) => mo === 'dif'
+    ? (pctMes('real', m) == null || pctMes('plan', m) == null ? null : pctMes('real', m) - pctMes('plan', m))
+    : pctDe(FP[mo].ult(m), FP[mo].rec(m));
+  const pctAno = mo => mo === 'dif'
+    ? (pctAno('real') == null || pctAno('plan') == null ? null : pctAno('real') - pctAno('plan'))
+    : pctDe(anoT(FP[mo].ult), anoT(FP[mo].rec));
+  const fmtPct = (v, pp) => v == null ? '–' : (pp && v > 0.05 ? '+' : '') + (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + (pp ? ' p.p.' : '%');
+  const corPct = v => v == null || Math.abs(v) < 0.05 ? '#64748b' : v < 0 ? '#dc2626' : '#059669';
+  const celPct = f => orcAModo === 'cmp'
+    ? `<div class="orcA-3p">${fmtPct(f('plan'))}</div><div class="orcA-3r" style="color:${corPct(f('real'))};">${fmtPct(f('real'))}</div><div class="orcA-3d" style="color:${corPct(f('dif'))};">${fmtPct(f('dif'), true)}</div>`
+    : `<span style="color:${corPct(f(orcAModo))};">${fmtPct(f(orcAModo), orcAModo === 'dif')}</span>`;
+  const linhaPct = `<tr class="orcA-res orcA-res-ult orcA-res-pct"><th class="orcA-fixa" style="color:#475569;" title="Resultado dividido pela receita do mês">📊 % da receita${orcAModo === 'dif' ? ' ±' : ''}</th>${Array.from({ length: 12 }, (_, i) =>
+    `<th style="${i + 1 === mesHoje ? 'background:#e0e7ff;' : ''}">${celPct(mo => pctMes(mo, i + 1))}</th>`).join('')}<th class="orcA-tot">${celPct(pctAno)}</th></tr>`;
   if (orcAModo === 'cmp') {
     const F = { plan: fns('plan'), real: fns('real'), dif: fns('dif') };
     const linha3 = (rot, k, cor, cls = '') => `<tr class="orcA-res ${cls}"><th class="orcA-fixa" style="color:${cor};">${rot}</th>${Array.from({ length: 12 }, (_, i) =>
       `<th style="${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}color:${cor};">${_orcATri(mo => F[mo][k](i + 1))}</th>`).join('')}<th class="orcA-tot" style="color:${cor};">${_orcATri(mo => anoT(F[mo][k]))}</th></tr>`;
     return linha3('📈 Receitas', 'rec', '#059669') + linha3('📉 Despesas', 'desp', '#dc2626')
-      + linha3('🛟 Imprevistos', 'imp', '#1d4ed8') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult');
+      + linha3('🛟 Imprevistos', 'imp', '#1d4ed8') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct;
   }
   const { rec, desp, imp, ult } = fns(orcAModo);
   const corV = v => v < -0.004 ? '#dc2626' : '#059669';
@@ -6852,7 +6871,7 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
   return linha(dif ? '📈 Receitas ±' : '📈 Receitas', rec, dif ? null : '#059669')
     + linha(dif ? '📉 Despesas ±' : '📉 Despesas', desp, dif ? null : '#dc2626')
     + linha(orcAModo === 'plan' ? '🛟 Imprevistos (reserva)' : orcAModo === 'real' ? '🛟 Imprevistos' : '🛟 Imprevistos ±', imp, dif ? null : (orcAModo === 'real' ? '#ea580c' : '#1d4ed8'))
-    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult');
+    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct;
 }
 
 // Linhas de imprevistos no fim da grade: % por mês (editável), reserva em R$ e o que sobra depois
@@ -6924,6 +6943,15 @@ function orcAResetCol() {
   document.querySelector('table.orcA')?.style.setProperty('--orcAcol', '170px');
 }
 
+// Resumo do topo da grade: escondido ou não, guardado no aparelho (no celular começa escondido)
+function orcAResumoOculto() {
+  try { const v = localStorage.getItem('orcAResumoOculto'); if (v != null) return v === '1'; } catch (e) {}
+  return window.innerWidth < 640;
+}
+function orcAAlternarResumo() {
+  try { localStorage.setItem('orcAResumoOculto', orcAResumoOculto() ? '0' : '1'); } catch (e) {}
+  _orcADesenhar();
+}
 function orcAModoSet(m) { orcAModo = m; _orcADesenhar(); }
 function orcAContaSet(id) { orcAConta = id; _orcADesenhar(); }
 function orcAAlternarBloco(tipo) {
