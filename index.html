@@ -6718,18 +6718,18 @@ function _orcADesenhar() {
     const corT = tipo === 'receita' ? '#059669' : '#dc2626';
     grupos.filter(g => g.temFilhas).forEach(g => _orcAPais.push(g.p.id));
     const blocoFechado = !busca && orcABlocosFechados.has(tipo);
-    corpo += `<tr class="orcA-bloco" onclick="orcAAlternarBloco('${tipo}')" style="cursor:pointer;"><td class="orcA-fixa" style="color:${corT};">${blocoFechado ? '▸' : '▾'} ${tipo === 'receita' ? '📈 Receitas' : '📉 Despesas'} <button type="button" onclick="event.stopPropagation();orcAAlternarBloco('${tipo}')" style="margin-left:4px;background:white;color:#475569;border:1px solid #cbd5e1;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;cursor:pointer;">${blocoFechado ? 'mostrar' : 'recolher'}</button></td>${Array.from({ length: 12 }, (_, i) => `<td style="color:${corT};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${N(mo => somaMes(idsTipo, i + 1, mo))}</td>`).join('')}<td style="color:${corT};">${N(mo => somaAno(idsTipo, mo))}</td></tr>`;
+    corpo += `<tr class="orcA-bloco orcA-bloco-${tipo}" onclick="orcAAlternarBloco('${tipo}')" style="cursor:pointer;"><td class="orcA-fixa" style="color:${corT};">${blocoFechado ? '▸' : '▾'} ${tipo === 'receita' ? '📈 Receitas' : '📉 Despesas'} <button type="button" onclick="event.stopPropagation();orcAAlternarBloco('${tipo}')" style="margin-left:4px;background:white;color:#475569;border:1px solid #cbd5e1;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;cursor:pointer;">${blocoFechado ? 'mostrar' : 'recolher'}</button></td>${Array.from({ length: 12 }, (_, i) => `<td style="color:${corT};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${N(mo => somaMes(idsTipo, i + 1, mo))}</td>`).join('')}<td style="color:${corT};">${N(mo => somaAno(idsTipo, mo))}</td></tr>`;
     if (blocoFechado) continue;
     if (!grupos.length) corpo += `<tr><td class="orcA-fixa" colspan="1" style="color:#94a3b8;font-weight:400;">${busca ? 'Nenhuma encontrada' : 'Nada orçado'}</td><td colspan="13"></td></tr>`;
     for (const g of grupos) {
       const ids = g.linhas.map(l => l.id);
       if (!g.temFilhas) {
         const l = g.linhas[0];
-        corpo += `<tr><td class="orcA-fixa orcA-hist" title="${g.p.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}${_orcABtnNota(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${N(mo => somaAno([l.id], mo))}</td></tr>`;
+        corpo += `<tr class="orcA-cat"><td class="orcA-fixa orcA-hist" title="${g.p.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}${_orcABtnNota(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${N(mo => somaAno([l.id], mo))}</td></tr>`;
         continue;
       }
       const fechada = !busca && orcAFechadas.has(g.p.id);
-      corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}${_orcABtnNota(g.p.id)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${N(mo => somaMes(ids, i + 1, mo))}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${N(mo => somaAno(ids, mo))}</td></tr>`;
+      corpo += `<tr class="orcA-pai orcA-cat" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}${_orcABtnNota(g.p.id)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${N(mo => somaMes(ids, i + 1, mo))}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${N(mo => somaAno(ids, mo))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
         corpo += `<tr><td class="orcA-fixa orcA-sub orcA-hist" title="${l.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${l.nome}${tagConta([l.id])}${_orcABtnNota(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${N(mo => somaAno([l.id], mo))}</td></tr>`;
@@ -6797,6 +6797,16 @@ function _orcADesenhar() {
       .orcA .orcA-3p { color:#94a3b8; font-size:11px; font-weight:400; line-height:1.25; }
       .orcA .orcA-3r { line-height:1.3; }
       .orcA .orcA-3d { font-size:11px; line-height:1.25; }
+      /* 📊 Comparar: coluna que diz o que é cada linha da célula + divisórias por nível */
+      .orcA .orcA-fixa.orcA-leg { left:var(--orcAcol); width:78px; min-width:78px; max-width:78px; padding-right:8px; font-weight:400; color:#64748b; }
+      .orcA .orcA-leg .orcA-3p { color:#94a3b8; }
+      .orcA .orcA-leg .orcA-3r { color:#334155; font-weight:600; }
+      .orcA .orcA-leg .orcA-3d { color:#64748b; }
+      .orcA.orcA-cmp .orcA-3p, .orcA.orcA-cmp .orcA-3r { border-bottom:1px solid #eef1f5; margin:0 -8px; padding:0 8px 1px; }
+      .orcA.orcA-cmp .orcA-3d { margin:0 -8px; padding:1px 8px 0; }
+      .orcA.orcA-cmp tbody td { border-bottom:1px solid #cbd5e1; }
+      .orcA.orcA-cmp tbody tr.orcA-cat td { border-top:2px solid #94a3b8; }
+      .orcA.orcA-cmp tbody tr.orcA-bloco-despesa td { border-top:4px solid #334155; }
     </style>
     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
       <div style="display:flex;align-items:center;gap:6px;">
@@ -6826,13 +6836,33 @@ function _orcADesenhar() {
     ${cmp ? `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;color:#64748b;margin:-2px 2px 10px;">Em cada mês: <span style="color:#94a3b8;">orçado</span> <span style="color:#334155;font-weight:600;">realizado</span> <span><span style="color:#059669;">+ melhor</span> / <span style="color:#dc2626;">− pior</span> que o orçado</span></div>` : ''}
     ${vazio && orcAModo === 'plan' ? `<div class="card" style="padding:14px;margin-bottom:10px;font-size:13px;color:#475569;">Ainda não há orçamento para ${ano}. Toque em <b>✨ Montar ${ano}</b> para começar a partir de 2026 (ou em branco), ou em qualquer célula para digitar.</div>` : ''}
     <div class="orcA-wrap">
-      <table class="orcA" style="--orcAcol:${_orcAColW()}px;">
+      <table class="orcA${cmp ? ' orcA-cmp' : ''}" style="--orcAcol:${_orcAColW()}px;">
         <thead><tr><th class="orcA-fixa">Categoria<span class="orcA-resize" onpointerdown="orcAIniciarResize(event)" ondblclick="orcAResetCol()" title="Arraste para ajustar a largura (toque duplo volta ao padrão)"></span></th>${Array.from({ length: 12 }, (_, i) => thMes(i + 1)).join('')}<th class="orcA-tot">Ano</th></tr>${cabResumo}</thead>
         <tbody>${corpo}</tbody>
       </table>
     </div>
     ${orcAConta ? '' : _orcAHtmlReservas()}
     <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque no nome da subcategoria para ver o histórico dos últimos 12 meses. Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos. Na linha 🛟 Imprevistos, defina o % da sobra de cada mês que fica reservado para gastos não previstos. 📝 no fim do nome anota a linha inteira; a anotação do mês fica no editor da célula (célula com canto laranja tem anotação).' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros). Os marcados 🛟 imprevisto aparecem só na linha de imprevistos, como no Orçamento mensal.' : cmp ? 'Comparar: cada célula mostra o orçado (cinza), o realizado e a diferença (verde = melhor que o orçado, vermelho = pior). Toque numa célula para mudar o orçado.' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
+  if (cmp) _orcALegendas(el.querySelector('table.orcA'));
+}
+
+// 📊 Comparar: segunda coluna fixa que diz o que é cada uma das 3 linhas da célula
+function _orcALegendas(tabela) {
+  if (!tabela) return;
+  const tri = (a, b, c) => `<div class="orcA-3p">${a}</div><div class="orcA-3r">${b}</div><div class="orcA-3d">${c}</div>`;
+  for (const tr of tabela.rows) {
+    const primeira = tr.cells[0];
+    if (!primeira) continue;
+    const cel = document.createElement(primeira.tagName === 'TH' ? 'th' : 'td');
+    cel.className = 'orcA-fixa orcA-leg';
+    if (tr.parentElement.tagName === 'THEAD' && !tr.classList.contains('orcA-res')) cel.textContent = 'Linha';
+    else if (tr.querySelector('.orcA-3p')) {
+      cel.innerHTML = tr.classList.contains('orcA-res-pct') ? tri('Orçado', 'Realizado', 'Dif. (p.p.)')
+        : tr.classList.contains('orcA-imprev') ? tri('Reserva', 'Usado', 'Sobra')
+        : tri('Orçado', 'Realizado', 'Diferença');
+    }
+    primeira.after(cel);
+  }
 }
 
 // Campo 🔍 Procurar categoria: redesenha a grade e devolve o foco ao campo
