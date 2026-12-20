@@ -11685,7 +11685,7 @@ async function renderizarConfig() {
     return `
       <div style="margin-bottom:8px;background:#f8fafc;border-radius:10px;padding:10px 12px;">
         <div style="display:flex;align-items:center;justify-content:space-between;">
-          <span style="font-weight:600;font-size:15px;">${c.icone||'📁'} ${c.nome}${c.fora_do_controle ? ' <span style="font-size:11px;color:#0369a1;background:#e0f2fe;border-radius:999px;padding:1px 7px;font-weight:600;">🤝 fora do controle</span>' : ''}</span>
+          <span style="font-weight:600;font-size:15px;">${c.icone||'📁'} ${c.nome}${c.fora_do_controle ? ' <span style="font-size:11px;color:#0369a1;background:#e0f2fe;border-radius:999px;padding:1px 7px;font-weight:600;">🤝 fora do controle</span>' : ''}${c.fundo && !c.fora_do_controle ? ` <span style="font-size:11px;color:#5b21b6;background:#f5f3ff;border-radius:999px;padding:1px 7px;font-weight:600;">💼 ${_orcAEsc(c.fundo)}</span>` : ''}</span>
           <div style="display:flex;gap:6px;">
             <button onclick="abrirNovaSubcategoria('${c.id}','${c.tipo}')" style="background:#ede9fe;color:#6d28d9;border:none;border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer;">+ Subcategoria</button>
             <button onclick="editarCategoria('${c.id}')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer;">✏️</button>
@@ -11694,7 +11694,7 @@ async function renderizarConfig() {
         ${subs.length > 0 ? `<div style="margin-top:8px;padding-left:12px;border-left:2px solid #e2e8f0;">
           ${subs.map(s => `
             <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f1f5f9;">
-              <span style="font-size:14px;color:#374151;">${s.icone||'📁'} ${s.nome}${(s.fora_do_controle && !c.fora_do_controle) ? ' <span style="font-size:11px;color:#0369a1;background:#e0f2fe;border-radius:999px;padding:1px 7px;font-weight:600;">🤝</span>' : ''}</span>
+              <span style="font-size:14px;color:#374151;">${s.icone||'📁'} ${s.nome}${(s.fora_do_controle && !c.fora_do_controle) ? ' <span style="font-size:11px;color:#0369a1;background:#e0f2fe;border-radius:999px;padding:1px 7px;font-weight:600;">🤝</span>' : ''}${s.fundo && s.fundo !== c.fundo && !s.fora_do_controle ? ` <span style="font-size:11px;color:#5b21b6;background:#f5f3ff;border-radius:999px;padding:1px 7px;font-weight:600;">💼 ${_orcAEsc(s.fundo)}</span>` : ''}</span>
               <button onclick="editarCategoria('${s.id}')" style="background:none;border:none;font-size:13px;color:#94a3b8;cursor:pointer;">✏️</button>
             </div>`).join('')}
         </div>` : ''}
