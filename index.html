@@ -1381,7 +1381,8 @@
     </div>
     <!-- Tabela -->
     <div id="fatura-lista"></div>
-    <button class="btn-primary" style="width:100%;margin-top:14px;" onclick="abrirPagarFatura()">✅ Registrar pagamento desta fatura</button>
+    <button class="btn-secondary" style="width:100%;margin-top:14px;" onclick="exportarFaturaPDF()">📥 Exportar fatura em PDF</button>
+    <button class="btn-primary" style="width:100%;margin-top:8px;" onclick="abrirPagarFatura()">✅ Registrar pagamento desta fatura</button>
   </div>
 </div>
 
@@ -10351,6 +10352,7 @@ async function renderizarCartoes() {
           </div>
           <div style="display:flex;gap:6px;">
             <button onclick="abrirFaturaDetalhada('${c.id}')" style="background:#ede9fe;color:#4f46e5;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;">📄 Fatura</button>
+            <button onclick="exportarFaturaPDF('${c.id}', mesAtual, anoAtual)" title="Exportar a fatura do mês em PDF" style="background:#ecfdf5;color:#047857;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;">📥 PDF</button>
             <button onclick="editarCartao('${c.id}')" style="background:#f1f5f9;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;">✏️ Editar</button>
           </div>
         </div>
@@ -10640,6 +10642,137 @@ async function carregarFaturaDetalhada() {
       <div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;text-align:right;">Valor</div>
     </div>
     ${rows}${htmlPend}`;
+}
+
+// ============================================================
+// EXPORTAR FATURA EM PDF (jsPDF + autoTable, carregados só quando usados)
+// Sem argumentos: usa o cartão/mês/ano escolhidos na Fatura Detalhada.
+// ============================================================
+function _carregarScript(src) {
+  return new Promise((ok, falha) => {
+    if (document.querySelector(`script[src="${src}"]`)) return ok();
+    const s = document.createElement('script');
+    s.src = src; s.onload = () => ok(); s.onerror = () => falha(new Error('Não foi possível carregar o gerador de PDF'));
+    document.head.appendChild(s);
+  });
+}
+async function _garantirJsPDF() {
+  if (!window.jspdf) await _carregarScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js');
+  const { jsPDF } = window.jspdf;
+  if (typeof jsPDF.API.autoTable !== 'function')
+    await _carregarScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js');
+  return jsPDF;
+}
+
+let _exportandoPDF = false;
+async function exportarFaturaPDF(cartaoId, mes, ano) {
+  if (_exportandoPDF) return;
+  if (!cartaoId) {
+    cartaoId = document.getElementById('fatura-cartao-sel').value;
+    mes = parseInt(document.getElementById('fatura-mes-sel').value);
+    ano = parseInt(document.getElementById('fatura-ano-sel').value);
+  }
+  const cartao = cartoes.find(c => c.id === cartaoId);
+  if (!cartao) { toast('Selecione um cartão', 'erro'); return; }
+  _exportandoPDF = true;
+  toast('Gerando PDF…');
+  try {
+    const ult = ultimoDiaDoMes(ano, mes);
+    const mm = String(mes).padStart(2, '0');
+    const [jsPDF, resp] = await Promise.all([
+      _garantirJsPDF(),
+      comTimeout(sb.from('lancamentos')
+        .select('*, categorias(nome, parent_id), favorecidos(nome)')
+        .eq('cartao_id', cartaoId).eq('tipo', 'despesa')
+        .gte('data', `${ano}-${mm}-01`).lte('data', `${ano}-${mm}-${String(ult).padStart(2, '0')}`)
+        .order('data', { ascending: true }))
+    ]);
+    if (resp.error) throw resp.error;
+    const lancs = resp.data || [];
+    const total = lancs.reduce((s, l) => s + Number(l.valor), 0);
+
+    // Pagamento registrado desta fatura (mesma regra da tela de fluxo)
+    const ref = `(${meses[mes - 1]}/${ano})`;
+    const { data: pgtos } = await comTimeout(sb.from('lancamentos').select('data,valor,descricao')
+      .eq('observacao', '__pgtofatura__').ilike('descricao', `%${cartao.nome}%`));
+    const pgto = (pgtos || []).find(p => (p.descricao || '').includes(ref));
+
+    let pendRec = [];
+    try { pendRec = (await recorrenciasPendentes(ano, mes)).filter(p => p.r.cartao_id === cartaoId); } catch (e) { console.warn(e); }
+    const totPend = pendRec.reduce((t, p) => t + p.valor, 0);
+
+    const catMap = {}; categorias.forEach(c => { catMap[c.id] = c; });
+    const dBR = d => d ? d.split('-').reverse().join('/') : '';
+    const sem = t => String(t || '').replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').trim(); // fonte do PDF não tem emoji
+
+    const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+    const W = doc.internal.pageSize.getWidth();
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(16); doc.setTextColor(30, 41, 59);
+    doc.text(`Fatura ${sem(cartao.nome)} - ${meses[mes - 1]}/${ano}`, 14, 18);
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(10); doc.setTextColor(100, 116, 139);
+    const vencData = `${String(Math.min(cartao.dia_vencimento || 1, ult)).padStart(2, '0')}/${mm}/${ano}`;
+    doc.text(`${sem(cartao.bandeira || '')} - Fecha dia ${cartao.dia_fechamento} - Vencimento ${vencData}`, 14, 25);
+    doc.text(pgto ? `Paga em ${dBR(pgto.data)} (${R$(pgto.valor)})` : 'Pagamento ainda não registrado', 14, 31);
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(10); doc.setTextColor(100, 116, 139);
+    doc.text('Total da fatura', W - 14, 18, { align: 'right' });
+    doc.setFontSize(16); doc.setTextColor(220, 38, 38);
+    doc.text(R$(total), W - 14, 25, { align: 'right' });
+
+    const corpo = lancs.map(l => {
+      const cat = catMap[l.categoria_id];
+      const catTxt = cat ? (cat.parent_id ? `${catMap[cat.parent_id]?.nome || ''} / ${cat.nome}` : cat.nome) : '';
+      const parc = l.total_parcelas > 1 ? `${l.parcela_atual}/${l.total_parcelas}` : '';
+      const desc = sem(l.favorecidos?.nome || l.descricao || '');
+      const obs = l.observacao && !l.observacao.startsWith('__') ? sem(l.observacao) : '';
+      return [dBR(l.data_compra) || '', desc, sem(catTxt), parc, obs, R$(l.valor)];
+    });
+    doc.autoTable({
+      startY: 37,
+      head: [['Compra', 'Favorecido', 'Categoria', 'Parc.', 'Obs', 'Valor']],
+      body: corpo.length ? corpo : [[{ content: 'Nenhum lançamento neste mês.', colSpan: 6, styles: { halign: 'center', textColor: [148, 163, 184] } }]],
+      foot: corpo.length ? [[{ content: `Total (${corpo.length} ${corpo.length === 1 ? 'lançamento' : 'lançamentos'})`, colSpan: 5 }, R$(total)]] : undefined,
+      theme: 'striped', showFoot: 'lastPage',
+      styles: { fontSize: 8.5, cellPadding: 1.8, overflow: 'linebreak' },
+      headStyles: { fillColor: [79, 70, 229] },
+      footStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], fontStyle: 'bold' },
+      columnStyles: { 0: { cellWidth: 20 }, 3: { cellWidth: 12, halign: 'center' }, 5: { cellWidth: 26, halign: 'right' } },
+      didParseCell: d => { if (d.section !== 'body' && d.column.index === 5) d.cell.styles.halign = 'right'; }
+    });
+
+    if (pendRec.length) {
+      let y = doc.lastAutoTable.finalY + 8;
+      if (y > doc.internal.pageSize.getHeight() - 30) { doc.addPage(); y = 18; }
+      doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(146, 64, 14);
+      doc.text(`Recorrências ainda não lançadas (${pendRec.length}) - fatura prevista ${R$(total + totPend)}`, 14, y);
+      doc.autoTable({
+        startY: y + 3,
+        head: [['Dia', 'Recorrência', 'Valor']],
+        body: pendRec.map(p => [p.data.slice(8), sem(p.nome), R$(p.valor)]),
+        theme: 'plain',
+        styles: { fontSize: 8.5, cellPadding: 1.8 },
+        headStyles: { fillColor: [254, 243, 199], textColor: [146, 64, 14] },
+        columnStyles: { 0: { cellWidth: 14 }, 2: { cellWidth: 26, halign: 'right' } }
+      });
+    }
+
+    const nPag = doc.internal.getNumberOfPages();
+    const agora = new Date().toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    for (let i = 1; i <= nPag; i++) {
+      doc.setPage(i);
+      doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(148, 163, 184);
+      doc.text(`Gerado em ${agora} - Gestão Financeira Pessoal`, 14, doc.internal.pageSize.getHeight() - 8);
+      doc.text(`${i}/${nPag}`, W - 14, doc.internal.pageSize.getHeight() - 8, { align: 'right' });
+    }
+
+    const nomeArq = `fatura-${sem(cartao.nome).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').toLowerCase()}-${ano}-${mm}.pdf`;
+    doc.save(nomeArq);
+    toast('PDF gerado', 'ok');
+  } catch (e) {
+    console.error(e);
+    toast('Erro ao gerar o PDF: ' + (e.message || e), 'erro');
+  } finally {
+    _exportandoPDF = false;
+  }
 }
 
 // ============================================================
