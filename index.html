@@ -6491,6 +6491,7 @@ let orcAModo = 'plan';            // 'plan' | 'real' | 'dif' | 'cmp' (orçado, r
 let orcATodas = false;            // mostrar todas as categorias (não só as orçadas)
 let orcABusca = '';               // texto do campo 🔍 Procurar categoria
 let orcAConta = '';               // filtro por conta ('' = todas)
+let orcAPessoa = '';              // filtro de quem é: '' = tudo, 'andrea' (categorias do fundo Andrea), 'eduardo' (o resto)
 let orcAAno = null;               // ano exibido na grade
 const orcAFechadas = new Set();   // categorias-pai recolhidas
 const orcABlocosFechados = new Set();   // blocos Receitas / Despesas recolhidos
@@ -6538,6 +6539,11 @@ function _orcAParse(txt) {
 }
 
 // Categorias que podem entrar no orçamento (sem holerite e sem recursos de terceiros)
+// Andrea = categorias cujo fundo (próprio ou herdado da mãe) cita a Andrea; Eduardo = todas as outras
+function _orcADaAndrea(catId) { return _semAcentoImp(fundoDaCategoria(catId) || '').includes('andrea'); }
+function _orcAPessoaOk(catId) { return !orcAPessoa || (orcAPessoa === 'andrea') === _orcADaAndrea(catId); }
+// Filtro de conta ou de pessoa: só parte do orçamento aparece, então a reserva de imprevistos fica de fora
+function _orcAParcial() { return !!(orcAConta || orcAPessoa); }
 function _orcACategoriasValidas() {
   const hol = idsCategoriasHolerite();
   return (categorias || []).filter(c => (c.tipo === 'receita' || c.tipo === 'despesa') && !hol.has(c.id) && !categoriaForaDoControle(c.id));
@@ -6641,7 +6647,10 @@ function _orcADesenhar() {
     window.scrollTo(0, pos.y);
   });
   const { ano, plan, real, planConta, realConta } = _orcA;
-  const validas = _orcACategoriasValidas();
+  const todasValidas = _orcACategoriasValidas();
+  // Filtro Andrea / Eduardo: mantém a categoria-mãe quando alguma subcategoria dela é da pessoa escolhida
+  const validas = !orcAPessoa ? todasValidas : todasValidas.filter(c => _orcAPessoaOk(c.id)
+    || (!c.parent_id && todasValidas.some(f => f.parent_id === c.id && _orcAPessoaOk(f.id))));
   const principalId = idContaPrincipal();
   // Valor planejado / realizado de uma célula, respeitando o filtro de conta
   const planCel = (id, m) => (!orcAConta || (planConta[id]?.[m] || principalId) === orcAConta) ? (plan[id]?.[m] || 0) : 0;
@@ -6744,9 +6753,9 @@ function _orcADesenhar() {
   const saldoAnoM = mo => { let t = 0; for (let m = 1; m <= 12; m++) t += saldoMes(m, mo); return t; };
   let saldoAno = 0;
   const celsSaldo = Array.from({ length: 12 }, (_, i) => { const v = saldoMes(i + 1); saldoAno += v; return `<td style="color:${cmp ? '#334155' : v < 0 ? '#dc2626' : '#059669'};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${cmp ? _orcATri(mo => saldoMes(i + 1, mo)) : (_orcANum(v) || '0')}</td>`; }).join('');
-  const rotSaldo = (orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : cmp ? '💰 Saldo do mês' : '💰 Diferença no mês') + (orcAConta ? ` · ${nomeContaCurto(orcAConta)}` : '');
+  const rotSaldo = (orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : cmp ? '💰 Saldo do mês' : '💰 Diferença no mês') + (orcAConta ? ` · ${nomeContaCurto(orcAConta)}` : '') + (orcAPessoa ? ` · ${orcAPessoa === 'andrea' ? 'Andrea' : 'Eduardo'}` : '');
   corpo += `<tr class="orcA-saldo"><td class="orcA-fixa">${rotSaldo}</td>${celsSaldo}<td style="color:${cmp ? '#334155' : saldoAno < 0 ? '#dc2626' : '#059669'};">${cmp ? _orcATri(saldoAnoM) : (_orcANum(saldoAno) || '0')}</td></tr>`;
-  if (!orcAConta) corpo += _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje);
+  if (!_orcAParcial()) corpo += _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje);
   const resumoOculto = orcAResumoOculto();
   const cabResumo = resumoOculto ? '' : _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje);
 
@@ -6829,6 +6838,11 @@ function _orcADesenhar() {
       </div>
       <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
     </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
+      <span style="font-size:12px;color:#64748b;">👥 De quem</span>
+      ${chip(!orcAPessoa, 'Tudo', "orcAPessoaSet('')")}${chip(orcAPessoa === 'andrea', 'Andrea', "orcAPessoaSet('andrea')")}${chip(orcAPessoa === 'eduardo', 'Eduardo', "orcAPessoaSet('eduardo')")}
+      ${orcAPessoa ? `<span style="font-size:11px;color:#94a3b8;">${orcAPessoa === 'andrea' ? 'Categorias do fundo Andrea' : 'Tudo o que não é do fundo Andrea'} · sem a reserva de imprevistos</span>` : ''}
+    </div>
     ${contasUsadas.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
       <span style="font-size:12px;color:#64748b;">🏦 Conta</span>
       ${chip(!orcAConta, 'Todas', "orcAContaSet('')")}${contasUsadas.map(id => chip(orcAConta === id, nomeContaCurto(id), `orcAContaSet('${id}')`)).join('')}
@@ -6841,7 +6855,7 @@ function _orcADesenhar() {
         <tbody>${corpo}</tbody>
       </table>
     </div>
-    ${orcAConta ? '' : _orcAHtmlReservas()}
+    ${_orcAParcial() ? '' : _orcAHtmlReservas()}
     <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque no nome da subcategoria para ver o histórico dos últimos 12 meses. Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos. Na linha 🛟 Imprevistos, defina o % da sobra de cada mês que fica reservado para gastos não previstos. 📝 no fim do nome anota a linha inteira; a anotação do mês fica no editor da célula (célula com canto laranja tem anotação).' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros). Os marcados 🛟 imprevisto aparecem só na linha de imprevistos, como no Orçamento mensal.' : cmp ? 'Comparar: cada célula mostra o orçado (cinza), o realizado e a diferença (verde = melhor que o orçado, vermelho = pior). Toque numa célula para mudar o orçado.' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
   if (cmp) _orcALegendas(el.querySelector('table.orcA'));
 }
@@ -6880,8 +6894,8 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
   const soma = (ids, m, f) => (ids || []).reduce((t, id) => t + f(id, m), 0);
   const rp = m => soma(totaisTipo.receita, m, planCel), dp = m => soma(totaisTipo.despesa, m, planCel);
   const rr = m => soma(totaisTipo.receita, m, realCel), dr = m => soma(totaisTipo.despesa, m, realCel);
-  const res = m => orcAConta ? 0 : imprevReserva(Math.round((rp(m) - dp(m)) * 100) / 100, pcts[m]);
-  const uso = m => orcAConta ? 0 : usado[m];
+  const res = m => _orcAParcial() ? 0 : imprevReserva(Math.round((rp(m) - dp(m)) * 100) / 100, pcts[m]);
+  const uso = m => _orcAParcial() ? 0 : usado[m];
   const fns = mo => {
     let rec, desp, imp;
     if (mo === 'plan') { rec = rp; desp = dp; imp = res; }
@@ -6917,7 +6931,7 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
     if (mo === 'real') return v(rIds, realCel) - v(dIds, realCel);
     return (v(rIds, realCel) - v(rIds, planCel)) + (v(dIds, planCel) - v(dIds, realCel));
   };
-  const linhasFundos = !fundos.length ? '' : [...fundos, ''].map(f => {
+  const linhasFundos = !fundos.length || orcAPessoa ? '' : [...fundos, ''].map(f => {
     const rot = f ? `💼 ${f}` : '👤 Você (resto)';
     const tip = (f ? `Receitas − despesas das categorias do fundo "${f}".` : 'Receitas − despesas das categorias sem fundo, como o salário.') + ' Somando as linhas dos fundos e tirando a reserva de imprevistos, chega-se ao Resultado.';
     const anoF = mo => { let t = 0; for (let m = 1; m <= 12; m++) t += resFundo(f, mo, m); return t; };
@@ -7025,6 +7039,7 @@ function orcAAlternarResumo() {
 }
 function orcAModoSet(m) { orcAModo = m; _orcADesenhar(); }
 function orcAContaSet(id) { orcAConta = id; _orcADesenhar(); }
+function orcAPessoaSet(p) { orcAPessoa = p; _orcADesenhar(); }
 function orcAAlternarBloco(tipo) {
   orcABlocosFechados.has(tipo) ? orcABlocosFechados.delete(tipo) : orcABlocosFechados.add(tipo);
   const w = document.querySelector('.orcA-wrap'), y = w?.scrollTop || 0;
