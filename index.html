@@ -6633,18 +6633,20 @@ async function _orcAInvestCarregar(ano) {
   const lista = (contas || []).filter(c => c.ativo !== false && papelReserva(c));
   if (!lista.length) return null;
   const hj = _orcADataIso(new Date());
-  const ls = await _cfTodos(() => sb.from('lancamentos').select('valor,tipo,observacao,data')
+  const ls = await _cfTodos(() => sb.from('lancamentos').select('valor,tipo,observacao,data,conta_id')
     .in('conta_id', lista.map(c => c.id)).lte('data', hj).order('id'));
-  const base = lista.reduce((t, c) => t + Number(c.saldo_inicial || 0), 0);
   // Mesma conta de saldoContaAte: receita soma, o resto subtrai, sem os lançamentos de holerite
-  const movs = ls.filter(l => l.observacao !== '__hol__').map(l => ({ d: l.data, v: (l.tipo === 'receita' ? 1 : -1) * Number(l.valor) }));
-  const saldoAte = d => Math.round((base + movs.reduce((t, l) => t + (l.d <= d ? l.v : 0), 0)) * 100) / 100;
-  const fimMes = Array(13).fill(null);
-  for (let m = 1; m <= 12; m++) {
-    const ult = _orcADataIso(new Date(ano, m, 0));
-    if (ult < hj) fimMes[m] = saldoAte(ult);
-  }
-  return { hoje: saldoAte(hj), fimMes, contas: lista.map(c => c.nome) };
+  const movs = ls.filter(l => l.observacao !== '__hol__').map(l => ({ c: l.conta_id, d: l.data, v: (l.tipo === 'receita' ? 1 : -1) * Number(l.valor) }));
+  const saldoAte = (d, c) => Math.round(((c ? Number(c.saldo_inicial || 0) : lista.reduce((t, x) => t + Number(x.saldo_inicial || 0), 0))
+    + movs.reduce((t, l) => t + (l.d <= d && (!c || l.c === c.id) ? l.v : 0), 0)) * 100) / 100;
+  const meses12 = c => {
+    const fim = Array(13).fill(null);
+    for (let m = 1; m <= 12; m++) { const ult = _orcADataIso(new Date(ano, m, 0)); if (ult < hj) fim[m] = saldoAte(ult, c); }
+    return fim;
+  };
+  const porConta = lista.map(c => ({ id: c.id, nome: c.nome, hoje: saldoAte(hj, c), fimMes: meses12(c) }))
+    .sort((a, b) => b.hoje - a.hoje);
+  return { hoje: saldoAte(hj), fimMes: meses12(null), contas: porConta };
 }
 // Resultado do mês (receitas − despesas − imprevistos), igual à linha 🎯 do resumo
 function _orcAResultadoMes(ctx, mo, m) {
@@ -6680,17 +6682,38 @@ function _orcAInvestSerie(ctx) {
   }
   return out;
 }
-// Linha 🏦 Investimento acumulado no resumo do topo
-function _orcAHtmlInvestLinha(mesHoje) {
-  const ctx = window._orcACtx;
-  if (!ctx || orcAModo === 'dif') return '';
-  const s = _orcAInvestSerie(ctx);
-  if (!s) return '';
-  const cel = (x, cls, bg) => {
-    if (!x || x.v == null) return `<th${cls ? ` class="${cls}"` : ''} style="${bg}"></th>`;
-    return `<th${cls ? ` class="${cls}"` : ''} title="${_orcAEsc(x.tip)}" style="${bg}color:${x.v < 0 ? '#dc2626' : '#047857'};${x.k === 'proj' ? 'font-style:italic;font-weight:600;' : ''}">${_orcANum(x.v) || '0'}</th>`;
+// Linhas de investimentos abaixo da 💵 Sobra: saldo real de cada conta, total e total + sobra prevista acumulada
+// Valor real de uma conta (ou do total) no mês: fim do mês que passou, hoje no mês atual, último saldo conhecido no futuro
+function _orcAInvestRealMes(x, ano, m) {
+  const hoje = new Date(), anoH = hoje.getFullYear(), mH = hoje.getMonth() + 1;
+  if (ano < anoH || (ano === anoH && m < mH)) return { v: x.fimMes[m], k: 'real' };
+  return { v: x.hoje, k: ano === anoH && m === mH ? 'hoje' : 'futuro' };
+}
+function _orcAHtmlInvestLinhas(mesHoje) {
+  const ctx = window._orcACtx, inv = _orcA?.invest;
+  if (!ctx || !inv || _orcAParcial()) return '';
+  const ano = ctx.ano;
+  const bg = m => m === mesHoje ? 'background:#ecfdf5;' : '';
+  const num = v => v == null ? '' : (_orcANum(v) || '0');
+  const celReal = (x, m, forte) => {
+    const r = _orcAInvestRealMes(x, ano, m);
+    const tip = r.k === 'real' ? `Saldo real no fim de ${meses[m - 1]}` : r.k === 'hoje' ? 'Saldo real de hoje' : 'Último saldo real (hoje); ainda não aconteceu';
+    return `<td title="${tip}" style="${bg(m)}color:${r.k === 'futuro' ? '#94a3b8' : (r.v || 0) < 0 ? '#dc2626' : '#047857'};${forte ? 'font-weight:700;' : ''}">${num(r.v)}</td>`;
   };
-  return `<tr class="orcA-res orcA-res-inv"><th class="orcA-fixa" style="color:#047857;" title="Soma das contas de reserva e investimento: saldo real no fim de cada mês que já passou; a partir de agora, projeção = saldo de hoje + resultado esperado de cada mês (em itálico). O total do ano é a projeção de dezembro.">🏦 Investimento acumulado</th>${Array.from({ length: 12 }, (_, i) => cel(s[i + 1], '', i + 1 === mesHoje ? 'background:#ecfdf5;' : '')).join('')}${cel(s[12], 'orcA-tot', '')}</tr>`;
+  const linha = (rot, cel, tot, estilo, cls = '') => `<tr class="orcA-inv ${cls}"><td class="orcA-fixa" style="${estilo}" title="${_orcAEsc(rot.replace(/<[^>]+>/g, ''))}">${rot}</td>${Array.from({ length: 12 }, (_, i) => cel(i + 1)).join('')}<td class="orcA-tot">${tot}</td></tr>`;
+  let h = '';
+  inv.contas.forEach((c, i) => {
+    h += linha(`🏦 ${_orcAEsc(c.nome)}`, m => celReal(c, m, false), `<span style="color:#047857;">${num(_orcAInvestRealMes(c, ano, 12).v)}</span>`, 'font-weight:400;color:#334155;padding-left:14px;', i === 0 ? 'orcA-inv-ini' : '');
+  });
+  const totDez = _orcAInvestRealMes(inv, ano, 12).v;
+  h += linha('💼 Total investimentos', m => celReal(inv, m, true), `<span style="color:#047857;font-weight:700;">${num(totDez)}</span>`, 'color:#047857;font-weight:700;');
+  const s = _orcAInvestSerie(ctx);
+  if (s) {
+    const cel = (x, m) => !x || x.v == null ? `<td style="${bg(m)}"></td>`
+      : `<td title="${_orcAEsc(x.tip)}" style="${bg(m)}color:${x.v < 0 ? '#dc2626' : '#047857'};font-weight:700;${x.k === 'proj' ? 'font-style:italic;' : ''}">${num(x.v)}</td>`;
+    h += linha('📈 Total + sobra prevista', m => cel(s[m], m), `<span style="color:#047857;font-weight:700;font-style:italic;" title="Projeção para dezembro">${num(s[12]?.v)}</span>`, 'color:#047857;font-weight:700;', 'orcA-inv-proj');
+  }
+  return h;
 }
 // Projeção do fim do ano para o rodapé das reservas
 function _orcAHtmlInvestProjecao() {
@@ -6702,9 +6725,9 @@ function _orcAHtmlInvestProjecao() {
   const ganho = dez.v - hoje;
   const ehProj = dez.k === 'proj';
   return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin-top:8px;padding:8px 10px;border-radius:10px;background:#ecfdf5;">
-    <span style="font-size:13px;font-weight:700;color:#047857;">📈 Investimento acumulado em dez/${ctx.ano}${ehProj ? ' (projeção)' : ''}</span>
+    <span style="font-size:13px;font-weight:700;color:#047857;">📈 Investimentos em dez/${ctx.ano}${ehProj ? ' (projeção)' : ''}</span>
     <span style="font-size:15px;font-weight:700;color:${dez.v < 0 ? '#dc2626' : '#047857'};">${R$(dez.v)}${ehProj ? ` <span style="font-size:12px;font-weight:600;color:${ganho < 0 ? '#dc2626' : '#059669'};">(${ganho < 0 ? '−' : '+'}${R$(Math.abs(ganho))} sobre hoje)</span>` : ''}</span>
-    <span style="flex-basis:100%;font-size:11px;color:#94a3b8;">${ehProj ? 'Saldo de hoje das contas de reserva e investimento + o 🎯 resultado esperado de cada mês daqui até dezembro.' : 'Saldo real no fim de dezembro.'} Mês a mês na linha 🏦 Investimento acumulado do resumo e no gráfico abaixo.</span>
+    <span style="flex-basis:100%;font-size:11px;color:#94a3b8;">${ehProj ? 'Saldo de hoje das contas de reserva e investimento + o 🎯 resultado esperado de cada mês daqui até dezembro.' : 'Saldo real no fim de dezembro.'} Mês a mês nas linhas de investimentos no fim da grade e no gráfico abaixo.</span>
   </div>`;
 }
 
@@ -6713,7 +6736,7 @@ const _ORCA_GRAF_FIXAS = {
   rec: { rot: '📈 Receitas', cor: '#257de0' },
   desp: { rot: '📉 Despesas', cor: '#ec4647' },
   res: { rot: '🎯 Resultado', cor: '#334155' },   // linha neutra; o ponto de cada mês fica azul (+) ou vermelho (−)
-  inv: { rot: '🏦 Investimento acumulado', cor: '#008a17' }
+  inv: { rot: '📈 Projeção de evolução dos investimentos', cor: '#008a17' }
 };
 const _ORCA_GRAF_CORES_CAT = ['#f2a600', '#ee7fac', '#6a4ce2', '#f47230'];   // cor fica com a categoria enquanto ela está no gráfico
 const _ORCA_GRAF_MAX_CAT = 4;
@@ -7069,8 +7092,8 @@ function _orcADesenhar() {
   const celsSaldo = Array.from({ length: 12 }, (_, i) => { const v = saldoMes(i + 1); saldoAno += v; return `<td style="color:${cmp ? '#334155' : v < 0 ? '#dc2626' : '#1d4ed8'};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${cmp ? _orcATri(mo => saldoMes(i + 1, mo)) : (_orcANum(v) || '0')}</td>`; }).join('');
   const rotSaldo = (orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : cmp ? '💰 Saldo do mês' : '💰 Diferença no mês') + (orcAConta ? ` · ${nomeContaCurto(orcAConta)}` : '') + (orcAPessoa ? ` · ${orcAPessoa === 'andrea' ? 'Andrea' : 'Eduardo'}` : '');
   corpo += `<tr class="orcA-saldo"><td class="orcA-fixa">${rotSaldo}</td>${celsSaldo}<td style="color:${cmp ? '#334155' : saldoAno < 0 ? '#dc2626' : '#1d4ed8'};">${cmp ? _orcATri(saldoAnoM) : (_orcANum(saldoAno) || '0')}</td></tr>`;
-  if (!_orcAParcial()) corpo += _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje);
   window._orcACtx = { ano, totaisTipo, planCel, realCel, validas };
+  if (!_orcAParcial()) corpo += _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje);
   const resumoOculto = orcAResumoOculto();
   const cabResumo = resumoOculto ? '' : _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje);
 
@@ -7114,6 +7137,10 @@ function _orcADesenhar() {
       .orcA tr.orcA-imprev td { background:#f8fbff; }
       .orcA tr.orcA-imprev td.orcA-fixa { background:#f8fbff; }
       .orcA tr.orcA-imprev-ini td { border-top:2px solid #bfdbfe; }
+      .orcA tr.orcA-inv td { background:#f7fdf9; }
+      .orcA tr.orcA-inv td.orcA-fixa { background:#f7fdf9; }
+      .orcA tr.orcA-inv-ini td { border-top:2px solid #a7f3d0; }
+      .orcA tr.orcA-inv-proj td { background:#ecfdf5; border-top:1px solid #a7f3d0; }
       .orcA tbody td.orcA-fixa { padding-right:24px; }
       .orcA .orcA-nbtn { position:absolute; right:4px; top:50%; transform:translateY(-50%); font-size:12px; opacity:.22; cursor:pointer; padding:2px; text-decoration:none; }
       .orcA .orcA-nbtn:hover { opacity:.7; }
@@ -7262,7 +7289,7 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
     const linha3 = (rot, k, cor, cls = '') => `<tr class="orcA-res ${cls}"><th class="orcA-fixa" style="color:${cor};">${rot}</th>${Array.from({ length: 12 }, (_, i) =>
       `<th style="${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}color:${cor};">${_orcATri(mo => F[mo][k](i + 1))}</th>`).join('')}<th class="orcA-tot" style="color:${cor};">${_orcATri(mo => anoT(F[mo][k]))}</th></tr>`;
     return linha3('📈 Receitas', 'rec', '#1d4ed8') + linha3('📉 Despesas', 'desp', '#dc2626') + linhasFundos
-      + linha3('🛟 Imprevistos', 'imp', '#059669') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct + _orcAHtmlInvestLinha(mesHoje);
+      + linha3('🛟 Imprevistos', 'imp', '#059669') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct;
   }
   const { rec, desp, imp, ult } = fns(orcAModo);
   const corV = v => v < -0.004 ? '#dc2626' : '#1d4ed8';
@@ -7274,7 +7301,7 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
   return linha(dif ? '📈 Receitas ±' : '📈 Receitas', rec, dif ? null : '#1d4ed8')
     + linha(dif ? '📉 Despesas ±' : '📉 Despesas', desp, dif ? null : '#dc2626') + linhasFundos
     + linha(orcAModo === 'plan' ? '🛟 Imprevistos (reserva)' : orcAModo === 'real' ? '🛟 Imprevistos' : '🛟 Imprevistos ±', imp, dif ? null : (orcAModo === 'real' ? '#047857' : '#059669'))
-    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct + _orcAHtmlInvestLinha(mesHoje);
+    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct;
 }
 
 // Linhas de imprevistos no fim da grade: % por mês (editável), reserva em R$ e o que sobra depois
@@ -7304,7 +7331,7 @@ function _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje) {
   } else {
     h += linha('🛟 Reserva − imprevistos', m => { const v = reserva(m) - usado[m]; return `<td style="${bg(m)}${v ? cor(v) : ''}">${_orcANum(v)}</td>`; }, `<span style="${cor(tDif)}">${_orcANum(tDif) || '0'}</span>`, 'color:#059669;font-weight:600;');
   }
-  return h;
+  return h + _orcAHtmlInvestLinhas(mesHoje);
 }
 
 // Largura da coluna Categoria: arrastável como no Excel, guardada no aparelho
