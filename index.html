@@ -7293,15 +7293,6 @@ function _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje) {
   const sug = m => imprevSugestaoPct(sobraPlan(m), despPlan(m));
   let h = linha('🛟 Imprevistos (% da sobra)', m => `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${sug(m) ?? 'null'})" class="orcA-ed" title="Toque para definir o % de ${meses[m - 1]}" style="${bg(m)}color:#059669;font-weight:700;">${pcts[m] ? _imprevPctTxt(pcts[m]) : '<span style="color:#94a3b8;font-weight:400;">+ %</span>'}</td>`, '', 'color:#059669;', 'orcA-imprev-ini');
   if (orcAModo === 'plan') {
-    // Sobra que fica depois de reservar IMPREV_SUG_BASE% das despesas (em R$); tocar usa o % sugerido no modal
-    const sobraSug = m => Math.round((sobraPlan(m) - imprevSugestaoValor(despPlan(m))) * 100) / 100;
-    let tSug = 0, tSobraSug = 0;
-    for (let m = 1; m <= 12; m++) { tSug += imprevSugestaoValor(despPlan(m)); tSobraSug += sobraSug(m); }
-    h += linha(`💡 Sobra c/ reserva sugerida (${_imprevPctTxt(IMPREV_SUG_BASE)} desp.)`, m => {
-      const p = sug(m), v = imprevSugestaoValor(despPlan(m)), r = sobraSug(m);
-      const tip = `${meses[m - 1]}: sobra orçada ${R$(sobraPlan(m))} − reserva sugerida ${R$(v)} (${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas) = ${R$(r)}.${p == null ? ' Sem sobra orçada, não há de onde reservar.' : ` A reserva equivale a ${_imprevPctTxt(p)} da sobra. Toque para usar.`}`;
-      return `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${p ?? 'null'})" class="orcA-ed" title="${tip}" style="${bg(m)}${cor(r)}font-style:italic;">${_orcANum(r) || '0'}</td>`;
-    }, `<span style="${cor(tSobraSug)}font-style:italic;" title="Reserva sugerida no ano: ${R$(tSug)}">${_orcANum(tSobraSug) || '0'}</span>`, 'color:#64748b;font-style:italic;');
     h += linha('🛟 Reserva imprevistos', m => `<td style="${bg(m)}color:#059669;">${_orcANum(reserva(m))}</td>`, _orcANum(tRes), 'color:#059669;font-weight:600;');
     h += linha('💵 Sobra depois da reserva', m => { const v = sobraPlan(m) - reserva(m); return `<td style="${bg(m)}${cor(v)}font-weight:700;">${_orcANum(v) || '0'}</td>`; }, `<span style="${cor(tLivre)}">${_orcANum(tLivre) || '0'}</span>`, 'font-weight:700;');
   } else if (orcAModo === 'real') {
@@ -7766,7 +7757,7 @@ async function renderizarOrcamento() {
     const gruposRec = montarGruposOrcamento(orcReceita);
     let totalMetaRec = 0, totalRecebidoRec = 0;
 
-    html += `<div style="font-size:12px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">📈 Receitas — Metas do Mês</div>`;
+    html += `<div style="font-size:12px;font-weight:700;color:#1d4ed8;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">📈 Receitas — Metas do Mês</div>`;
 
     gruposRec.forEach(({ pai, catPaiInfo, subs }) => {
       const parentCatId = pai?.categoria_id || catPaiInfo?.id;
@@ -7812,12 +7803,12 @@ async function renderizarOrcamento() {
           </div>
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;margin-bottom:12px;">
-          <div><div style="font-size:11px;color:#64748b;">Recebido</div><div style="font-weight:700;color:#059669;">${R$(recTotal)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">${pctReal >= 100 ? 'Meta batida!' : 'Faltando'}</div><div style="font-weight:700;color:${pctReal >= 100 ? '#059669' : '#f59e0b'};">${pctReal >= 100 ? '✅' : R$(faltando)}</div></div>
+          <div><div style="font-size:11px;color:#64748b;">Recebido</div><div style="font-weight:700;color:#1d4ed8;">${R$(recTotal)}</div></div>
+          <div><div style="font-size:11px;color:#64748b;">${pctReal >= 100 ? 'Meta batida!' : 'Faltando'}</div><div style="font-weight:700;color:${pctReal >= 100 ? '#1d4ed8' : '#f59e0b'};">${pctReal >= 100 ? '✅' : R$(faltando)}</div></div>
           <div><div style="font-size:11px;color:#64748b;">Meta</div><div style="font-weight:700;">${R$(metaTotal)}</div></div>
         </div>
         <div class="progress-bar">
-          <div class="progress-fill" style="width:${pct}%;background:#10b981;"></div>
+          <div class="progress-fill" style="width:${pct}%;background:#3b82f6;"></div>
         </div>
         </div>`;
 
@@ -7834,16 +7825,16 @@ async function renderizarOrcamento() {
             <div style="cursor:pointer;padding:10px 12px;background:#f0fdf4;border-radius:8px;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'receita')">
               <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
                 <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
-                <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? (pctSReal>=100?'#059669':pctSReal>=60?'#f59e0b':'#dc2626') : '#94a3b8'};">
+                <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? (pctSReal>=100?'#1d4ed8':pctSReal>=60?'#f59e0b':'#dc2626') : '#94a3b8'};">
                   ${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}
                 </div>
               </div>
               ${s.valor_planejado > 0 ? `
               <div class="progress-bar" style="height:5px;margin-bottom:5px;">
-                <div class="progress-fill" style="width:${pctS}%;background:#10b981;"></div>
+                <div class="progress-fill" style="width:${pctS}%;background:#3b82f6;"></div>
               </div>` : ''}
               <div style="display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;">
-                <span style="color:#059669;font-weight:600;">${R$(recS)}</span>
+                <span style="color:#1d4ed8;font-weight:600;">${R$(recS)}</span>
                 <span onclick="event.stopPropagation();${editarSubRec}" title="Editar orçamento" style="cursor:pointer;text-decoration:underline dotted;">${s.valor_planejado > 0 ? R$(s.valor_planejado) + ' ✏️' : '+ definir orçamento'}</span>
               </div>
             </div>`;
@@ -7855,13 +7846,13 @@ async function renderizarOrcamento() {
 
     // Resumo receitas
     const pctRecTotal = totalMetaRec > 0 ? (totalRecebidoRec / totalMetaRec) * 100 : 0;
-    html = `<div class="card" style="padding:16px;margin-bottom:16px;border-left:4px solid #10b981;">
-      <div style="font-size:13px;color:#059669;margin-bottom:8px;font-weight:600;">📈 Total de Receitas</div>
+    html = `<div class="card" style="padding:16px;margin-bottom:16px;border-left:4px solid #3b82f6;">
+      <div style="font-size:13px;color:#1d4ed8;margin-bottom:8px;font-weight:600;">📈 Total de Receitas</div>
       <div class="progress-bar" style="margin-bottom:8px;">
-        <div class="progress-fill" style="width:${Math.min(pctRecTotal,100)}%;background:#10b981;"></div>
+        <div class="progress-fill" style="width:${Math.min(pctRecTotal,100)}%;background:#3b82f6;"></div>
       </div>
       <div style="display:flex;justify-content:space-between;font-size:13px;">
-        <span>Recebido: <strong style="color:#059669;">${R$(totalRecebidoRec)}</strong></span>
+        <span>Recebido: <strong style="color:#1d4ed8;">${R$(totalRecebidoRec)}</strong></span>
         <span>Meta: <strong>${R$(totalMetaRec)}</strong></span>
       </div>
     </div>` + html;
@@ -8015,17 +8006,17 @@ async function renderizarOrcamento() {
     <!-- linha orçado -->
     <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;">
       <div style="font-size:11px;color:#94a3b8;font-weight:500;">Orçado</div>
-      <div style="text-align:center;font-weight:600;font-size:14px;color:#059669;">${R$(totalMetaRecGeral)}</div>
+      <div style="text-align:center;font-weight:600;font-size:14px;color:#1d4ed8;">${R$(totalMetaRecGeral)}</div>
       <div style="text-align:center;font-weight:600;font-size:14px;color:#dc2626;">${R$(totalPlanDespGeral)}</div>
-      <div style="text-align:center;font-weight:600;font-size:14px;color:${saldoOrcado >= 0 ? '#059669' : '#dc2626'};">${R$(saldoOrcado)}</div>
+      <div style="text-align:center;font-weight:600;font-size:14px;color:${saldoOrcado >= 0 ? '#1d4ed8' : '#dc2626'};">${R$(saldoOrcado)}</div>
     </div>
 
     <!-- linha realizado -->
     <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:6px;align-items:center;padding:8px 0;">
       <div style="font-size:11px;color:#94a3b8;font-weight:500;">Realizado</div>
-      <div style="text-align:center;font-weight:700;font-size:15px;color:#059669;">${R$(totalRealRecGeral)} ${badgeRec}</div>
+      <div style="text-align:center;font-weight:700;font-size:15px;color:#1d4ed8;">${R$(totalRealRecGeral)} ${badgeRec}</div>
       <div style="text-align:center;font-weight:700;font-size:15px;color:#dc2626;">${R$(totalRealDespGeral)} ${badgeDesp}</div>
-      <div style="text-align:center;font-weight:700;font-size:15px;color:${saldoRealizado >= 0 ? '#059669' : '#dc2626'};">${R$(saldoRealizado)}</div>
+      <div style="text-align:center;font-weight:700;font-size:15px;color:${saldoRealizado >= 0 ? '#1d4ed8' : '#dc2626'};">${R$(saldoRealizado)}</div>
     </div>
   </div>`;
 
@@ -8093,7 +8084,7 @@ function calcSalarioDespesas(orcRows, lancRec, lancDesp) {
 function htmlCardSalario(s, titulo) {
   if (!s.achou) return `<div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #f59e0b;font-size:13px;color:#92400e;">
     💼 <b>Salário × Despesas:</b> não encontrei as categorias "Salário Cocal" e "Benefícios Cocal". Se foram renomeadas, me avise.</div>`;
-  const cor = v => v >= 0 ? '#059669' : '#dc2626';
+  const cor = v => v >= 0 ? '#1d4ed8' : '#dc2626';
   const linha = (rot, a, b, forte, corV) => `
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;align-items:center;padding:7px 0;${forte ? 'border-top:2px solid #e2e8f0;' : 'border-top:1px solid #f1f5f9;'}">
       <div style="font-size:13px;color:#374151;${forte ? 'font-weight:700;' : ''}">${rot}</div>
@@ -8124,7 +8115,7 @@ function htmlCardSalario(s, titulo) {
       <div></div><div style="text-align:right;">Orçado</div><div style="text-align:right;">Realizado</div>
     </div>
     ${linha('💼 Salário (Cocal + benefícios)', s.salOrc, s.salReal)}
-    ${linha(`− Despesas do mês${s.imprev > 0.004 ? ' <span style="font-size:11px;color:#1d4ed8;">(inclui 🛟 ' + R$(s.imprev) + ')</span>' : ''}`, s.despOrc, s.despReal)}
+    ${linha(`− Despesas do mês${s.imprev > 0.004 ? ' <span style="font-size:11px;color:#059669;">(inclui 🛟 ' + R$(s.imprev) + ')</span>' : ''}`, s.despOrc, s.despReal)}
     ${linha('= Sobra só com o salário', s.sobraOrc, s.sobraReal, true, cor)}
     <div style="margin-top:10px;font-size:13px;">${veredito}</div>
     ${s.sobraOrc < 0 ? `<div style="font-size:12px;color:#b45309;margin-top:6px;">No orçado, o salário já não cobre as despesas planejadas: faltam ${R$(-s.sobraOrc)}${s.outrasOrc.length ? ', que dependem de ' + s.outrasOrc.slice(0, 3).map(x => x.nome.replace(/^\S+\s/, '')).join(', ') : ''}.</div>` : ''}
@@ -8831,7 +8822,7 @@ async function htmlCardImprevistos(resultadoOrcado, imprevistos) {
   const reserva = imprevReserva(resultadoOrcado, pct);
   const restaRes = Math.round((reserva - totImp) * 100) / 100;
   const pctUso = reserva > 0 ? Math.min(100, totImp / reserva * 100) : (totImp > 0 ? 100 : 0);
-  const corUso = !reserva ? '#94a3b8' : restaRes < -0.004 ? '#dc2626' : pctUso >= 80 ? '#d97706' : '#2563eb';
+  const corUso = !reserva ? '#94a3b8' : restaRes < -0.004 ? '#dc2626' : pctUso >= 80 ? '#d97706' : '#059669';
   // Resultado depois dos imprevistos, já considerando o que entrou/saiu do cofrinho no mês
   const depois = Math.round((resultadoOrcado - totImp) * 100) / 100;
   const falta = Math.round((-depois - retiradoMes) * 100) / 100;          // negativo a cobrir com o cofrinho
@@ -8844,36 +8835,36 @@ async function htmlCardImprevistos(resultadoOrcado, imprevistos) {
   const btn = (txt, cor, fundo, onclick) => `<button type="button" onclick="${onclick}" style="flex:1;min-width:150px;background:${fundo};color:${cor};border:none;border-radius:10px;padding:9px 10px;font-size:13px;font-weight:600;cursor:pointer;">${txt}</button>`;
   const linha = (rot, val, cor, forte) => `<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;${forte ? 'font-weight:700;border-top:1px solid #e2e8f0;margin-top:3px;padding-top:6px;' : ''}"><span style="color:#475569;">${rot}</span><span style="color:${cor};white-space:nowrap;">${val}</span></div>`;
   return `
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #2563eb;">
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #059669;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
         <div style="font-weight:700;font-size:15px;">🛟 Imprevistos · ${meses[mesAtual - 1]}</div>
-        ${cof && saldoCof !== null ? `<div style="font-size:12px;color:#1d4ed8;font-weight:600;white-space:nowrap;">Cofrinho: ${R$(saldoCof)}</div>` : ''}
+        ${cof && saldoCof !== null ? `<div style="font-size:12px;color:#047857;font-weight:600;white-space:nowrap;">Cofrinho: ${R$(saldoCof)}</div>` : ''}
       </div>
-      <div style="background:#eff6ff;border-radius:10px;padding:10px 12px;margin-bottom:10px;">
+      <div style="background:#ecfdf5;border-radius:10px;padding:10px 12px;margin-bottom:10px;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
           <div style="font-size:13px;font-weight:700;color:#1e3a8a;">Reserva para imprevistos</div>
-          <button type="button" onclick="imprevEditarPct(${anoAtual}, ${mesAtual}, ${Math.round(resultadoOrcado * 100) / 100})" style="background:white;color:#1d4ed8;border:1px solid #bfdbfe;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">${pct ? _imprevPctTxt(pct) + ' da sobra' : 'Definir %'} ✏️</button>
+          <button type="button" onclick="imprevEditarPct(${anoAtual}, ${mesAtual}, ${Math.round(resultadoOrcado * 100) / 100})" style="background:white;color:#047857;border:1px solid #a7f3d0;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">${pct ? _imprevPctTxt(pct) + ' da sobra' : 'Definir %'} ✏️</button>
         </div>
         ${pct ? `
-        <div class="progress-bar" style="margin:8px 0 6px;background:#dbeafe;"><div class="progress-fill" style="width:${pctUso}%;background:${corUso};"></div></div>
+        <div class="progress-bar" style="margin:8px 0 6px;background:#d1fae5;"><div class="progress-fill" style="width:${pctUso}%;background:${corUso};"></div></div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;font-size:13px;">
           <div><div style="font-size:11px;color:#64748b;">Reservado</div><strong>${R$(reserva)}</strong></div>
-          <div><div style="font-size:11px;color:#64748b;">Usado</div><strong style="color:${totImp ? '#ea580c' : '#1e293b'};">${R$(totImp)}</strong></div>
-          <div><div style="font-size:11px;color:#64748b;">${restaRes >= 0 ? 'Resta' : 'Passou'}</div><strong style="color:${restaRes >= 0 ? '#059669' : '#dc2626'};">${R$(Math.abs(restaRes))}</strong></div>
+          <div><div style="font-size:11px;color:#64748b;">Usado</div><strong style="color:${totImp ? '#047857' : '#1e293b'};">${R$(totImp)}</strong></div>
+          <div><div style="font-size:11px;color:#64748b;">${restaRes >= 0 ? 'Resta' : 'Passou'}</div><strong style="color:${restaRes >= 0 ? '#1d4ed8' : '#dc2626'};">${R$(Math.abs(restaRes))}</strong></div>
         </div>
         ${resultadoOrcado <= 0 ? `<div style="font-size:11px;color:#b45309;margin-top:6px;">Sem sobra orçada neste mês, então a reserva fica em R$ 0,00.</div>` : ''}`
         : `<div style="font-size:12px;color:#475569;margin-top:4px;">Separe um percentual da sobra orçada (${R$(resultadoOrcado)}) para gastos que ninguém previu. Cada lançamento marcado 🛟 vai abatendo desse valor.</div>`}
         ${_imprevTabelaFalta ? `<div style="font-size:11px;color:#b91c1c;margin-top:6px;">A tabela da reserva ainda não existe no banco. Rode o script supabase/2027-reserva-imprevistos.sql no Supabase.</div>` : ''}
       </div>
-      ${linha('Resultado do orçamento (receitas − despesas orçadas)', R$(resultadoOrcado), resultadoOrcado >= 0 ? '#059669' : '#dc2626')}
-      ${linha(`🛟 Imprevistos do mês${imprevistos.length ? ` (${imprevistos.length})` : ''}`, totImp ? '− ' + R$(totImp) : R$(0), '#1d4ed8')}
-      ${linha('Resultado depois dos imprevistos', R$(depois), depois >= 0 ? '#059669' : '#dc2626', true)}
+      ${linha('Resultado do orçamento (receitas − despesas orçadas)', R$(resultadoOrcado), resultadoOrcado >= 0 ? '#1d4ed8' : '#dc2626')}
+      ${linha(`🛟 Imprevistos do mês${imprevistos.length ? ` (${imprevistos.length})` : ''}`, totImp ? '− ' + R$(totImp) : R$(0), '#047857')}
+      ${linha('Resultado depois dos imprevistos', R$(depois), depois >= 0 ? '#1d4ed8' : '#dc2626', true)}
       ${imprevistos.length ? `<div style="margin:8px 0 4px;font-size:12px;color:#64748b;">${imprevistos.map(l => `<div onclick="editarLancamento('${l.id}')" style="display:flex;justify-content:space-between;gap:8px;padding:3px 0;cursor:pointer;"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.data.slice(8)}/${l.data.slice(5, 7)} · ${l.descricao || 'Imprevisto'}</span><span style="white-space:nowrap;">${R$(Number(l.valor))}</span></div>`).join('')}</div>` : `<div style="font-size:12px;color:#94a3b8;margin:6px 0;">Nenhum lançamento marcado como 🛟 imprevisto neste mês.</div>`}
       ${guardadoMes || retiradoMes ? `<div style="font-size:12px;color:#64748b;margin:4px 0 8px;">${guardadoMes ? `Guardado no cofrinho este mês: <b>${R$(guardadoMes)}</b>` : ''}${guardadoMes && retiradoMes ? ' · ' : ''}${retiradoMes ? `Tirado do cofrinho este mês: <b>${R$(retiradoMes)}</b>` : ''}</div>` : ''}
       ${!cof ? `<div style="font-size:12px;color:#b45309;">Cadastre uma conta "Cofrinho Imprevistos" para guardar a sobra e cobrir os meses negativos.</div>` : `
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">
-        ${falta > 0.004 ? btn(`🛟 Cobrir ${R$(falta)} com o cofrinho`, 'white', '#2563eb', abrirT(cof.id, principal, falta)) : ''}
-        ${sobra > 0.004 ? btn(`💰 Guardar no cofrinho (até ${R$(sobra)})`, '#1d4ed8', '#dbeafe', abrirT(principal, cof.id, sobra)) : ''}
+        ${falta > 0.004 ? btn(`🛟 Cobrir ${R$(falta)} com o cofrinho`, 'white', '#059669', abrirT(cof.id, principal, falta)) : ''}
+        ${sobra > 0.004 ? btn(`💰 Guardar no cofrinho (até ${R$(sobra)})`, '#047857', '#d1fae5', abrirT(principal, cof.id, sobra)) : ''}
       </div>`}
       <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Marque 🛟 Imprevisto no lançamento. Ele não pesa no orçamento da categoria e consome o resultado do mês; se faltar, cubra com o Cofrinho Imprevistos. Na transferência você ajusta o valor.${guardadoAno || retiradoAno ? ` No ano: guardado ${R$(guardadoAno)}, tirado ${R$(retiradoAno)}.` : ''}</div>
     </div>`;
