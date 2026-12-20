@@ -1258,12 +1258,12 @@
           🤝 Fora do controle mensal
         </label>
         <div style="font-size:12px;color:#0369a1;margin-top:4px;" id="cat-fora-ajuda">Dinheiro de terceiros que passa pela sua conta: não entra em receitas, despesas, orçamento nem relatório, mas continua no saldo da conta.</div>
-        <div id="cat-fundo-group" class="hidden" style="margin-top:10px;">
-          <label style="font-size:12px;color:#0c4a6e;font-weight:600;">Fundo (para o dashboard de terceiros)</label>
-          <input type="text" id="cat-fundo" list="cat-fundo-lista" placeholder="Ex.: Andrea — Pessoal" style="margin-top:4px;" />
-          <datalist id="cat-fundo-lista"></datalist>
-          <div style="font-size:11px;color:#0369a1;margin-top:3px;" id="cat-fundo-ajuda">Categorias com o mesmo fundo são somadas juntas: entradas, saídas e saldo.</div>
-        </div>
+      </div>
+      <div id="cat-fundo-group" style="margin-top:10px;background:#f5f3ff;border-radius:10px;padding:10px 12px;">
+        <label style="font-size:12px;color:#5b21b6;font-weight:600;">💼 Fundo (opcional)</label>
+        <input type="text" id="cat-fundo" list="cat-fundo-lista" placeholder="Ex.: Andrea" style="margin-top:4px;" />
+        <datalist id="cat-fundo-lista"></datalist>
+        <div style="font-size:11px;color:#6d28d9;margin-top:3px;" id="cat-fundo-ajuda">Categorias com o mesmo fundo são somadas juntas.</div>
       </div>
 
     </div>
@@ -6514,6 +6514,14 @@ function _orcANum(v) {
   const temCent = Math.round(a * 100) % 100 !== 0;
   return (v < 0 ? '−' : '') + a.toLocaleString('pt-BR', { minimumFractionDigits: temCent && a < 1000 ? 2 : 0, maximumFractionDigits: temCent && a < 1000 ? 2 : 0 });
 }
+function _orcAEsc(t) { return String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+function _orcANota(catId, mes) { return _orcA?.notas?.[catId]?.[mes] || ''; }
+// Botão 📝 da linha (anotação da categoria/subcategoria inteira)
+function _orcABtnNota(catId) {
+  const n = _orcANota(catId, 0);
+  return `<span class="orcA-nbtn${n ? ' tem' : ''}" onclick="event.stopPropagation();orcANotaEditar('${catId}', 0)" title="${n ? _orcAEsc(n) : 'Anotar nesta linha'}">📝</span>`;
+}
+
 // Modo 📊 Comparar: orçado (cinza), realizado e diferença (verde/vermelho) empilhados na mesma célula.
 // f(modo) devolve o número de cada modo ('plan', 'real', 'dif').
 function _orcATri(f) {
@@ -6562,7 +6570,13 @@ async function _orcACarregar(ano) {
   }
   let reservas = [];
   try { reservas = await reservasSaldoReal(); } catch (e) { console.warn('Reservas:', e?.message || e); }
-  return { ano, plan, real, planConta, realConta, imprevPct, imprevReal, reservas };
+  // 📝 Anotações: notas[categoria][mes] (mes 0 = linha inteira). Sem a tabela, segue sem anotações.
+  const notas = {};
+  try {
+    const { data: ns, error: eN } = await sb.from('orcamento_notas').select('categoria_id,mes,texto').eq('ano', ano);
+    if (!eN) (ns || []).forEach(n => { (notas[n.categoria_id] = notas[n.categoria_id] || {})[n.mes] = n.texto; });
+  } catch (e) {}
+  return { ano, plan, real, planConta, realConta, imprevPct, imprevReal, reservas, notas };
 }
 
 // ---------- Reservas: saldo real de hoje das contas de reserva (muda quando o saldo é atualizado) ----------
@@ -6691,7 +6705,9 @@ function _orcADesenhar() {
   const celEdit = (id, m) => {
     const v = val(id, m);
     const editavel = orcAModo === 'plan' || cmp;
-    return `<td ${editavel ? `onclick="orcAEditar('${id}', ${m})" class="orcA-ed"` : ''} style="${m === mesHoje ? 'background:#f8faff;' : ''}${corDif(v)}">${N(mo => valM(mo, id, m))}</td>`;
+    const nota = _orcANota(id, m);
+    // Realizado / Diferença: tocar na célula abre só a anotação do mês
+    return `<td onclick="${editavel ? `orcAEditar('${id}', ${m})` : `orcANotaEditar('${id}', ${m})`}" class="orcA-ed${nota ? ' orcA-tem-nota' : ''}"${nota ? ` title="📝 ${_orcAEsc(nota)}"` : ''} style="${m === mesHoje ? 'background:#f8faff;' : ''}${corDif(v)}">${N(mo => valM(mo, id, m))}</td>`;
   };
 
   let corpo = '';
@@ -6709,14 +6725,14 @@ function _orcADesenhar() {
       const ids = g.linhas.map(l => l.id);
       if (!g.temFilhas) {
         const l = g.linhas[0];
-        corpo += `<tr><td class="orcA-fixa orcA-hist" title="${g.p.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${N(mo => somaAno([l.id], mo))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-hist" title="${g.p.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}${_orcABtnNota(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${N(mo => somaAno([l.id], mo))}</td></tr>`;
         continue;
       }
       const fechada = !busca && orcAFechadas.has(g.p.id);
-      corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${N(mo => somaMes(ids, i + 1, mo))}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${N(mo => somaAno(ids, mo))}</td></tr>`;
+      corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}${_orcABtnNota(g.p.id)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${N(mo => somaMes(ids, i + 1, mo))}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${N(mo => somaAno(ids, mo))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
-        corpo += `<tr><td class="orcA-fixa orcA-sub orcA-hist" title="${l.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${l.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${N(mo => somaAno([l.id], mo))}</td></tr>`;
+        corpo += `<tr><td class="orcA-fixa orcA-sub orcA-hist" title="${l.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${l.nome}${tagConta([l.id])}${_orcABtnNota(l.id)}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${N(mo => somaAno([l.id], mo))}</td></tr>`;
       }
     }
   }
@@ -6748,7 +6764,9 @@ function _orcADesenhar() {
       .orcA thead th { background:#f8fafc; font-weight:700; color:#475569; }
       .orcA thead tr.orcA-res th { font-size:12px; padding:5px 8px; border-bottom:1px solid #e2e8f0; }
       .orcA thead tr.orcA-res-ult th { background:#eef2ff; }
-      .orcA thead tr.orcA-res-pct th { border-bottom:2px solid #cbd5e1; font-size:11px; }
+      .orcA thead tr.orcA-res-pct th { font-size:11px; }
+      .orcA thead tr.orcA-res-fundo th { background:#faf8ff; }
+      .orcA thead tr.orcA-res:last-child th { border-bottom:2px solid #cbd5e1; }
       .orcA thead tr.orcA-res th.orcA-fixa { overflow:hidden; }
       .orcA .orcA-fixa { position:sticky; left:0; background:white; z-index:1; text-align:left; width:var(--orcAcol,170px); min-width:var(--orcAcol,170px); max-width:var(--orcAcol,170px); overflow:hidden; text-overflow:ellipsis; font-weight:600; border-right:1px solid #e2e8f0; }
       .orcA thead th.orcA-fixa { overflow:visible; }
@@ -6771,6 +6789,11 @@ function _orcADesenhar() {
       .orcA tr.orcA-imprev td { background:#f8fbff; }
       .orcA tr.orcA-imprev td.orcA-fixa { background:#f8fbff; }
       .orcA tr.orcA-imprev-ini td { border-top:2px solid #bfdbfe; }
+      .orcA tbody td.orcA-fixa { padding-right:24px; }
+      .orcA .orcA-nbtn { position:absolute; right:4px; top:50%; transform:translateY(-50%); font-size:12px; opacity:.22; cursor:pointer; padding:2px; text-decoration:none; }
+      .orcA .orcA-nbtn:hover { opacity:.7; }
+      .orcA .orcA-nbtn.tem { opacity:1; }
+      .orcA td.orcA-tem-nota { background-image:linear-gradient(225deg, #f59e0b 7px, transparent 7px) !important; }
       .orcA .orcA-3p { color:#94a3b8; font-size:11px; font-weight:400; line-height:1.25; }
       .orcA .orcA-3r { line-height:1.3; }
       .orcA .orcA-3d { font-size:11px; line-height:1.25; }
@@ -6809,7 +6832,7 @@ function _orcADesenhar() {
       </table>
     </div>
     ${orcAConta ? '' : _orcAHtmlReservas()}
-    <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque no nome da subcategoria para ver o histórico dos últimos 12 meses. Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos. Na linha 🛟 Imprevistos, defina o % da sobra de cada mês que fica reservado para gastos não previstos.' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros). Os marcados 🛟 imprevisto aparecem só na linha de imprevistos, como no Orçamento mensal.' : cmp ? 'Comparar: cada célula mostra o orçado (cinza), o realizado e a diferença (verde = melhor que o orçado, vermelho = pior). Toque numa célula para mudar o orçado.' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
+    <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque no nome da subcategoria para ver o histórico dos últimos 12 meses. Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos. Na linha 🛟 Imprevistos, defina o % da sobra de cada mês que fica reservado para gastos não previstos. 📝 no fim do nome anota a linha inteira; a anotação do mês fica no editor da célula (célula com canto laranja tem anotação).' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros). Os marcados 🛟 imprevisto aparecem só na linha de imprevistos, como no Orçamento mensal.' : cmp ? 'Comparar: cada célula mostra o orçado (cinza), o realizado e a diferença (verde = melhor que o orçado, vermelho = pior). Toque numa célula para mudar o orçado.' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
 }
 
 // Campo 🔍 Procurar categoria: redesenha a grade e devolve o foco ao campo
@@ -6854,12 +6877,30 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
     : `<span style="color:${corPct(f(orcAModo))};">${fmtPct(f(orcAModo), orcAModo === 'dif')}</span>`;
   const linhaPct = `<tr class="orcA-res orcA-res-ult orcA-res-pct"><th class="orcA-fixa" style="color:#475569;" title="Resultado dividido pela receita do mês">📊 % da receita${orcAModo === 'dif' ? ' ±' : ''}</th>${Array.from({ length: 12 }, (_, i) =>
     `<th style="${i + 1 === mesHoje ? 'background:#e0e7ff;' : ''}">${celPct(mo => pctMes(mo, i + 1))}</th>`).join('')}<th class="orcA-tot">${celPct(pctAno)}</th></tr>`;
+  // 💼 Fundos: receitas − despesas de cada fundo (campo Fundo da categoria) e do restante, sem a reserva de imprevistos
+  const fundoDe = id => fundoDaCategoria(id) || '';
+  const fundos = [...new Set([...(totaisTipo.receita || []), ...(totaisTipo.despesa || [])].map(fundoDe).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  const resFundo = (f, mo, m) => {
+    const rIds = (totaisTipo.receita || []).filter(id => fundoDe(id) === f), dIds = (totaisTipo.despesa || []).filter(id => fundoDe(id) === f);
+    const v = (ids, fn) => soma(ids, m, fn);
+    if (mo === 'plan') return v(rIds, planCel) - v(dIds, planCel);
+    if (mo === 'real') return v(rIds, realCel) - v(dIds, realCel);
+    return (v(rIds, realCel) - v(rIds, planCel)) + (v(dIds, planCel) - v(dIds, realCel));
+  };
+  const linhasFundos = !fundos.length ? '' : [...fundos, ''].map(f => {
+    const rot = f ? `💼 ${f}` : '👤 Você (resto)';
+    const tip = f ? `Receitas − despesas das categorias do fundo "${f}" (sem a reserva de imprevistos)` : 'Receitas − despesas das categorias sem fundo, como o salário (sem a reserva de imprevistos)';
+    const anoF = mo => { let t = 0; for (let m = 1; m <= 12; m++) t += resFundo(f, mo, m); return t; };
+    const corS = v => v < -0.004 ? '#dc2626' : '#059669';
+    const cel = (fm, bg) => orcAModo === 'cmp' ? `<th style="${bg}color:#334155;">${_orcATri(fm)}</th>` : (() => { const v = fm(orcAModo); return `<th style="${bg}color:${corS(v)};">${_orcANum(v) || '0'}</th>`; })();
+    return `<tr class="orcA-res orcA-res-fundo"><th class="orcA-fixa" style="color:#5b21b6;" title="${tip}">${rot}${orcAModo === 'dif' ? ' ±' : ''}</th>${Array.from({ length: 12 }, (_, i) => cel(mo => resFundo(f, mo, i + 1), i + 1 === mesHoje ? 'background:#eef2ff;' : '')).join('')}${cel(anoF, '').replace('<th style="', '<th class="orcA-tot" style="')}</tr>`;
+  }).join('');
   if (orcAModo === 'cmp') {
     const F = { plan: fns('plan'), real: fns('real'), dif: fns('dif') };
     const linha3 = (rot, k, cor, cls = '') => `<tr class="orcA-res ${cls}"><th class="orcA-fixa" style="color:${cor};">${rot}</th>${Array.from({ length: 12 }, (_, i) =>
       `<th style="${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}color:${cor};">${_orcATri(mo => F[mo][k](i + 1))}</th>`).join('')}<th class="orcA-tot" style="color:${cor};">${_orcATri(mo => anoT(F[mo][k]))}</th></tr>`;
     return linha3('📈 Receitas', 'rec', '#059669') + linha3('📉 Despesas', 'desp', '#dc2626')
-      + linha3('🛟 Imprevistos', 'imp', '#1d4ed8') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct;
+      + linha3('🛟 Imprevistos', 'imp', '#1d4ed8') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct + linhasFundos;
   }
   const { rec, desp, imp, ult } = fns(orcAModo);
   const corV = v => v < -0.004 ? '#dc2626' : '#059669';
@@ -6871,7 +6912,7 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
   return linha(dif ? '📈 Receitas ±' : '📈 Receitas', rec, dif ? null : '#059669')
     + linha(dif ? '📉 Despesas ±' : '📉 Despesas', desp, dif ? null : '#dc2626')
     + linha(orcAModo === 'plan' ? '🛟 Imprevistos (reserva)' : orcAModo === 'real' ? '🛟 Imprevistos' : '🛟 Imprevistos ±', imp, dif ? null : (orcAModo === 'real' ? '#ea580c' : '#1d4ed8'))
-    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct;
+    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct + linhasFundos;
 }
 
 // Linhas de imprevistos no fim da grade: % por mês (editável), reserva em R$ e o que sobra depois
@@ -7094,6 +7135,9 @@ function orcAEditar(catId, mes) {
     <label style="font-size:13px;font-weight:600;color:#374151;display:block;margin-top:12px;">Conta prevista</label>
     <select id="orcA-conta" style="margin-top:4px;"></select>
     <div style="font-size:11px;color:#64748b;margin-top:3px;">Só para a projeção de saldo. Vale para todos os meses escolhidos acima.</div>
+    <label style="font-size:13px;font-weight:600;color:#374151;display:block;margin-top:12px;">📝 Anotação de ${meses[mes - 1]}</label>
+    <textarea id="orcA-nota" rows="3" placeholder="Ex.: como chegou a esse valor" style="margin-top:4px;font-size:14px;resize:vertical;">${_orcAEsc(_orcANota(catId, mes))}</textarea>
+    ${_orcANota(catId, 0) ? `<div style="font-size:12px;color:#475569;background:#f8fafc;border-radius:8px;padding:6px 8px;margin-top:6px;white-space:pre-wrap;"><b>Linha:</b> ${_orcAEsc(_orcANota(catId, 0))}</div>` : ''}
     <div style="display:flex;gap:8px;margin-top:16px;">
       <button type="button" class="btn-secondary" style="flex:1;" onclick="orcASalvar(true)">Limpar</button>
       <button type="button" class="btn-primary" style="flex:2;" onclick="orcASalvar()">Salvar</button>
@@ -7132,6 +7176,8 @@ async function orcASalvar(limpar = false) {
     ({ error } = await sb.from('orcamento').delete().eq('categoria_id', catId).eq('ano', ano).in('mes', lista));
   }
   if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  const notaEl = document.getElementById('orcA-nota');
+  if (notaEl && notaEl.value.trim() !== _orcANota(catId, mes)) await _orcAGravarNota(catId, mes, notaEl.value);
   const arr = (_orcA.plan[catId] = _orcA.plan[catId] || Array(13).fill(0));
   const arrC = (_orcA.planConta[catId] = _orcA.planConta[catId] || Array(13).fill(null));
   lista.forEach(m => { arr[m] = valor; arrC[m] = valor > 0 ? contaSel : null; });
@@ -7139,6 +7185,44 @@ async function orcASalvar(limpar = false) {
   try { await sb.from('orcamento_preenchido').upsert(lista.map(m => ({ user_id: uid, ano, mes: m })), { onConflict: 'user_id,ano,mes', ignoreDuplicates: true }); } catch (e) {}
   fecharModal('modal-orc-anual');
   toast(valor > 0 ? `${R$(valor)} em ${lista.length === 1 ? meses[lista[0] - 1] : lista.length + ' meses'}` : 'Valor removido', 'ok');
+  _orcADesenhar();
+}
+
+// ---------- 📝 Anotações (célula ou linha inteira) ----------
+async function _orcAGravarNota(catId, mes, texto) {
+  texto = (texto || '').trim();
+  const ano = _orcA.ano;
+  let error;
+  if (texto) {
+    const uid = (await sb.auth.getUser()).data.user.id;
+    ({ error } = await sb.from('orcamento_notas').upsert({ user_id: uid, ano, categoria_id: catId, mes, texto, updated_at: new Date().toISOString() }, { onConflict: 'user_id,ano,categoria_id,mes' }));
+  } else {
+    ({ error } = await sb.from('orcamento_notas').delete().eq('ano', ano).eq('categoria_id', catId).eq('mes', mes));
+  }
+  if (error) { toast('Erro ao salvar a anotação: ' + error.message, 'erro'); return false; }
+  const n = (_orcA.notas = _orcA.notas || {});
+  if (texto) (n[catId] = n[catId] || {})[mes] = texto; else if (n[catId]) delete n[catId][mes];
+  return true;
+}
+function orcANotaEditar(catId, mes) {
+  const onde = mes ? `${meses[mes - 1]} de ${_orcA.ano}` : `Linha inteira · ${_orcA.ano}`;
+  const atual = _orcANota(catId, mes);
+  _orcAModal(`
+    <h3 style="margin:0 0 4px;font-size:17px;">📝 ${_orcANomeCat(catId)}</h3>
+    <div style="font-size:12px;color:#64748b;margin-bottom:10px;">${onde}</div>
+    <textarea id="orcA-nota-txt" rows="5" placeholder="${mes ? 'Ex.: como compus o valor deste mês' : 'Ex.: o que entra nesta categoria, de onde vem o valor'}" style="font-size:14px;resize:vertical;">${_orcAEsc(atual)}</textarea>
+    ${mes && _orcANota(catId, 0) ? `<div style="font-size:12px;color:#475569;background:#f8fafc;border-radius:8px;padding:6px 8px;margin-top:6px;white-space:pre-wrap;"><b>Linha:</b> ${_orcAEsc(_orcANota(catId, 0))}</div>` : ''}
+    <div style="display:flex;gap:8px;margin-top:14px;">
+      ${atual ? `<button type="button" class="btn-secondary" style="flex:1;" onclick="orcANotaSalvar('${catId}', ${mes}, true)">Apagar</button>` : `<button type="button" class="btn-secondary" style="flex:1;" onclick="fecharModal('modal-orc-anual')">Cancelar</button>`}
+      <button type="button" class="btn-primary" style="flex:2;" onclick="orcANotaSalvar('${catId}', ${mes})">Salvar</button>
+    </div>`);
+  setTimeout(() => document.getElementById('orcA-nota-txt')?.focus(), 120);
+}
+async function orcANotaSalvar(catId, mes, apagar = false) {
+  const txt = apagar ? '' : (document.getElementById('orcA-nota-txt')?.value || '');
+  if (!(await _orcAGravarNota(catId, mes, txt))) return;
+  fecharModal('modal-orc-anual');
+  toast(txt.trim() ? 'Anotação salva' : 'Anotação apagada', 'ok');
   _orcADesenhar();
 }
 
@@ -11868,7 +11952,9 @@ function abrirSubcatParaImport(i) {
 function _atualizarCampoFundo() {
   const chk = document.getElementById('cat-fora-controle');
   const grupo = document.getElementById('cat-fundo-group');
-  if (grupo) grupo.classList.toggle('hidden', !chk.checked);
+  // O fundo vale para todas as categorias: nas de terceiros agrupa o dashboard de terceiros;
+  // nas do controle mensal vira uma linha própria no resumo do Orçamento anual
+  if (grupo) grupo.classList.remove('hidden');
 }
 
 function _prepararForaControle(marcado, parentId, fundoAtual = '') {
@@ -11882,9 +11968,9 @@ function _prepararForaControle(marcado, parentId, fundoAtual = '') {
   const ajudaFundo = document.getElementById('cat-fundo-ajuda');
   if (inpFundo) {
     inpFundo.value = fundoAtual || '';
-    inpFundo.disabled = !!pai?.fundo;
-    if (pai?.fundo) { inpFundo.value = pai.fundo; ajudaFundo.textContent = `Herdado de "${pai.nome}".`; }
-    else ajudaFundo.textContent = 'Categorias com o mesmo fundo são somadas juntas: entradas, saídas e saldo.';
+    inpFundo.disabled = !!pai?.fundo && !fundoAtual;
+    if (pai?.fundo && !fundoAtual) { inpFundo.value = pai.fundo; ajudaFundo.textContent = `Herdado de "${pai.nome}".`; }
+    else ajudaFundo.textContent = 'Categorias com o mesmo fundo são somadas juntas. Nas de terceiros, formam o dashboard de terceiros; nas do controle mensal, ganham uma linha própria no resumo do Orçamento anual (receitas − despesas do fundo).';
   }
   chk.onchange = _atualizarCampoFundo;
   setTimeout(_atualizarCampoFundo, 0);
@@ -11999,7 +12085,7 @@ async function salvarCategoria() {
   if ((categorias[0] && 'fora_do_controle' in categorias[0]) && chkFora && !chkFora.disabled) extra.fora_do_controle = chkFora.checked;
   const inpFundo = document.getElementById('cat-fundo');
   if ((categorias[0] && 'fundo' in categorias[0]) && inpFundo && !inpFundo.disabled) {
-    extra.fundo = (chkFora && chkFora.checked && inpFundo.value.trim()) ? inpFundo.value.trim() : null;
+    extra.fundo = inpFundo.value.trim() || null;
   }
   if (id) {
     const { error } = await sb.from('categorias').update({ nome, icone, tipo, parent_id: parentId, ...extra }).eq('id', id);
