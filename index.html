@@ -6688,9 +6688,9 @@ function _orcAHtmlInvestLinha(mesHoje) {
   if (!s) return '';
   const cel = (x, cls, bg) => {
     if (!x || x.v == null) return `<th${cls ? ` class="${cls}"` : ''} style="${bg}"></th>`;
-    return `<th${cls ? ` class="${cls}"` : ''} title="${_orcAEsc(x.tip)}" style="${bg}color:${x.v < 0 ? '#dc2626' : '#6d28d9'};${x.k === 'proj' ? 'font-style:italic;font-weight:600;' : ''}">${_orcANum(x.v) || '0'}</th>`;
+    return `<th${cls ? ` class="${cls}"` : ''} title="${_orcAEsc(x.tip)}" style="${bg}color:${x.v < 0 ? '#dc2626' : '#047857'};${x.k === 'proj' ? 'font-style:italic;font-weight:600;' : ''}">${_orcANum(x.v) || '0'}</th>`;
   };
-  return `<tr class="orcA-res orcA-res-inv"><th class="orcA-fixa" style="color:#6d28d9;" title="Soma das contas de reserva e investimento: saldo real no fim de cada mês que já passou; a partir de agora, projeção = saldo de hoje + resultado esperado de cada mês (em itálico). O total do ano é a projeção de dezembro.">🏦 Investimento acumulado</th>${Array.from({ length: 12 }, (_, i) => cel(s[i + 1], '', i + 1 === mesHoje ? 'background:#f3efff;' : '')).join('')}${cel(s[12], 'orcA-tot', '')}</tr>`;
+  return `<tr class="orcA-res orcA-res-inv"><th class="orcA-fixa" style="color:#047857;" title="Soma das contas de reserva e investimento: saldo real no fim de cada mês que já passou; a partir de agora, projeção = saldo de hoje + resultado esperado de cada mês (em itálico). O total do ano é a projeção de dezembro.">🏦 Investimento acumulado</th>${Array.from({ length: 12 }, (_, i) => cel(s[i + 1], '', i + 1 === mesHoje ? 'background:#ecfdf5;' : '')).join('')}${cel(s[12], 'orcA-tot', '')}</tr>`;
 }
 // Projeção do fim do ano para o rodapé das reservas
 function _orcAHtmlInvestProjecao() {
@@ -6701,21 +6701,21 @@ function _orcAHtmlInvestProjecao() {
   if (!dez || dez.v == null) return '';
   const ganho = dez.v - hoje;
   const ehProj = dez.k === 'proj';
-  return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin-top:8px;padding:8px 10px;border-radius:10px;background:#f5f3ff;">
-    <span style="font-size:13px;font-weight:700;color:#6d28d9;">📈 Investimento acumulado em dez/${ctx.ano}${ehProj ? ' (projeção)' : ''}</span>
-    <span style="font-size:15px;font-weight:700;color:${dez.v < 0 ? '#dc2626' : '#6d28d9'};">${R$(dez.v)}${ehProj ? ` <span style="font-size:12px;font-weight:600;color:${ganho < 0 ? '#dc2626' : '#059669'};">(${ganho < 0 ? '−' : '+'}${R$(Math.abs(ganho))} sobre hoje)</span>` : ''}</span>
+  return `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline;margin-top:8px;padding:8px 10px;border-radius:10px;background:#ecfdf5;">
+    <span style="font-size:13px;font-weight:700;color:#047857;">📈 Investimento acumulado em dez/${ctx.ano}${ehProj ? ' (projeção)' : ''}</span>
+    <span style="font-size:15px;font-weight:700;color:${dez.v < 0 ? '#dc2626' : '#047857'};">${R$(dez.v)}${ehProj ? ` <span style="font-size:12px;font-weight:600;color:${ganho < 0 ? '#dc2626' : '#059669'};">(${ganho < 0 ? '−' : '+'}${R$(Math.abs(ganho))} sobre hoje)</span>` : ''}</span>
     <span style="flex-basis:100%;font-size:11px;color:#94a3b8;">${ehProj ? 'Saldo de hoje das contas de reserva e investimento + o 🎯 resultado esperado de cada mês daqui até dezembro.' : 'Saldo real no fim de dezembro.'} Mês a mês na linha 🏦 Investimento acumulado do resumo e no gráfico abaixo.</span>
   </div>`;
 }
 
 // ---------- 📊 Gráfico do Orçamento anual: receitas, despesas, resultado, investimento e categorias à escolha ----------
 const _ORCA_GRAF_FIXAS = {
-  rec: { rot: '📈 Receitas', cor: '#00b894' },
-  desp: { rot: '📉 Despesas', cor: '#f47230' },
-  res: { rot: '🎯 Resultado', cor: '#257de0' },
-  inv: { rot: '🏦 Investimento acumulado', cor: '#6a4ce2' }
+  rec: { rot: '📈 Receitas', cor: '#257de0' },
+  desp: { rot: '📉 Despesas', cor: '#ec4647' },
+  res: { rot: '🎯 Resultado', cor: '#334155' },   // linha neutra; o ponto de cada mês fica azul (+) ou vermelho (−)
+  inv: { rot: '🏦 Investimento acumulado', cor: '#008a17' }
 };
-const _ORCA_GRAF_CORES_CAT = ['#f2a600', '#ee7fac', '#008a17', '#ec4647'];   // cor fica com a categoria enquanto ela está no gráfico
+const _ORCA_GRAF_CORES_CAT = ['#f2a600', '#ee7fac', '#6a4ce2', '#f47230'];   // cor fica com a categoria enquanto ela está no gráfico
 const _ORCA_GRAF_MAX_CAT = 4;
 let orcAGraf = (() => {
   const pad = { series: ['rec', 'desp', 'inv'], cats: [], val: 'ambos', aberto: true, tabela: false };
@@ -6906,7 +6906,8 @@ function _orcAGrafDesenhar() {
       const v = l.pts[m];
       if (v == null) continue;
       const oco = l.tipo === 'plan' && val === 'ambos' || (l.tipo === 'inv' && l.k[m] === 'proj');
-      svg += `<circle cx="${x(m)}" cy="${y(v)}" r="${oco ? 3 : 3.5}" fill="${oco ? 'white' : cor}" stroke="${oco ? cor : 'white'}" stroke-width="${oco ? 1.75 : 1.5}"/>`;
+      const corP = l.s.chave === 'res' ? (v < 0 ? '#ec4647' : '#257de0') : cor;
+      svg += `<circle cx="${x(m)}" cy="${y(v)}" r="${oco ? 3 : 3.5}" fill="${oco ? 'white' : corP}" stroke="${oco ? corP : 'white'}" stroke-width="${oco ? 1.75 : 1.5}"/>`;
     }
   }
   svg += `<line id="orcA-graf-mira" x1="0" x2="0" y1="${pad.t}" y2="${H - pad.b}" stroke="#94a3b8" stroke-width="1" stroke-dasharray="3 3" style="display:none;"/>`;
@@ -7037,7 +7038,7 @@ function _orcADesenhar() {
   for (const { tipo, grupos } of blocos) {
     const idsTipo = idsTotais(tipo);
     totaisTipo[tipo] = idsTipo;
-    const corT = tipo === 'receita' ? '#059669' : '#dc2626';
+    const corT = tipo === 'receita' ? '#1d4ed8' : '#dc2626';
     grupos.filter(g => g.temFilhas).forEach(g => _orcAPais.push(g.p.id));
     const blocoFechado = !busca && orcABlocosFechados.has(tipo);
     corpo += `<tr class="orcA-bloco orcA-bloco-${tipo}" onclick="orcAAlternarBloco('${tipo}')" style="cursor:pointer;"><td class="orcA-fixa" style="color:${corT};">${blocoFechado ? '▸' : '▾'} ${tipo === 'receita' ? '📈 Receitas' : '📉 Despesas'} <button type="button" onclick="event.stopPropagation();orcAAlternarBloco('${tipo}')" style="margin-left:4px;background:white;color:#475569;border:1px solid #cbd5e1;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;cursor:pointer;">${blocoFechado ? 'mostrar' : 'recolher'}</button></td>${Array.from({ length: 12 }, (_, i) => `<td style="color:${corT};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${N(mo => somaMes(idsTipo, i + 1, mo))}</td>`).join('')}<td style="color:${corT};">${N(mo => somaAno(idsTipo, mo))}</td></tr>`;
@@ -7065,9 +7066,9 @@ function _orcADesenhar() {
   };
   const saldoAnoM = mo => { let t = 0; for (let m = 1; m <= 12; m++) t += saldoMes(m, mo); return t; };
   let saldoAno = 0;
-  const celsSaldo = Array.from({ length: 12 }, (_, i) => { const v = saldoMes(i + 1); saldoAno += v; return `<td style="color:${cmp ? '#334155' : v < 0 ? '#dc2626' : '#059669'};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${cmp ? _orcATri(mo => saldoMes(i + 1, mo)) : (_orcANum(v) || '0')}</td>`; }).join('');
+  const celsSaldo = Array.from({ length: 12 }, (_, i) => { const v = saldoMes(i + 1); saldoAno += v; return `<td style="color:${cmp ? '#334155' : v < 0 ? '#dc2626' : '#1d4ed8'};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${cmp ? _orcATri(mo => saldoMes(i + 1, mo)) : (_orcANum(v) || '0')}</td>`; }).join('');
   const rotSaldo = (orcAModo === 'plan' ? '💰 Saldo planejado' : orcAModo === 'real' ? '💰 Saldo realizado' : cmp ? '💰 Saldo do mês' : '💰 Diferença no mês') + (orcAConta ? ` · ${nomeContaCurto(orcAConta)}` : '') + (orcAPessoa ? ` · ${orcAPessoa === 'andrea' ? 'Andrea' : 'Eduardo'}` : '');
-  corpo += `<tr class="orcA-saldo"><td class="orcA-fixa">${rotSaldo}</td>${celsSaldo}<td style="color:${cmp ? '#334155' : saldoAno < 0 ? '#dc2626' : '#059669'};">${cmp ? _orcATri(saldoAnoM) : (_orcANum(saldoAno) || '0')}</td></tr>`;
+  corpo += `<tr class="orcA-saldo"><td class="orcA-fixa">${rotSaldo}</td>${celsSaldo}<td style="color:${cmp ? '#334155' : saldoAno < 0 ? '#dc2626' : '#1d4ed8'};">${cmp ? _orcATri(saldoAnoM) : (_orcANum(saldoAno) || '0')}</td></tr>`;
   if (!_orcAParcial()) corpo += _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje);
   window._orcACtx = { ano, totaisTipo, planCel, realCel, validas };
   const resumoOculto = orcAResumoOculto();
@@ -7232,7 +7233,7 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
     ? (pctAno('real') == null || pctAno('plan') == null ? null : pctAno('real') - pctAno('plan'))
     : pctDe(anoT(FP[mo].ult), anoT(FP[mo].rec));
   const fmtPct = (v, pp) => v == null ? '–' : (pp && v > 0.05 ? '+' : '') + (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + (pp ? ' p.p.' : '%');
-  const corPct = v => v == null || Math.abs(v) < 0.05 ? '#64748b' : v < 0 ? '#dc2626' : '#059669';
+  const corPct = v => v == null || Math.abs(v) < 0.05 ? '#64748b' : v < 0 ? '#dc2626' : '#1d4ed8';
   const celPct = f => orcAModo === 'cmp'
     ? `<div class="orcA-3p">${fmtPct(f('plan'))}</div><div class="orcA-3r" style="color:${corPct(f('real'))};">${fmtPct(f('real'))}</div><div class="orcA-3d" style="color:${corPct(f('dif'))};">${fmtPct(f('dif'), true)}</div>`
     : `<span style="color:${corPct(f(orcAModo))};">${fmtPct(f(orcAModo), orcAModo === 'dif')}</span>`;
@@ -7260,19 +7261,19 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
     const F = { plan: fns('plan'), real: fns('real'), dif: fns('dif') };
     const linha3 = (rot, k, cor, cls = '') => `<tr class="orcA-res ${cls}"><th class="orcA-fixa" style="color:${cor};">${rot}</th>${Array.from({ length: 12 }, (_, i) =>
       `<th style="${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}color:${cor};">${_orcATri(mo => F[mo][k](i + 1))}</th>`).join('')}<th class="orcA-tot" style="color:${cor};">${_orcATri(mo => anoT(F[mo][k]))}</th></tr>`;
-    return linha3('📈 Receitas', 'rec', '#059669') + linha3('📉 Despesas', 'desp', '#dc2626') + linhasFundos
-      + linha3('🛟 Imprevistos', 'imp', '#1d4ed8') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct + _orcAHtmlInvestLinha(mesHoje);
+    return linha3('📈 Receitas', 'rec', '#1d4ed8') + linha3('📉 Despesas', 'desp', '#dc2626') + linhasFundos
+      + linha3('🛟 Imprevistos', 'imp', '#059669') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct + _orcAHtmlInvestLinha(mesHoje);
   }
   const { rec, desp, imp, ult } = fns(orcAModo);
-  const corV = v => v < -0.004 ? '#dc2626' : '#059669';
+  const corV = v => v < -0.004 ? '#dc2626' : '#1d4ed8';
   const linha = (rot, f, cor, cls = '') => `<tr class="orcA-res ${cls}"><th class="orcA-fixa" style="color:${cor || '#475569'};">${rot}</th>${Array.from({ length: 12 }, (_, i) => {
     const m = i + 1, v = f(m);
     return `<th style="${m === mesHoje ? 'background:#eef2ff;' : ''}color:${cor || corV(v)};">${_orcANum(v) || (cor ? '' : '0')}</th>`;
   }).join('')}<th class="orcA-tot" style="color:${cor || corV(anoT(f))};">${_orcANum(anoT(f)) || (cor ? '' : '0')}</th></tr>`;
   const dif = orcAModo === 'dif';
-  return linha(dif ? '📈 Receitas ±' : '📈 Receitas', rec, dif ? null : '#059669')
+  return linha(dif ? '📈 Receitas ±' : '📈 Receitas', rec, dif ? null : '#1d4ed8')
     + linha(dif ? '📉 Despesas ±' : '📉 Despesas', desp, dif ? null : '#dc2626') + linhasFundos
-    + linha(orcAModo === 'plan' ? '🛟 Imprevistos (reserva)' : orcAModo === 'real' ? '🛟 Imprevistos' : '🛟 Imprevistos ±', imp, dif ? null : (orcAModo === 'real' ? '#ea580c' : '#1d4ed8'))
+    + linha(orcAModo === 'plan' ? '🛟 Imprevistos (reserva)' : orcAModo === 'real' ? '🛟 Imprevistos' : '🛟 Imprevistos ±', imp, dif ? null : (orcAModo === 'real' ? '#047857' : '#059669'))
     + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct + _orcAHtmlInvestLinha(mesHoje);
 }
 
@@ -7284,13 +7285,13 @@ function _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje) {
   const sobraReal = m => soma(totaisTipo.receita, m, realCel) - soma(totaisTipo.despesa, m, realCel);
   const reserva = m => imprevReserva(sobraPlan(m), pcts[m]);
   const bg = m => m === mesHoje ? 'background:#eef2ff;' : '';
-  const cor = v => v < -0.004 ? 'color:#dc2626;' : 'color:#059669;';
+  const cor = v => v < -0.004 ? 'color:#dc2626;' : 'color:#1d4ed8;';
   const linha = (rot, cel, tot, estilo = '', cls = '') => `<tr class="orcA-imprev ${cls}"><td class="orcA-fixa" style="${estilo}">${rot}</td>${Array.from({ length: 12 }, (_, i) => cel(i + 1)).join('')}<td class="orcA-tot">${tot}</td></tr>`;
   let tRes = 0, tUso = 0, tLivre = 0, tDif = 0;
   for (let m = 1; m <= 12; m++) { tRes += reserva(m); tUso += usado[m]; tLivre += sobraPlan(m) - reserva(m); tDif += reserva(m) - usado[m]; }
   const despPlan = m => soma(totaisTipo.despesa, m, planCel);
   const sug = m => imprevSugestaoPct(sobraPlan(m), despPlan(m));
-  let h = linha('🛟 Imprevistos (% da sobra)', m => `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${sug(m) ?? 'null'})" class="orcA-ed" title="Toque para definir o % de ${meses[m - 1]}" style="${bg(m)}color:#1d4ed8;font-weight:700;">${pcts[m] ? _imprevPctTxt(pcts[m]) : '<span style="color:#94a3b8;font-weight:400;">+ %</span>'}</td>`, '', 'color:#1d4ed8;', 'orcA-imprev-ini');
+  let h = linha('🛟 Imprevistos (% da sobra)', m => `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${sug(m) ?? 'null'})" class="orcA-ed" title="Toque para definir o % de ${meses[m - 1]}" style="${bg(m)}color:#059669;font-weight:700;">${pcts[m] ? _imprevPctTxt(pcts[m]) : '<span style="color:#94a3b8;font-weight:400;">+ %</span>'}</td>`, '', 'color:#059669;', 'orcA-imprev-ini');
   if (orcAModo === 'plan') {
     // Sobra que fica depois de reservar IMPREV_SUG_BASE% das despesas (em R$); tocar usa o % sugerido no modal
     const sobraSug = m => Math.round((sobraPlan(m) - imprevSugestaoValor(despPlan(m))) * 100) / 100;
@@ -7301,16 +7302,16 @@ function _orcAHtmlImprev(ano, totaisTipo, planCel, realCel, mesHoje) {
       const tip = `${meses[m - 1]}: sobra orçada ${R$(sobraPlan(m))} − reserva sugerida ${R$(v)} (${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas) = ${R$(r)}.${p == null ? ' Sem sobra orçada, não há de onde reservar.' : ` A reserva equivale a ${_imprevPctTxt(p)} da sobra. Toque para usar.`}`;
       return `<td onclick="imprevEditarPct(${ano}, ${m}, ${sobraPlan(m)}, ${p ?? 'null'})" class="orcA-ed" title="${tip}" style="${bg(m)}${cor(r)}font-style:italic;">${_orcANum(r) || '0'}</td>`;
     }, `<span style="${cor(tSobraSug)}font-style:italic;" title="Reserva sugerida no ano: ${R$(tSug)}">${_orcANum(tSobraSug) || '0'}</span>`, 'color:#64748b;font-style:italic;');
-    h += linha('🛟 Reserva imprevistos', m => `<td style="${bg(m)}color:#1d4ed8;">${_orcANum(reserva(m))}</td>`, _orcANum(tRes), 'color:#1d4ed8;font-weight:600;');
+    h += linha('🛟 Reserva imprevistos', m => `<td style="${bg(m)}color:#059669;">${_orcANum(reserva(m))}</td>`, _orcANum(tRes), 'color:#059669;font-weight:600;');
     h += linha('💵 Sobra depois da reserva', m => { const v = sobraPlan(m) - reserva(m); return `<td style="${bg(m)}${cor(v)}font-weight:700;">${_orcANum(v) || '0'}</td>`; }, `<span style="${cor(tLivre)}">${_orcANum(tLivre) || '0'}</span>`, 'font-weight:700;');
   } else if (orcAModo === 'real') {
-    h += linha('🛟 Imprevistos realizados', m => `<td style="${bg(m)}color:#ea580c;">${_orcANum(usado[m])}</td>`, _orcANum(tUso), 'color:#ea580c;font-weight:600;');
+    h += linha('🛟 Imprevistos realizados', m => `<td style="${bg(m)}color:#047857;">${_orcANum(usado[m])}</td>`, _orcANum(tUso), 'color:#047857;font-weight:600;');
     h += linha('💵 Saldo depois dos imprevistos', m => { const v = sobraReal(m) - usado[m]; return `<td style="${bg(m)}${cor(v)}font-weight:700;">${_orcANum(v) || '0'}</td>`; }, '', 'font-weight:700;');
   } else if (orcAModo === 'cmp') {
     const f3 = m => mo => mo === 'plan' ? reserva(m) : mo === 'real' ? usado[m] : reserva(m) - usado[m];
-    h += linha('🛟 Reserva / usado', m => `<td style="${bg(m)}color:#1d4ed8;">${_orcATri(f3(m))}</td>`, _orcATri(mo => mo === 'plan' ? tRes : mo === 'real' ? tUso : tDif), 'color:#1d4ed8;font-weight:600;');
+    h += linha('🛟 Reserva / usado', m => `<td style="${bg(m)}color:#059669;">${_orcATri(f3(m))}</td>`, _orcATri(mo => mo === 'plan' ? tRes : mo === 'real' ? tUso : tDif), 'color:#059669;font-weight:600;');
   } else {
-    h += linha('🛟 Reserva − imprevistos', m => { const v = reserva(m) - usado[m]; return `<td style="${bg(m)}${v ? cor(v) : ''}">${_orcANum(v)}</td>`; }, `<span style="${cor(tDif)}">${_orcANum(tDif) || '0'}</span>`, 'color:#1d4ed8;font-weight:600;');
+    h += linha('🛟 Reserva − imprevistos', m => { const v = reserva(m) - usado[m]; return `<td style="${bg(m)}${v ? cor(v) : ''}">${_orcANum(v)}</td>`; }, `<span style="${cor(tDif)}">${_orcANum(tDif) || '0'}</span>`, 'color:#059669;font-weight:600;');
   }
   return h;
 }
