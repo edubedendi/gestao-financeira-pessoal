@@ -6489,6 +6489,7 @@ async function orcIncluirTodosFixos() {
 let orcVisao = (() => { try { return localStorage.getItem('orcVisao') === 'anual' ? 'anual' : 'mensal'; } catch (e) { return 'mensal'; } })();
 let orcAModo = 'plan';            // 'plan' | 'real' | 'dif'
 let orcATodas = false;            // mostrar todas as categorias (não só as orçadas)
+let orcABusca = '';               // texto do campo 🔍 Procurar categoria
 let orcAConta = '';               // filtro por conta ('' = todas)
 let orcAAno = null;               // ano exibido na grade
 const orcAFechadas = new Set();   // categorias-pai recolhidas
@@ -6625,7 +6626,16 @@ function _orcADesenhar() {
   const planCel = (id, m) => (!orcAConta || (planConta[id]?.[m] || principalId) === orcAConta) ? (plan[id]?.[m] || 0) : 0;
   const realCel = (id, m) => orcAConta ? (realConta[orcAConta]?.[id]?.[m] || 0) : (real[id]?.[m] || 0);
   const temValor = id => { for (let m = 1; m <= 12; m++) { if (planCel(id, m) || (orcAModo !== 'plan' && realCel(id, m))) return true; } return false; };
-  const visivel = c => orcAExtras.has(c.id) || temValor(c.id) || (orcATodas && !orcAConta);
+  const busca = _semAcentoImp(orcABusca.trim());
+  const casa = c => !busca || _semAcentoImp(c.nome).includes(busca);
+  // Com busca, procura em todas as categorias (também as ainda sem valor, para poder editar)
+  const visivelSemBusca = c => orcAExtras.has(c.id) || temValor(c.id) || (orcATodas && !orcAConta);
+  const visivel = c => busca ? true : visivelSemBusca(c);
+  // Linhas que entram nos totais (saldo, resumo, imprevistos): sempre todas, a busca só filtra o que aparece
+  const idsTotais = tipo => validas.filter(c => c.tipo === tipo && !c.parent_id).flatMap(p => {
+    const filhas = validas.filter(f => f.parent_id === p.id);
+    return (filhas.length ? filhas : [p]).filter(visivelSemBusca).map(c => c.id);
+  });
   const nomeContaCurto = id => { const c = contas.find(x => x.id === id); return c ? c.nome.replace(/\s*(corrente|conta)$/i, '') : ''; };
   const contasDe = ids => { const st = new Set(); ids.forEach(id => { for (let m = 1; m <= 12; m++) if (plan[id]?.[m]) st.add(planConta[id]?.[m] || principalId); }); return [...st]; };
   const pill = txt => ` <span style="font-size:10px;font-weight:600;color:#7c3aed;background:#f5f3ff;border-radius:999px;padding:1px 6px;">🏦 ${txt}</span>`;
@@ -6654,9 +6664,10 @@ function _orcADesenhar() {
     for (const p of pais) {
       const filhas = validas.filter(c => c.parent_id === p.id).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
       const linhas = [];
-      if (!filhas.length) { if (visivel(p)) linhas.push({ id: p.id, nome: p.nome, unica: true }); }
+      if (!filhas.length) { if (visivel(p) && casa(p)) linhas.push({ id: p.id, nome: p.nome, unica: true }); }
       else {
-        filhas.filter(visivel).forEach(f => linhas.push({ id: f.id, nome: f.nome }));
+        // Nome da categoria-mãe bate → mostra todas as subcategorias dela
+        filhas.filter(f => visivel(f) && (casa(p) || casa(f))).forEach(f => linhas.push({ id: f.id, nome: f.nome }));
       }
       if (linhas.length) grupos.push({ p, linhas, temFilhas: filhas.length > 0 });
     }
@@ -6675,14 +6686,14 @@ function _orcADesenhar() {
   let corpo = '';
   const totaisTipo = {};
   for (const { tipo, grupos } of blocos) {
-    const idsTipo = grupos.flatMap(g => g.linhas.map(l => l.id));
+    const idsTipo = idsTotais(tipo);
     totaisTipo[tipo] = idsTipo;
     const corT = tipo === 'receita' ? '#059669' : '#dc2626';
     grupos.filter(g => g.temFilhas).forEach(g => _orcAPais.push(g.p.id));
-    const blocoFechado = orcABlocosFechados.has(tipo);
+    const blocoFechado = !busca && orcABlocosFechados.has(tipo);
     corpo += `<tr class="orcA-bloco" onclick="orcAAlternarBloco('${tipo}')" style="cursor:pointer;"><td class="orcA-fixa" style="color:${corT};">${blocoFechado ? '▸' : '▾'} ${tipo === 'receita' ? '📈 Receitas' : '📉 Despesas'} <button type="button" onclick="event.stopPropagation();orcAAlternarBloco('${tipo}')" style="margin-left:4px;background:white;color:#475569;border:1px solid #cbd5e1;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;cursor:pointer;">${blocoFechado ? 'mostrar' : 'recolher'}</button></td>${Array.from({ length: 12 }, (_, i) => `<td style="color:${corT};${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}">${_orcANum(somaMes(idsTipo, i + 1))}</td>`).join('')}<td style="color:${corT};">${_orcANum(somaAno(idsTipo))}</td></tr>`;
     if (blocoFechado) continue;
-    if (!grupos.length) corpo += `<tr><td class="orcA-fixa" colspan="1" style="color:#94a3b8;font-weight:400;">Nada orçado</td><td colspan="13"></td></tr>`;
+    if (!grupos.length) corpo += `<tr><td class="orcA-fixa" colspan="1" style="color:#94a3b8;font-weight:400;">${busca ? 'Nenhuma encontrada' : 'Nada orçado'}</td><td colspan="13"></td></tr>`;
     for (const g of grupos) {
       const ids = g.linhas.map(l => l.id);
       if (!g.temFilhas) {
@@ -6690,7 +6701,7 @@ function _orcADesenhar() {
         corpo += `<tr><td class="orcA-fixa orcA-hist" title="${g.p.nome} — toque para ver o histórico" onclick="orcAHistorico('${l.id}')">${g.p.icone || '📁'} ${g.p.nome}${tagConta([l.id])}</td>${Array.from({ length: 12 }, (_, i) => celEdit(l.id, i + 1)).join('')}<td class="orcA-tot" style="${corDif(somaAno([l.id]))}">${_orcANum(somaAno([l.id]))}</td></tr>`;
         continue;
       }
-      const fechada = orcAFechadas.has(g.p.id);
+      const fechada = !busca && orcAFechadas.has(g.p.id);
       corpo += `<tr class="orcA-pai" onclick="orcAAlternarPai('${g.p.id}')"><td class="orcA-fixa" title="${g.p.nome}">${fechada ? '▸' : '▾'} ${g.p.icone || '📁'} ${g.p.nome}${tagConta(ids)}</td>${Array.from({ length: 12 }, (_, i) => { const v = somaMes(ids, i + 1); return `<td style="${i + 1 === mesHoje ? 'background:#f1f5ff;' : ''}${corDif(v)}">${_orcANum(v)}</td>`; }).join('')}<td style="${corDif(somaAno(ids))}">${_orcANum(somaAno(ids))}</td></tr>`;
       if (fechada) continue;
       for (const l of g.linhas) {
@@ -6762,7 +6773,10 @@ function _orcADesenhar() {
       ${chip(orcAModo === 'plan', '📝 Planejado', "orcAModoSet('plan')")}${chip(orcAModo === 'real', '✅ Realizado', "orcAModoSet('real')")}${chip(orcAModo === 'dif', '± Diferença', "orcAModoSet('dif')")}
       ${_orcAPais.length ? (() => { const todasFechadas = _orcAPais.every(id => orcAFechadas.has(id));
         return `<button type="button" onclick="orcAAlternarTodas(${todasFechadas ? 'false' : 'true'})" style="background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;">${todasFechadas ? '⊞ Mostrar subcategorias' : '⊟ Recolher subcategorias'}</button>`; })() : ''}
-      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;margin-left:auto;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
+      <div style="position:relative;margin-left:auto;display:flex;align-items:center;">
+        <input id="orcA-busca" type="search" placeholder="🔍 Procurar categoria" value="${orcABusca.replace(/"/g, '&quot;')}" oninput="orcABuscar(this)" style="width:190px;margin:0;padding:5px 10px;font-size:12px;border:1.5px solid ${orcABusca ? '#4f46e5' : '#e2e8f0'};border-radius:999px;">
+      </div>
+      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
     </div>
     ${contasUsadas.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
       <span style="font-size:12px;color:#64748b;">🏦 Conta</span>
@@ -6777,6 +6791,15 @@ function _orcADesenhar() {
     </div>
     ${orcAConta ? '' : _orcAHtmlReservas()}
     <p style="font-size:11px;color:#94a3b8;margin:8px 2px 0;">${orcAModo === 'plan' ? 'Toque no nome da subcategoria para ver o histórico dos últimos 12 meses. Toque numa célula para definir o valor — dá para aplicar só no mês, até dezembro, no ano todo ou em meses escolhidos. Na linha 🛟 Imprevistos, defina o % da sobra de cada mês que fica reservado para gastos não previstos.' : orcAModo === 'real' ? 'Realizado = lançamentos do mês por categoria (sem holerite e sem recursos de terceiros). Os marcados 🛟 imprevisto aparecem só na linha de imprevistos, como no Orçamento mensal.' : 'Diferença: verde = melhor que o planejado (gastou menos ou recebeu mais); vermelho = pior.'}</p>`;
+}
+
+// Campo 🔍 Procurar categoria: redesenha a grade e devolve o foco ao campo
+function orcABuscar(inp) {
+  orcABusca = inp.value;
+  const pos = inp.selectionStart;
+  _orcADesenhar();
+  const n = document.getElementById('orcA-busca');
+  if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) {} }
 }
 
 // Cabeçalho fixo da grade: receitas, despesas, imprevistos e resultado esperado de cada mês
