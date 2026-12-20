@@ -6889,7 +6889,7 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
   };
   const linhasFundos = !fundos.length ? '' : [...fundos, ''].map(f => {
     const rot = f ? `💼 ${f}` : '👤 Você (resto)';
-    const tip = f ? `Receitas − despesas das categorias do fundo "${f}" (sem a reserva de imprevistos)` : 'Receitas − despesas das categorias sem fundo, como o salário (sem a reserva de imprevistos)';
+    const tip = (f ? `Receitas − despesas das categorias do fundo "${f}".` : 'Receitas − despesas das categorias sem fundo, como o salário.') + ' Somando as linhas dos fundos e tirando a reserva de imprevistos, chega-se ao Resultado.';
     const anoF = mo => { let t = 0; for (let m = 1; m <= 12; m++) t += resFundo(f, mo, m); return t; };
     const corS = v => v < -0.004 ? '#dc2626' : '#059669';
     const cel = (fm, bg) => orcAModo === 'cmp' ? `<th style="${bg}color:#334155;">${_orcATri(fm)}</th>` : (() => { const v = fm(orcAModo); return `<th style="${bg}color:${corS(v)};">${_orcANum(v) || '0'}</th>`; })();
@@ -6899,8 +6899,8 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
     const F = { plan: fns('plan'), real: fns('real'), dif: fns('dif') };
     const linha3 = (rot, k, cor, cls = '') => `<tr class="orcA-res ${cls}"><th class="orcA-fixa" style="color:${cor};">${rot}</th>${Array.from({ length: 12 }, (_, i) =>
       `<th style="${i + 1 === mesHoje ? 'background:#eef2ff;' : ''}color:${cor};">${_orcATri(mo => F[mo][k](i + 1))}</th>`).join('')}<th class="orcA-tot" style="color:${cor};">${_orcATri(mo => anoT(F[mo][k]))}</th></tr>`;
-    return linha3('📈 Receitas', 'rec', '#059669') + linha3('📉 Despesas', 'desp', '#dc2626')
-      + linha3('🛟 Imprevistos', 'imp', '#1d4ed8') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct + linhasFundos;
+    return linha3('📈 Receitas', 'rec', '#059669') + linha3('📉 Despesas', 'desp', '#dc2626') + linhasFundos
+      + linha3('🛟 Imprevistos', 'imp', '#1d4ed8') + linha3('🎯 Resultado', 'ult', '#334155', 'orcA-res-ult') + linhaPct;
   }
   const { rec, desp, imp, ult } = fns(orcAModo);
   const corV = v => v < -0.004 ? '#dc2626' : '#059669';
@@ -6910,9 +6910,9 @@ function _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje) {
   }).join('')}<th class="orcA-tot" style="color:${cor || corV(anoT(f))};">${_orcANum(anoT(f)) || (cor ? '' : '0')}</th></tr>`;
   const dif = orcAModo === 'dif';
   return linha(dif ? '📈 Receitas ±' : '📈 Receitas', rec, dif ? null : '#059669')
-    + linha(dif ? '📉 Despesas ±' : '📉 Despesas', desp, dif ? null : '#dc2626')
+    + linha(dif ? '📉 Despesas ±' : '📉 Despesas', desp, dif ? null : '#dc2626') + linhasFundos
     + linha(orcAModo === 'plan' ? '🛟 Imprevistos (reserva)' : orcAModo === 'real' ? '🛟 Imprevistos' : '🛟 Imprevistos ±', imp, dif ? null : (orcAModo === 'real' ? '#ea580c' : '#1d4ed8'))
-    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct + linhasFundos;
+    + linha(orcAModo === 'plan' ? '🎯 Resultado esperado' : orcAModo === 'real' ? '🎯 Resultado' : '🎯 Resultado ±', ult, null, 'orcA-res-ult') + linhaPct;
 }
 
 // Linhas de imprevistos no fim da grade: % por mês (editável), reserva em R$ e o que sobra depois
