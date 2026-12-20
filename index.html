@@ -10731,7 +10731,7 @@ async function exportarFaturaPDF(cartaoId, mes, ano) {
       head: [['Compra', 'Favorecido', 'Categoria', 'Parc.', 'Obs', 'Valor']],
       body: corpo.length ? corpo : [[{ content: 'Nenhum lançamento neste mês.', colSpan: 6, styles: { halign: 'center', textColor: [148, 163, 184] } }]],
       foot: corpo.length ? [[{ content: `Total (${corpo.length} ${corpo.length === 1 ? 'lançamento' : 'lançamentos'})`, colSpan: 5 }, R$(total)]] : undefined,
-      theme: 'striped', showFoot: 'lastPage',
+      theme: 'striped', showFoot: 'lastPage', rowPageBreak: 'avoid',
       styles: { fontSize: 8.5, cellPadding: 1.8, overflow: 'linebreak' },
       headStyles: { fillColor: [79, 70, 229] },
       footStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], fontStyle: 'bold' },
