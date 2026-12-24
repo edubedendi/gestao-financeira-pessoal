@@ -10654,7 +10654,7 @@ async function excluirConta() {
 let extratoContaAtual = null;
 let extratoLancCache = [];
 
-// Abre o pop-up de consulta (read-only) com o detalhe de um rateio
+// Abre o pop-up com o detalhe de um rateio; tocar numa parte abre a edição dela
 function verRateio(rateioGrupoId) {
   const membros = extratoLancCache.filter(l => l.rateio_grupo_id === rateioGrupoId);
   if (membros.length === 0) return;
@@ -10671,18 +10671,24 @@ function verRateio(rateioGrupoId) {
   <div class="card">`;
   membros.forEach(m => {
     const icone = m.categorias?.icone || (tipo === 'receita' ? '💰' : '💸');
-    h += `<div style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #f1f5f9;">
+    h += `<div onclick="editarParteRateio('${m.id}')" title="Editar esta parte" style="display:flex;align-items:center;gap:10px;padding:10px 12px;border-bottom:1px solid #f1f5f9;cursor:pointer;">
       <div style="font-size:18px;">${icone}</div>
       <div style="flex:1;min-width:0;font-size:14px;">${m.categorias?.nome || 'Sem categoria'}</div>
       <div style="font-weight:600;color:${cor};white-space:nowrap;">${prefix} ${R$(m.valor)}</div>
+      <div style="font-size:13px;">✏️</div>
     </div>`;
   });
   h += `</div>
+  <div style="font-size:12px;color:#94a3b8;padding:8px 4px 0;">Toque numa parte para editar. Mudar o valor de uma parte muda o total.</div>
   <div style="display:flex;justify-content:space-between;padding:12px 4px 0;font-size:15px;font-weight:700;">
     <span>Total</span><span style="color:${cor};">${prefix} ${R$(total)}</span>
   </div>`;
   document.getElementById('rateio-detalhe-content').innerHTML = h;
   abrirModal('modal-rateio');
+}
+function editarParteRateio(id) {
+  fecharModal('modal-rateio');
+  editarLancamento(id);
 }
 
 function _extratoOrdem() {
@@ -11138,7 +11144,7 @@ async function renderizarExtrato(opts = {}) {
               <div style="font-size:22px;">🧾</div>
               <div style="flex:1;min-width:0;">
                 <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${titulo}</div>
-                <div style="font-size:12px;color:#94a3b8;">Rateio • ${membros.length} categorias · toque para ver${confAll ? ' · conferido' : ''}</div>
+                <div style="font-size:12px;color:#94a3b8;">Rateio • ${membros.length} categorias · toque para ver e editar${confAll ? ' · conferido' : ''}</div>
               </div>
             </div>
             <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:600;color:${cor};">${prefix} ${R$(totalR)}</div>
