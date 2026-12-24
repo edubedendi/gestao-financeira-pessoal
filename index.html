@@ -2950,8 +2950,8 @@ function memorizarPadraoFavorecido(favId, catId) {
 function renderFavComboLista(id, termo = '') {
   const itens = document.getElementById(id + '-itens');
   if (!itens) return;
-  const t = (termo || '').toLowerCase().trim();
-  const arr = t ? favorecidos.filter(f => f.nome.toLowerCase().includes(t)) : favorecidos;
+  const t = _semAcentoImp(termo).trim();   // "ze" acha "Zé"
+  const arr = t ? favorecidos.filter(f => _semAcentoImp(f.nome).includes(t)) : favorecidos;
   let html = `<div class="fav-combo-item fav-combo-vazio" onclick="selecionarFavCombo('${id}','')">— Sem favorecido —</div>`;
   if (arr.length === 0) {
     html += `<div class="fav-combo-item fav-combo-vazio" style="cursor:default;">Nenhum encontrado</div>`;
@@ -2959,6 +2959,24 @@ function renderFavComboLista(id, termo = '') {
     html += arr.map(f => `<div class="fav-combo-item" onclick="selecionarFavCombo('${id}','${f.id}')">${f.icone ? f.icone + ' ' : ''}${f.nome}</div>`).join('');
   }
   itens.innerHTML = html;
+  // Não existe com esse nome: oferece cadastrar o que foi digitado (no filtro da lista não se aplica)
+  if (t.length >= 2 && id !== 'filtro-favorecido' && !favorecidos.some(f => _semAcentoImp(f.nome).trim() === t)) {
+    const novo = document.createElement('div');
+    novo.className = 'fav-combo-item';
+    novo.style.cssText = 'color:#6d28d9;font-weight:600;';
+    novo.textContent = `➕ Cadastrar "${termo.trim()}"`;
+    novo.addEventListener('click', () => cadastrarFavDaBusca(id, termo.trim()));
+    itens.appendChild(novo);
+  }
+}
+
+// Abre o cadastro com o nome pesquisado; ao salvar, o favorecido já fica escolhido no campo de origem
+function cadastrarFavDaBusca(id, nome) {
+  fecharFavCombo(id);
+  const linhaImp = /^tr-fav-(\d+)$/.exec(id);
+  if (linhaImp) abrirFavParaImport(Number(linhaImp[1]));
+  else abrirModalFavorecidoRapido();
+  document.getElementById('fav-nome').value = nome;
 }
 
 function abrirFavCombo(id) {
@@ -3050,6 +3068,7 @@ function abrirModalFavorecido(id = null) {
 async function abrirModalFavorecidoRapido() {
   // Abre o modal de favorecido a partir do modal de lançamento
   // Ao salvar, volta e popula o select automaticamente
+  window._favCallback = null;   // cadastro aberto na importação e cancelado não pode receber este
   abrirModalFavorecido(null);
   window._favModoRapido = true;
 }
@@ -3293,8 +3312,13 @@ async function criarRegraDoImport(i) {
   const desc = descEl?.dataset.desc || '';
   const catId = document.getElementById(`tr-subcat-${i}`)?.value || document.getElementById(`tr-cat-${i}`)?.value || null;
   if (!catId) { toast('Escolha a categoria antes de criar a regra', 'erro'); return; }
-  // Se uma regra já cobre este texto, sugere o padrão dela: assim a correção vale na própria regra
-  const padrao = (prompt('Aplicar esta categoria quando a descrição contiver:', regraPara(desc)?.padrao || sugerirPadrao(desc)) || '').trim().toLowerCase();
+  // Mesmo texto com números diferentes (uma conta de celular por pessoa): a regra leva o número e vale só para ela.
+  // Senão, se uma regra já cobre este texto, sugere o padrão dela: assim a correção vale na própria regra
+  const porNumero = _impTemOutraContaIgual(i);
+  const padrao = (prompt(porNumero
+    ? 'Há outras contas com este nome e número diferente. Com o número, a regra vale só para esta conta; sem o número, vale para todas:'
+    : 'Aplicar esta categoria quando a descrição contiver:',
+    porNumero ? _padraoAprendido(desc) : (regraPara(desc)?.padrao || sugerirPadrao(desc))) || '').trim().toLowerCase();
   if (!padrao) return;
   if (!regraCasa(padrao, desc) && !confirm(`O padrão "${padrao}" não casa com "${desc}" e não seria aplicado a este lançamento. Criar mesmo assim?`)) return;
   const dados = {
@@ -3315,6 +3339,15 @@ async function criarRegraDoImport(i) {
   const badge = document.getElementById(`tr-regra-${i}`);
   if (badge) badge.innerHTML = `<span style="background:#ede9fe;color:#6d28d9;border-radius:999px;padding:1px 8px;font-size:11px;">⚡ ${padrao}</span>`;
   _impAplicarRegraNasParecidas(i, padrao, existente || null);
+}
+
+// "Vivo Movel-sp-111…" e "Vivo Movel-sp-222…": mesmo texto, número longo (conta/contrato) diferente
+function _impTemOutraContaIgual(i) {
+  const partes = d => { const n = _normRegra(d); return { texto: n.replace(/\b\d{6,}\b/g, '#'), numero: (n.match(/\b\d{6,}\b/) || [''])[0] }; };
+  const t = _imp?.transacoes[i];
+  if (!t) return false;
+  const a = partes(t.descricao);
+  return !!a.numero && _imp.transacoes.some(o => { const b = partes(o.descricao); return b.texto === a.texto && b.numero && b.numero !== a.numero; });
 }
 
 // A regra recém-criada já vale para as outras linhas parecidas desta importação.
@@ -5625,7 +5658,8 @@ const _impChave = () => 'importRascunho:' + _impUsuario;
 function _impLerLinha(i) {
   const v = c => document.getElementById(`tr-${c}-${i}`)?.value || '';
   return { sel: document.getElementById(`tr-${i}`).checked, data: v('data'), tipo: v('tipo'), valor: v('valor'), cat: v('cat'), sub: v('subcat'),
-    transf: v('transf'), fav: v('fav'), grupo: v('grupo'), forma: v('forma'), obs: v('obs'), badge: document.getElementById(`tr-regra-${i}`).innerHTML };
+    transf: v('transf'), fav: v('fav'), grupo: v('grupo'), forma: v('forma'), obs: v('obs'),
+    imprev: !!document.getElementById(`tr-imprev-${i}`)?.checked, badge: document.getElementById(`tr-regra-${i}`).innerHTML };
 }
 
 // soCategorizacao: devolve só o que uma regra preenche (usado no Desfazer)
@@ -5638,6 +5672,7 @@ function _impEscreverLinha(i, l, soCategorizacao = false) {
   };
   if (!soCategorizacao) {
     document.getElementById(`tr-${i}`).checked = l.sel;
+    document.getElementById(`tr-imprev-${i}`).checked = !!l.imprev;
     por('data', l.data); por('valor', l.valor); por('obs', l.obs); por('grupo', l.grupo);
     por('tipo', l.tipo);
     atualizarCatsPorTipo(i);
@@ -5658,19 +5693,62 @@ function _impEscreverLinha(i, l, soCategorizacao = false) {
   document.getElementById(`tr-regra-${i}`).innerHTML = l.badge;
 }
 
+// O que ainda falta preencher numa linha (vazio = pronta para importar)
+function _impFaltando(l, contaId) {
+  if (l.tipo === 'transferencia') return [!contaId && 'conta do extrato', !l.transf && 'outra conta'].filter(Boolean);
+  return [!l.cat && 'categoria', l.cat && !l.sub && categorias.some(c => c.parent_id === l.cat) && 'subcategoria', !l.fav && 'favorecido'].filter(Boolean);
+}
+// Cor do quadro: verde = pronta, amarelo = falta algo, cinza = não vai ser importada
+function _impAtualizarLinha(i) {
+  const l = _impLerLinha(i), falta = _impFaltando(l, document.getElementById('import-conta').value);
+  const [borda, fundo, cor, texto] = !l.sel ? ['#cbd5e1', '#f8fafc', '#64748b', 'não vai importar']
+    : falta.length ? ['#eab308', '#fefce8', '#854d0e', 'Falta: ' + falta.join(', ')]
+    : ['#22c55e', '#f0fdf4', '#166534', '✓ Pronta'];
+  const card = document.getElementById(`tr-${i}`).closest('.card');
+  card.style.borderColor = borda;
+  card.style.background = fundo;
+  const el = document.getElementById(`tr-falta-${i}`);
+  el.style.color = cor;
+  el.textContent = texto;
+}
+function _impAtualizarLinhas() { _imp.transacoes.forEach((t, i) => _impAtualizarLinha(i)); }
+
+// Esconder as já importadas: só visual. A que você marcou para importar mesmo assim continua à vista
+let _impEsconder = (() => { try { return localStorage.getItem('importEsconderJa') === '1'; } catch (e) { return false; } })();
+function _impFiltrarImportadas() {
+  let n = 0;
+  _imp.transacoes.forEach((t, i) => {
+    const chk = document.getElementById(`tr-${i}`), ja = !!t.duplicado && !chk.checked;
+    if (ja) n++;
+    chk.closest('.card').classList.toggle('hidden', ja && _impEsconder);
+  });
+  const b = document.getElementById('import-esconder-dup');
+  b.classList.toggle('hidden', !n);
+  b.textContent = _impEsconder ? `👁 Mostrar já importadas (${n})` : `🙈 Esconder já importadas (${n})`;
+}
+function alternarImportadas() {
+  if (!_imp) return;
+  _impEsconder = !_impEsconder;
+  try { localStorage.setItem('importEsconderJa', _impEsconder ? '1' : '0'); } catch (e) {}
+  _impFiltrarImportadas();
+}
+
 // Ponto da lista: a linha no topo da janela (os avisos acima dela mudam de altura, então pixels não bastam)
 function _impPosicaoLista() {
   const topo = document.querySelector('#modal-importar .modal-box').getBoundingClientRect().top;
   for (let i = 0; i < _imp.transacoes.length; i++) {
-    const c = document.getElementById(`tr-${i}`).closest('.card').getBoundingClientRect();
-    if (c.bottom > topo + 60) return i === 0 && c.top > topo + 60 ? null : { linha: i, dy: c.top - topo };
+    const card = document.getElementById(`tr-${i}`).closest('.card');
+    if (card.classList.contains('hidden')) continue;
+    const c = card.getBoundingClientRect();
+    if (c.bottom > topo + 100) return c.top > topo + 300 ? null : { linha: i, dy: c.top - topo };
   }
   return null;
 }
 function _impIrParaPosicao(pos) {
   const box = document.querySelector('#modal-importar .modal-box');
   box.scrollTop = 0;
-  const card = pos && document.getElementById(`tr-${pos.linha}`)?.closest('.card');
+  let card = pos && document.getElementById(`tr-${pos.linha}`)?.closest('.card');
+  while (card && card.classList.contains('hidden')) card = card.nextElementSibling?.closest('.card');   // já importada, escondida
   if (card) box.scrollTop = card.getBoundingClientRect().top - box.getBoundingClientRect().top - pos.dy;
 }
 
@@ -5683,6 +5761,7 @@ function _impSalvar() {
     manuais: [..._imp.manuais], histPendente: _imp.histPendente, scroll: _imp.scroll,
     linhas: _imp.transacoes.map((t, i) => _impLerLinha(i))
   };
+  _impAtualizarLinhas();
   try { localStorage.setItem(_impChave(), JSON.stringify(_impRascunho)); }
   catch (e) {
     if (!_impFalhaAvisada) toast('Não deu para guardar o rascunho neste aparelho: não feche o app antes de importar', 'erro');
@@ -5738,8 +5817,9 @@ function _impAtualizarTela() {
   document.getElementById('barra-importacao').classList.toggle('hidden', !barra);
   document.body.classList.toggle('com-importacao', barra);
   if (barra) {
-    const n = _impRascunho.linhas.length, sem = _impRascunho.linhas.filter(l => l.sel && l.tipo !== 'transferencia' && !l.cat).length;
-    document.getElementById('barra-importacao-info').textContent = `${n} ${n === 1 ? 'transação' : 'transações'}${sem ? ` · ${sem} sem categoria` : ''}`;
+    const n = _impRascunho.linhas.length, sem = _impRascunho.linhas.filter(l => l.sel && _impFaltando(l, _impRascunho.contaId).length).length;
+    const parou = _impRascunho.scroll ? `parou na ${_impRascunho.scroll.linha + 1} de ${n}` : `${n} ${n === 1 ? 'transação' : 'transações'}`;
+    document.getElementById('barra-importacao-info').textContent = `${parou}${sem ? ` · ${sem} a completar` : ''}`;
   }
 }
 
@@ -5788,6 +5868,7 @@ function _impReconferir() {
       if (dup) novos++;
     });
     _impTextoDuplicados();
+    _impFiltrarImportadas();
     _impSalvar();
     if (novos) toast(`${novos} ${novos === 1 ? 'já está' : 'já estão'} no app e ${novos === 1 ? 'veio desmarcada' : 'vieram desmarcadas'}`, 'ok');
     if (imp.meta) await _conferirSaldoImportacao(imp.transacoes);
@@ -5809,11 +5890,15 @@ function _impMarcarManual(i) {
   const transf = document.getElementById(`tr-tipo-${i}`).value === 'transferencia';
   document.getElementById(`tr-regra-${i}`).innerHTML = `<span style="background:#dcfce7;color:#166534;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px;">✍️ ajustado por você</span>`
     + (transf ? '' : `<button type="button" onclick="criarRegraDoImport(${i})" style="background:none;border:none;color:#6d28d9;font-size:11px;cursor:pointer;padding:0;">⚡ Criar regra</button>`);
+  _impAtualizarLinha(i);
   _impSalvarLogo();
 }
 document.getElementById('extrato-resultado').addEventListener('change', e => {
   const m = /^tr-(tipo|cat|subcat|transf|forma)-(\d+)$/.exec(e.target.id || '');
-  if (m) _impMarcarManual(Number(m[2])); else _impSalvarLogo();
+  if (m) { _impMarcarManual(Number(m[2])); return; }
+  const chk = /^tr-(\d+)$/.exec(e.target.id || '');
+  if (chk && _imp) _impAtualizarLinha(Number(chk[1]));
+  _impSalvarLogo();
 });
 document.getElementById('extrato-resultado').addEventListener('input', _impSalvarLogo);
 window.addEventListener('pagehide', () => { if (_imp) _impSalvar(); });
@@ -5823,6 +5908,11 @@ function atualizarCatsPorTipo(i) {
   const tipo = document.getElementById(`tr-tipo-${i}`).value;
   const sel = document.getElementById(`tr-cat-${i}`);
   if (!sel) return;
+  // Transferência entre contas não tem favorecido, grupo nem forma de pagamento; imprevisto é só de despesa.
+  // Os campos só somem: voltando o tipo, o que estava preenchido continua lá
+  ['fav', 'grupo', 'forma'].forEach(c => { const b = document.getElementById(`tr-${c}-bloco-${i}`); if (b) b.style.display = tipo === 'transferencia' ? 'none' : (c === 'forma' ? '' : 'flex'); });
+  const blocoImprev = document.getElementById(`tr-imprev-bloco-${i}`);
+  if (blocoImprev) blocoImprev.style.display = tipo === 'despesa' ? '' : 'none';
   // Transferência: escolhe a outra conta; categoria não se aplica
   const tg = document.getElementById(`tr-transf-group-${i}`);
   if (tg) {
@@ -5836,6 +5926,8 @@ function atualizarCatsPorTipo(i) {
       document.getElementById(`tr-transf-${i}`).innerHTML = opc.map(c => `<option value="${c.id}">${sentido === 'despesa' ? 'Para' : 'De'}: 🏦 ${c.nome}</option>`).join('');
       const subGroup = document.getElementById(`tr-subcat-group-${i}`);
       if (subGroup) subGroup.style.display = 'none';
+      const subBtn = document.getElementById(`tr-subcat-btn-${i}`);
+      if (subBtn) subBtn.style.display = 'none';
       return;
     }
   }
@@ -6318,11 +6410,16 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
   const qtdDup = transacoes.filter(t => t.duplicado).length;
   let html = `<div style="font-size:14px;font-weight:600;margin-bottom:4px;">${transacoes.length} transações identificadas</div>
     <div id="extrato-qtd-dup" style="font-size:12px;color:#b45309;margin-bottom:10px;">${qtdDup ? `${qtdDup} já estavam no app (mesma data e valor) e vieram desmarcadas.` : ''}</div>
+    <button type="button" id="import-esconder-dup" class="hidden" onclick="alternarImportadas()" style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;color:#4338ca;margin-bottom:12px;"></button>
     <div id="extrato-conferencia-saldo"></div>`;
   transacoes.forEach((t, i) => {
     const formaAuto = t.forma || detectarForma(t.descricao || '');
     html += `
-      <div class="card" style="padding:12px;margin-bottom:8px;">
+      <div class="card" style="padding:12px;margin-bottom:8px;border:1px solid #e2e8f0;border-left-width:5px;">
+        <div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;margin-bottom:6px;">
+          <span style="font-weight:700;color:#475569;">${i + 1} <span style="font-weight:400;color:#64748b;">de ${transacoes.length}</span></span>
+          <span id="tr-falta-${i}" style="text-align:right;"></span>
+        </div>
         <div style="display:flex;align-items:start;gap:10px;">
           <input type="checkbox" id="tr-${i}" data-sentido="${t.tipo}" ${t.selecionado === false ? '' : 'checked'} style="width:auto;margin-top:2px;" />
           <div style="flex:1;">
@@ -6359,7 +6456,7 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
             <div id="tr-subcat-btn-${i}" style="display:none;margin-top:4px;">
               <button type="button" onclick="abrirSubcatParaImport(${i})" style="font-size:12px;color:#6d28d9;background:none;border:none;cursor:pointer;padding:0;">+ Nova subcategoria</button>
             </div>
-            <div style="margin-top:6px;display:flex;gap:4px;">
+            <div id="tr-fav-bloco-${i}" style="margin-top:6px;display:flex;gap:4px;">
               <div class="fav-combo" style="flex:1;">
                 <div class="fav-combo-trigger" id="tr-fav-${i}-trigger" onclick="abrirFavCombo('tr-fav-${i}')" style="font-size:12px;padding:4px 8px;">
                   <span id="tr-fav-${i}-label" class="fav-combo-label fav-combo-ph" data-ph="Favorecido (opcional)">Favorecido (opcional)</span>
@@ -6373,20 +6470,24 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
               </div>
               <button type="button" onclick="abrirFavParaImport(${i})" style="padding:4px 8px;background:#ede9fe;color:#6d28d9;border:none;border-radius:6px;font-size:14px;cursor:pointer;" title="Novo favorecido">+</button>
             </div>
-            <div style="margin-top:6px;display:flex;gap:4px;">
+            <div id="tr-grupo-bloco-${i}" style="margin-top:6px;display:flex;gap:4px;">
               <select id="tr-grupo-${i}" style="font-size:12px;padding:4px 8px;flex:1;">
                 <option value="">Sem grupo</option>
                 ${grupos.map(g => `<option value="${g.id}">${g.icone || '🎯'} ${g.nome}</option>`).join('')}
               </select>
               <button type="button" onclick="abrirGrupoParaImport(${i})" style="padding:4px 8px;background:#ede9fe;color:#6d28d9;border:none;border-radius:6px;font-size:14px;cursor:pointer;" title="Novo grupo">+</button>
             </div>
-            <div style="margin-top:6px;">
+            <div id="tr-forma-bloco-${i}" style="margin-top:6px;">
               <select id="tr-forma-${i}" style="font-size:12px;padding:4px 8px;width:100%;">
                 <option value="dinheiro" ${formaAuto==='dinheiro'?'selected':''}>💵 Dinheiro</option>
                 <option value="debito" ${formaAuto==='debito'?'selected':''}>💳 Débito</option>
                 <option value="pix" ${formaAuto==='pix'?'selected':''}>📱 PIX</option>
                 <option value="cartao" ${formaAuto==='cartao'?'selected':''}>💳 Crédito</option>
               </select>
+            </div>
+            <div id="tr-imprev-bloco-${i}" style="margin-top:6px;${t.tipo === 'despesa' ? '' : 'display:none;'}">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#1d4ed8;margin:0;cursor:pointer;" title="Despesa não prevista: consome a reserva de imprevistos, não o orçamento da categoria">
+                <input type="checkbox" id="tr-imprev-${i}" style="width:auto;margin:0;accent-color:#2563eb;" /> 🛟 Imprevisto (despesa não prevista)</label>
             </div>
             <div style="margin-top:6px;">
               <textarea id="tr-obs-${i}" rows="2" placeholder="Nota (opcional)..." style="font-size:12px;padding:4px 8px;width:100%;box-sizing:border-box;resize:vertical;">${(t.nota || '').replace(/</g, '&lt;')}</textarea>
@@ -6404,6 +6505,8 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
   const imp = _imp = { transacoes, meta: transacoes.meta || null, manuais: new Set(rascunho?.manuais || []),
     histPendente: rascunho ? rascunho.histPendente : true, scroll: rascunho?.scroll || null, desfazer: null };
   if (rascunho) {
+    _impAtualizarLinhas();
+    _impFiltrarImportadas();
     _impAtualizarTela();
     if (!imp.histPendente) return;
   }
@@ -6412,6 +6515,7 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
   if (!rascunho) {
     transacoes.forEach((t, i) => { aplicarRegraNaLinha(i, t.descricao); aplicarFavorecidoNaLinha(i, t.descricao); });
     if (transacoes.meta) _conferirSaldoImportacao(transacoes);
+    _impFiltrarImportadas();
     _impSalvar();
   }
   const casadas = transacoes.filter(t => regraPara(t.descricao)).length;
@@ -6441,7 +6545,7 @@ async function _ligarRecorrenciasNaImportacao(inserts) {
     const pend = (await recorrenciasPendentes(ano, mes)).filter(p => !p.r.cartao_id);
     const usadas = new Set();
     for (const l of porMes[ym]) {
-      if (l.recorrencia_id || l.cartao_id) continue;
+      if (l.recorrencia_id || l.cartao_id || l.imprevisto) continue;   // imprevisto não é a conta fixa do mês
       const cands = pend.filter(p => !usadas.has(p.r.id) && p.r.tipo === l.tipo &&
         (!p.r.conta_id || !l.conta_id || p.r.conta_id === l.conta_id) && (
           (l.favorecido_id && p.r.favorecido_id === l.favorecido_id && Math.abs(l.valor - p.valor) <= Math.max(5, p.valor * 0.5)) ||
@@ -6484,8 +6588,8 @@ async function confirmarImportacao(total) {
       const obsT = '__transf__' + [notaT, descBanco ? 'banco: ' + descBanco : ''].filter(Boolean).map(x => ' · ' + x).join('');
       const g = crypto.randomUUID();
       transfs.push(
-        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: v, conta_id: origem, descricao: `Transferência para ${_nomeConta(destino)}`, observacao: obsT, forma_pagamento: 'pix' },
-        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: -v, conta_id: destino, descricao: `Transferência de ${_nomeConta(origem)}`, observacao: obsT, forma_pagamento: 'pix' });
+        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: v, conta_id: origem, descricao: `Transferência para ${_nomeConta(destino)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false },
+        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: -v, conta_id: destino, descricao: `Transferência de ${_nomeConta(origem)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false });
       continue;
     }
     const favNome = favId ? (favorecidos.find(f => f.id === favId)?.nome || '') : '';
@@ -6509,7 +6613,8 @@ async function confirmarImportacao(total) {
       grupo_id: grupoId,
       conta_id: contaIdImport,
       forma_pagamento: forma,
-      observacao: obs
+      observacao: obs,
+      imprevisto: tipo === 'despesa' && !!document.getElementById(`tr-imprev-${i}`)?.checked
     });
   }
   if (inserts.length === 0 && transfs.length === 0) { toast('Nenhuma transação selecionada', 'erro'); return; }
@@ -12606,6 +12711,7 @@ function abrirModalSubcategoriaRapido() {
 
 // Abre modal de novo favorecido a partir de um card de importação
 function abrirFavParaImport(i) {
+  window._favModoRapido = false;
   window._favCallback = async (novoId) => {
     await carregarFavorecidos();
     setFavCombo(`tr-fav-${i}`, novoId);
