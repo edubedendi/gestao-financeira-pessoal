@@ -402,7 +402,8 @@
       <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-barras"></div>
       <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-desempenho"></div>
       <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-naoorcado"></div>
-      <div class="card" style="padding:16px;" id="rel-resumo-top"></div>
+      <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-top"></div>
+      <div id="rel-resumo-conta" style="scroll-margin-top:84px;"></div>
     </div>
 
     <!-- ABA DESPESAS / RECEITAS -->
@@ -4137,7 +4138,7 @@ async function renderizarDashboard() {
       </div>`;
   }
 
-  // Situação do mês (conta principal), mesmo cálculo do Extrato
+  // Situação do mês (conta principal), mesmo cálculo do Relatório
   let htmlSituacao = '';
   try {
     if (!contas.length) await carregarContas();
@@ -9567,7 +9568,35 @@ function _renderizarDesempenhoOrcado(orcPorCat, realPorCat) {
     ${totNaoDesp > 0 ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">💡 Categorias que se repetem aqui todo mês são candidatas a ganhar orçamento próprio.</div>` : ''}`;
 }
 
+// Quadro "Resultado (previsto) do mês" de uma conta, no fim do Resumo
+let relResConta = null;       // conta escolhida (padrão: a principal)
+let _relResRolar = false;     // veio do Início: rola até o quadro quando ele ficar pronto
+let _relResPedido = 0;
+async function _renderizarResultadoConta() {
+  const el = document.getElementById('rel-resumo-conta');
+  if (!el) return;
+  const pedido = ++_relResPedido;
+  if (!contas.length) await carregarContas();
+  const ativas = contas.filter(c => c.ativo !== false);
+  const conta = contas.find(c => c.id === relResConta) || contas.find(c => c.id === idContaPrincipal()) || ativas[0];
+  if (!conta) { el.innerHTML = ''; return; }
+  let html;
+  try {
+    const f = await calcularFluxoMes(conta, { mes: relMes, ano: relAno });
+    html = htmlCardFluxo(f, ativas.some(c => c.id === conta.id) ? ativas : [conta, ...ativas]);
+  } catch (e) {
+    console.error('Resultado da conta:', e);
+    html = '<div class="card" style="padding:16px;font-size:13px;color:#dc2626;">Não foi possível calcular o resultado da conta.</div>';
+  }
+  if (pedido !== _relResPedido) return;   // trocou de mês ou de conta enquanto carregava
+  el.innerHTML = html;
+  if (_relResRolar) { _relResRolar = false; el.scrollIntoView({ block: 'start' }); }
+}
+
+function relResSelecionarConta(id) { relResConta = id; _renderizarResultadoConta(); }
+
 function _renderizarRelatorioResumo() {
+  _renderizarResultadoConta();
   const orcPorCat  = window._relOrcPorCat  || {};
   const realPorCat = window._relRealPorCat || {};
 
@@ -10315,12 +10344,17 @@ async function renderizarExtrato(opts = {}) {
   const pctConf = qtdTotal > 0 ? Math.round(qtdConf / qtdTotal * 100) : 0;
   const valorFaltante = lancamentos.filter(l => !l.conciliado).reduce((s, l) => s + Math.abs(Number(l.valor)), 0);
 
-  // Fluxo do mês e previsão de saldo (mesmo cálculo usado na tela de Início)
-  let htmlPrevisao = '';
-  try {
-    const fluxo = await calcularFluxoMes(conta, { lancamentos, saldoAnteriorMes, inicioMes, fimMes });
-    htmlPrevisao = htmlCardFluxo(fluxo);
-  } catch (e) { console.error('Previsão:', e); htmlPrevisao = ''; }
+  // Saldo no fim do mês: no mês atual é a previsão (mesmo cálculo do Início e do Relatório);
+  // nos encerrados é o saldo real e nos futuros só considera o que já foi lançado.
+  const _agora = new Date();
+  const _difMes = (anoAtual * 12 + mesAtual) - (_agora.getFullYear() * 12 + _agora.getMonth() + 1);
+  let saldoFim = saldoFinal, rotFim = _difMes < 0 ? 'Saldo no fim do mês' : 'Saldo no fim do mês (só o já lançado)';
+  if (_difMes === 0) {
+    try {
+      saldoFim = (await calcularFluxoMes(conta, { lancamentos, saldoAnteriorMes, inicioMes, fimMes })).saldoPrevisto;
+      rotFim = `Saldo em ${fimMes.slice(8)}/${mesStr} (previsto)`;
+    } catch (e) { console.error('Previsão:', e); }
+  }
 
   const grupos = {};
   lancamentos.forEach(l => {
@@ -10343,38 +10377,24 @@ async function renderizarExtrato(opts = {}) {
     </div>` : '';
   // Faixa de conferência: cada dia com lançamento, colorido pela situação; toque filtra o dia
   const _stDia = d => { const n = grupos[d].length, c = grupos[d].filter(l => l.conciliado).length; return c === n ? 'ok' : c > 0 ? 'parcial' : 'nada'; };
-  const diasPend = diasMes.filter(d => _stDia(d) !== 'ok');
   const _corDia = { ok: ['#d1fae5', '#065f46'], parcial: ['#fef3c7', '#92400e'], nada: ['#fee2e2', '#991b1b'] };
   const htmlConferencia = diasMes.length ? `
     <div class="card" id="extrato-conferencia" style="padding:10px 12px;margin-bottom:12px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
         <span style="font-size:13px;font-weight:700;color:#374151;">🗓️ Conferência do mês</span>
-        <span style="font-size:12px;font-weight:600;color:${diasPend.length ? '#b45309' : '#059669'};">${diasPend.length ? `${diasPend.length} ${diasPend.length === 1 ? 'dia falta' : 'dias faltam'} conferir` : '✅ tudo conferido'}</span>
+        <span style="font-size:12px;font-weight:600;color:${qtdConf < qtdTotal ? '#b45309' : '#059669'};">${qtdConf < qtdTotal ? `${qtdConf} de ${qtdTotal} conferidos` : '✅ tudo conferido'}</span>
+      </div>
+      <div style="height:8px;background:#f1f5f9;border-radius:999px;overflow:hidden;margin-bottom:8px;">
+        <div style="height:100%;width:${pctConf}%;background:#059669;border-radius:999px;transition:width .2s;"></div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:5px;">
         ${diasMes.map(d => { const st = _stDia(d), [bg, fg] = _corDia[st];
           return `<button type="button" onclick="filtrarDiaExtrato('${d === diaFiltro ? '' : d}')" title="${st === 'ok' ? 'Conferido' : st === 'parcial' ? 'Parte conferida' : 'A conferir'}" style="min-width:34px;padding:5px 0;border-radius:8px;border:2px solid ${d === diaFiltro ? '#4f46e5' : 'transparent'};background:${bg};color:${fg};font-size:12px;font-weight:700;cursor:pointer;">${d.slice(8, 10)}</button>`; }).join('')}
       </div>
-      <div style="font-size:11px;color:#94a3b8;margin-top:6px;">🟩 conferido · 🟨 parte conferida · 🟥 a conferir — toque num dia para ver só ele</div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:6px;">${valorFaltante > 0 ? `Faltam ${R$(valorFaltante)} a conferir. ` : ''}${diaFiltro
+        ? `Mostrando só o dia ${diaFiltro.slice(8)}/${diaFiltro.slice(5, 7)}. <a href="#" onclick="event.preventDefault();filtrarDiaExtrato('')" style="color:#4f46e5;font-weight:600;">Ver todos os dias</a>`
+        : 'Toque num dia para ver só ele.'}</div>
     </div>` : '';
-  const htmlFiltroDia = htmlOrdem + (diasMes.length > 1 ? `
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
-      <span style="font-size:13px;color:#64748b;white-space:nowrap;">📅 Dia</span>
-      <select onchange="filtrarDiaExtrato(this.value)" style="flex:1;margin:0;">
-        <option value="">Todos os dias (${diasMes.length}) · ${diasMes.filter(d => grupos[d].every(l => l.conciliado)).length} conferidos</option>
-        ${diasMes.slice().reverse().map(d => {
-          const dt = new Date(d + 'T12:00:00');
-          const sem = dt.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
-          const n = grupos[d].length;
-          const nConf = grupos[d].filter(l => l.conciliado).length;
-          // ✅ dia todo conferido · 🟡 parte conferida · ⬜ nada conferido
-          const st = nConf === n ? '✅' : nConf > 0 ? '🟡' : '⬜';
-          const det = nConf === n ? 'conferido' : nConf > 0 ? `${nConf} de ${n} conferidos` : `${n} ${n === 1 ? 'lançamento' : 'lançamentos'} a conferir`;
-          return `<option value="${d}" ${d === diaFiltro ? 'selected' : ''}>${st} ${d.slice(8,10)}/${d.slice(5,7)} · ${sem} · ${det}</option>`;
-        }).join('')}
-      </select>
-    </div>` : '') + htmlConferencia;
-
   if (lancamentos.length === 0) {
     htmlLanc = `<div style="text-align:center;padding:40px;color:#94a3b8;">
       <div style="font-size:40px;margin-bottom:12px;">📋</div>
@@ -10473,44 +10493,22 @@ async function renderizarExtrato(opts = {}) {
   }
 
   el.innerHTML = `
-    <div class="card" style="padding:16px;margin-bottom:14px;">
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;">
+    <div class="card" id="extrato-saldos" style="padding:14px 16px;margin-bottom:14px;">
+      <div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:10px;">🏦 ${conta.nome} · ${meses[mesAtual-1]}</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;">
         <div>
-          <div style="font-size:11px;color:#64748b;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;">Receitas</div>
-          <div style="font-weight:700;font-size:16px;color:#059669;">${R$(receitasMes)}</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:2px;">${_difMes === 0 ? 'Saldo no início do mês atual' : 'Saldo no início do mês'}</div>
+          <div style="font-weight:700;font-size:18px;color:${saldoAnteriorMes>=0?'#059669':'#dc2626'};">${R$(saldoAnteriorMes)}</div>
         </div>
-        <div>
-          <div style="font-size:11px;color:#64748b;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;">Despesas</div>
-          <div style="font-weight:700;font-size:16px;color:#dc2626;">${R$(despesasMes)}</div>
+        <div style="text-align:right;">
+          <div style="font-size:12px;color:#64748b;margin-bottom:2px;">${rotFim}</div>
+          <div style="font-weight:700;font-size:18px;color:${saldoFim>=0?'#059669':'#dc2626'};">${R$(saldoFim)}</div>
         </div>
-        <div>
-          <div style="font-size:11px;color:#64748b;margin-bottom:4px;text-transform:uppercase;letter-spacing:.5px;">Saldo lançado</div>
-          <div style="font-weight:700;font-size:16px;color:${saldoFinal>=0?'#059669':'#dc2626'};">${R$(saldoFinal)}</div>
-        </div>
-      </div>
-      <div style="margin-top:10px;border-top:1px solid #f1f5f9;padding-top:10px;font-size:12px;color:#94a3b8;text-align:center;">
-        Saldo anterior ao mês: ${R$(saldoAnteriorMes)}
       </div>
     </div>
-    <div style="display:flex;gap:8px;margin-bottom:14px;flex-wrap:wrap;">
-      <button type="button" onclick="abrirTransferencia({ origem: '${conta.id}' })" style="flex:1;min-width:140px;background:#f5f3ff;color:#6d28d9;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;">↔ Transferir</button>
-      ${(conta.tipo === 'investimento' || conta.tipo === 'poupanca') ? `<button type="button" onclick="abrirAtualizarSaldo('${conta.id}')" style="flex:1;min-width:140px;background:#ecfdf5;color:#047857;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;">📈 Atualizar saldo</button>` : ''}
-    </div>
-    ${htmlPrevisao}
-    ${qtdTotal > 0 ? `
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <span style="font-size:13px;color:#64748b;">Conferência de ${meses[mesAtual-1]}</span>
-        <span style="font-size:13px;font-weight:700;color:${qtdConf===qtdTotal?'#059669':'#64748b'};">${qtdConf} de ${qtdTotal} conferidos</span>
-      </div>
-      <div style="height:8px;background:#f1f5f9;border-radius:999px;overflow:hidden;">
-        <div style="height:100%;width:${pctConf}%;background:#059669;border-radius:999px;transition:width .2s;"></div>
-      </div>
-      ${valorFaltante > 0
-        ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">Faltam ${R$(valorFaltante)} a conferir</div>`
-        : `<div style="font-size:12px;color:#059669;margin-top:6px;">Tudo conferido! ✓</div>`}
-    </div>` : ''}
-    ${htmlFiltroDia}
+    ${(conta.tipo === 'investimento' || conta.tipo === 'poupanca') ? `<button type="button" onclick="abrirAtualizarSaldo('${conta.id}')" style="width:100%;margin-bottom:14px;background:#ecfdf5;color:#047857;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;">📈 Atualizar saldo</button>` : ''}
+    ${htmlConferencia}
+    ${htmlOrdem}
     <div id="extrato-lancs">${htmlLanc}</div>`;
 
   // Volta para onde o usuário estava antes da atualização
@@ -10530,9 +10528,10 @@ function idContaPrincipal() {
 }
 
 async function calcularFluxoMes(conta, pre = {}) {
-  const mesStr = String(mesAtual).padStart(2, '0');
-  const inicioMes = pre.inicioMes || `${anoAtual}-${mesStr}-01`;
-  const fimMes = pre.fimMes || `${anoAtual}-${mesStr}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2, '0')}`;
+  const mes = pre.mes || mesAtual, ano = pre.ano || anoAtual;
+  const mesStr = String(mes).padStart(2, '0');
+  const inicioMes = pre.inicioMes || `${ano}-${mesStr}-01`;
+  const fimMes = pre.fimMes || `${ano}-${mesStr}-${String(ultimoDiaDoMes(ano, mes)).padStart(2, '0')}`;
   let lancamentos = pre.lancamentos, saldoAnteriorMes = pre.saldoAnteriorMes;
   if (!lancamentos) {
     const [{ data: lm }, { data: la }] = await Promise.all([
@@ -10548,7 +10547,7 @@ async function calcularFluxoMes(conta, pre = {}) {
   const _hj = new Date();
   const hojeStr = `${_hj.getFullYear()}-${String(_hj.getMonth()+1).padStart(2,'0')}-${String(_hj.getDate()).padStart(2,'0')}`;
   const refHoje = _hj.getFullYear() * 100 + (_hj.getMonth() + 1);
-  const refMes = anoAtual * 100 + mesAtual;
+  const refMes = ano * 100 + mes;
   const mesPassado = refMes < refHoje, mesCorrente = refMes === refHoje, mesFuturo = refMes > refHoje;
   const contaPrincipalId = idContaPrincipal();
   const ehPrincipal = conta.id === contaPrincipalId;
@@ -10579,7 +10578,7 @@ async function calcularFluxoMes(conta, pre = {}) {
         .eq('tipo', 'despesa').in('cartao_id', cartoesConta.map(c => c.id))
         .gte('data', inicioMes).lte('data', fimMes);
       const pagos = lancamentos.filter(l => l.observacao === '__pgtofatura__');
-      const refFatura = `(${meses[mesAtual-1]}/${anoAtual})`;
+      const refFatura = `(${meses[mes-1]}/${ano})`;
       for (const c of cartoesConta) {
         const total = (fat || []).filter(x => x.cartao_id === c.id).reduce((t, x) => t + Number(x.valor), 0);
         if (total <= 0) continue;
@@ -10593,7 +10592,7 @@ async function calcularFluxoMes(conta, pre = {}) {
   const recOrcPrev = [], despOrcPrev = [];
   if (!mesPassado) {
     const [{ data: orc }, { data: lancTodos }] = await Promise.all([
-      sb.from('orcamento').select('categoria_id, valor_planejado, conta_id').eq('mes', mesAtual).eq('ano', anoAtual),
+      sb.from('orcamento').select('categoria_id, valor_planejado, conta_id').eq('mes', mes).eq('ano', ano),
       sb.from('lancamentos').select('valor, categoria_id, observacao').gte('data', inicioMes).lte('data', fimMes)
     ]);
     const holIds = idsCategoriasHolerite();
@@ -10625,7 +10624,7 @@ async function calcularFluxoMes(conta, pre = {}) {
   const saldoPrevisto = saldoAnteriorMes + resultado + tercLiq + transfLiq;
   const colchao = Number(conta.colchao_minimo || 0);
 
-  const f = { conta, ent, sai, resultado, saldoAnteriorMes, saldoPrevisto, colchao, tercLiq, temTerceiros: terc.length > 0, transfLiq, temTransf: transfs.length > 0,
+  const f = { conta, mes, ano, ent, sai, resultado, saldoAnteriorMes, saldoPrevisto, colchao, tercLiq, temTerceiros: terc.length > 0, transfLiq, temTransf: transfs.length > 0,
               faturasPrev, recOrcPrev, despOrcPrev, mesPassado, mesCorrente, mesFuturo };
   f.selo = seloSituacao(f);
   return f;
@@ -10677,12 +10676,12 @@ async function htmlCardProjecaoContas() {
         <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;text-align:right;">Hoje</div>
         <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;text-align:right;">${rotProj}</div>
         ${linhas.map(l => `
-          <div onclick="abrirFluxoNoExtrato('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;display:flex;align-items:center;gap:6px;min-width:0;">
+          <div onclick="abrirResultadoNoRelatorio('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;display:flex;align-items:center;gap:6px;min-width:0;">
             <span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:${l.f.selo.cor};" title="${l.f.selo.rotulo}"></span>
             <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:#374151;">${nome(l.c.nome)}</span>
           </div>
-          <div onclick="abrirFluxoNoExtrato('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;color:${cor(l.hoje)};white-space:nowrap;">${R$(l.hoje || 0)}</div>
-          <div onclick="abrirFluxoNoExtrato('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;font-weight:700;color:${cor(l.f.saldoPrevisto)};white-space:nowrap;">${mesFuturo ? '—' : R$(l.f.saldoPrevisto)}</div>`).join('')}
+          <div onclick="abrirResultadoNoRelatorio('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;color:${cor(l.hoje)};white-space:nowrap;">${R$(l.hoje || 0)}</div>
+          <div onclick="abrirResultadoNoRelatorio('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;font-weight:700;color:${cor(l.f.saldoPrevisto)};white-space:nowrap;">${mesFuturo ? '—' : R$(l.f.saldoPrevisto)}</div>`).join('')}
         <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;font-weight:800;">Total</div>
         <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;text-align:right;font-weight:800;color:${cor(totHoje)};white-space:nowrap;">${R$(totHoje)}</div>
         <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;text-align:right;font-weight:800;color:${cor(totProj)};white-space:nowrap;">${mesFuturo ? '—' : R$(totProj)}</div>
@@ -10695,10 +10694,12 @@ function _pillSelo(sel) {
   return `<span style="background:${sel.fundo};color:${sel.cor};border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;white-space:nowrap;">${sel.icone} ${sel.rotulo}</span>`;
 }
 
-// Card completo (Extrato)
-function htmlCardFluxo(f) {
+// Card completo (Relatório › Resumo)
+function htmlCardFluxo(f, listaContas = []) {
   const sinal = v => (v >= 0 ? '+ ' : '− ') + R$(Math.abs(v));
-  const corRes = f.resultado >= 0 ? '#059669' : '#dc2626';
+  const corVal = v => v >= 0 ? '#059669' : '#dc2626';
+  const nomeMes = meses[f.mes - 1];
+  const rotRes = rotuloResultado(f);
   const partes = (x) => {
     const p = [];
     p.push(`realizado ${R$(x.real)}`);
@@ -10707,59 +10708,53 @@ function htmlCardFluxo(f) {
     return p.join(' · ');
   };
   const linhaDet = (rot, v) => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;color:#64748b;padding:3px 0 3px 10px;"><span>${rot}</span><span style="white-space:nowrap;">${R$(v)}</span></div>`;
-  const detalhes =
+  const totalDet = (rot, cor, x) => `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:10px;">
+        <span style="font-size:14px;font-weight:600;color:${cor};">${rot}</span>
+        <span style="font-size:15px;font-weight:700;">${R$(x.total)}</span>
+      </div>
+      <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${partes(x)}</div>`;
+  const detalhes = totalDet('↑ Entradas', '#059669', f.ent) + totalDet('↓ Saídas', '#dc2626', f.sai) +
     (f.recOrcPrev.length ? `<div style="font-size:12px;font-weight:600;color:#059669;margin-top:8px;">Receitas orçadas a receber</div>` + f.recOrcPrev.map(x => linhaDet(x.nome, x.falta)).join('') : '') +
     (f.faturasPrev.length ? `<div style="font-size:12px;font-weight:600;color:#7c3aed;margin-top:8px;">Faturas a pagar</div>` + f.faturasPrev.map(x => linhaDet(`💳 ${x.nome} — dia ${x.venc}`, x.total)).join('') : '') +
     (f.despOrcPrev.length ? `<div style="font-size:12px;font-weight:600;color:#dc2626;margin-top:8px;">Orçado ainda não gasto</div>` + [...f.despOrcPrev].sort((a, b) => b.falta - a.falta).map(x => linhaDet(x.nome, x.falta)).join('') : '');
-  const ultimo = `${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`;
+  const ultimo = `${ultimoDiaDoMes(f.ano, f.mes)}/${String(f.mes).padStart(2, '0')}`;
+  const linha = (rot, val, cor = '#1e293b') => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:4px 0;"><span style="color:#475569;">${rot}</span><b style="white-space:nowrap;color:${cor};">${val}</b></div>`;
+  const chips = listaContas.length > 1 ? `
+      <div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:10px;">
+        ${listaContas.map(c => { const on = c.id === f.conta.id; return `<button type="button" onclick="relResSelecionarConta('${c.id}')" style="flex-shrink:0;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#4f46e5' : 'white'};color:${on ? 'white' : '#64748b'};">${c.nome}</button>`; }).join('')}
+      </div>` : `<div style="font-size:12px;color:#64748b;margin-bottom:8px;">🏦 ${f.conta.nome}</div>`;
 
   return `
-    <div class="card" style="padding:16px;margin-bottom:14px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px;">
-        <div style="font-weight:700;font-size:15px;">📊 Fluxo de ${meses[mesAtual-1]}</div>
+    <div class="card" style="padding:16px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
+        <div style="font-weight:700;font-size:15px;">📊 ${f.mesPassado ? 'Resultado' : 'Resultado previsto'} de ${nomeMes}</div>
         ${_pillSelo(f.selo)}
       </div>
-      <div style="font-size:12px;color:#64748b;margin-bottom:12px;">${f.selo.motivo}</div>
-
-      <div style="display:flex;justify-content:space-between;align-items:baseline;">
-        <span style="font-size:14px;font-weight:600;color:#059669;">↑ Entradas</span>
-        <span style="font-size:15px;font-weight:700;">${R$(f.ent.total)}</span>
-      </div>
-      <div style="font-size:11px;color:#94a3b8;margin:2px 0 10px;">${partes(f.ent)}</div>
-
-      <div style="display:flex;justify-content:space-between;align-items:baseline;">
-        <span style="font-size:14px;font-weight:600;color:#dc2626;">↓ Saídas</span>
-        <span style="font-size:15px;font-weight:700;">${R$(f.sai.total)}</span>
-      </div>
-      <div style="font-size:11px;color:#94a3b8;margin:2px 0 10px;">${partes(f.sai)}</div>
-
-      <div style="display:flex;justify-content:space-between;align-items:center;border-top:1px solid #f1f5f9;padding-top:10px;">
-        <span style="font-size:14px;font-weight:700;">Resultado do mês</span>
-        <span style="font-size:17px;font-weight:700;color:${corRes};">${sinal(f.resultado)}</span>
-      </div>
-
-      ${(f.mesCorrente || f.mesPassado) ? `
-      <div style="background:#f8fafc;border-radius:10px;padding:10px 12px;margin-top:10px;">
-        <div style="display:flex;justify-content:space-between;font-size:13px;color:#64748b;"><span>Saldo no início do mês</span><span>${R$(f.saldoAnteriorMes)}</span></div>
-        <div style="display:flex;justify-content:space-between;font-size:13px;color:#64748b;"><span>Resultado do mês</span><span>${sinal(f.resultado)}</span></div>
-        ${f.temTerceiros ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#0369a1;"><span>🤝 Recursos de terceiros</span><span>${sinal(f.tercLiq)}</span></div>` : ''}
-        ${f.temTransf ? `<div style="display:flex;justify-content:space-between;font-size:13px;color:#6d28d9;"><span>↔ Transferências entre contas</span><span>${sinal(f.transfLiq)}</span></div>` : ''}
-        <div style="display:flex;justify-content:space-between;font-size:15px;font-weight:700;margin-top:6px;">
-          <span>${f.mesPassado ? 'Saldo final' : 'Projeção de saldo em ' + ultimo}</span>
-          <span style="color:${f.saldoPrevisto >= 0 ? '#059669' : '#dc2626'};">${R$(f.saldoPrevisto)}</span>
-        </div>
-        ${f.mesCorrente ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">Saldo limite de segurança: ${f.colchao > 0 ? R$(f.colchao) : 'não definido'} · <a href="#" onclick="event.preventDefault();definirColchao('${f.conta.id}')" style="color:#4f46e5;">${f.colchao > 0 ? 'alterar' : 'definir'}</a></div>` : ''}
-      </div>` : `<div style="font-size:12px;color:#94a3b8;margin-top:8px;">A projeção de saldo aparece no mês corrente; em meses futuros, use o resultado do mês.</div>`}
-      ${detalhes ? `<details style="margin-top:10px;"><summary style="font-size:13px;color:#4f46e5;cursor:pointer;">Ver o que compõe o previsto</summary>${detalhes}</details>` : ''}
+      ${chips}
+      ${f.mesFuturo ? '' : linha(f.mesCorrente ? 'Saldo no início do mês atual' : 'Saldo no início do mês', R$(f.saldoAnteriorMes))}
+      ${linha(rotRes, sinal(f.resultado), corVal(f.resultado))}
+      ${f.mesFuturo ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">A previsão de saldo aparece no mês atual. Nos meses futuros, use o resultado previsto.</div>` : `
+      ${f.temTerceiros ? linha('🤝 Recursos de terceiros', sinal(f.tercLiq), '#0369a1') : ''}
+      ${f.temTransf ? linha('↔ Transferências entre contas', sinal(f.transfLiq), '#6d28d9') : ''}
+      <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:8px;display:flex;justify-content:space-between;gap:8px;font-size:15px;font-weight:700;">
+        <span>${f.mesPassado ? 'Saldo no fim do mês' : `Saldo em ${ultimo} (previsto)`}</span>
+        <span style="white-space:nowrap;color:${corVal(f.saldoPrevisto)};">${R$(f.saldoPrevisto)}</span>
+      </div>`}
+      <div style="font-size:12px;color:#64748b;margin-top:8px;">${f.selo.motivo}</div>
+      ${f.mesCorrente ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">Saldo limite de segurança: ${f.colchao > 0 ? R$(f.colchao) : 'não definido'} · <a href="#" onclick="event.preventDefault();definirColchao('${f.conta.id}')" style="color:#4f46e5;">${f.colchao > 0 ? 'alterar' : 'definir'}</a></div>` : ''}
+      <details style="margin-top:10px;"><summary style="font-size:13px;color:#4f46e5;cursor:pointer;">${f.mesPassado ? 'Ver entradas e saídas' : 'Ver entradas, saídas e o que compõe o previsto'}</summary>${detalhes}</details>
     </div>`;
 }
+
+function rotuloResultado(f) { return f.mesPassado ? 'Resultado do mês' : 'Resultado do mês (previsto)'; }
 
 // Card resumido (Início)
 function htmlCardSituacao(f) {
   const sinal = v => (v >= 0 ? '+ ' : '− ') + R$(Math.abs(v));
   const ultimo = `${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`;
   return `
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;cursor:pointer;border-left:4px solid ${f.selo.cor};" onclick="abrirFluxoNoExtrato('${f.conta.id}')">
+    <div class="card" style="padding:14px 16px;margin-bottom:14px;cursor:pointer;border-left:4px solid ${f.selo.cor};" onclick="abrirResultadoNoRelatorio('${f.conta.id}')">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
         <span style="font-weight:700;font-size:15px;">🧭 Situação de ${meses[mesAtual-1]}</span>
         ${_pillSelo(f.selo)}
@@ -10767,7 +10762,7 @@ function htmlCardSituacao(f) {
       <div style="font-size:12px;color:#64748b;margin:4px 0 10px;">${f.selo.motivo}</div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
         <div>
-          <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">Resultado do mês</div>
+          <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">${rotuloResultado(f)}</div>
           <div style="font-size:16px;font-weight:700;color:${f.resultado >= 0 ? '#059669' : '#dc2626'};">${sinal(f.resultado)}</div>
         </div>
         <div>
@@ -10779,9 +10774,14 @@ function htmlCardSituacao(f) {
     </div>`;
 }
 
-function abrirFluxoNoExtrato(contaId) {
-  extratoContaAtual = contaId;
-  navegarPara('extrato');
+function abrirResultadoNoRelatorio(contaId) {
+  relResConta = contaId;
+  relMes = mesAtual; relAno = anoAtual;
+  _relResRolar = true;
+  relAba = 'resumo';
+  ['resumo', 'despesas', 'receitas', 'grupos', 'terceiros', 'evolucao'].forEach(t =>
+    document.getElementById('rel-tab-' + t).classList.toggle('active', t === 'resumo'));
+  navegarPara('relatorio');
 }
 
 async function definirColchao(contaId) {
@@ -10795,7 +10795,7 @@ async function definirColchao(contaId) {
   toast('Saldo limite de segurança salvo', 'ok');
   await carregarContas();
   if (paginaAtual === 'contas') renderizarContasFuturas();
-  if (paginaAtual === 'extrato') renderizarExtrato({ preservarScroll: true });
+  if (paginaAtual === 'relatorio') _renderizarResultadoConta();
   if (paginaAtual === 'dashboard') renderizarDashboard();
 }
 
