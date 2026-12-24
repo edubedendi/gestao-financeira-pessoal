@@ -5658,7 +5658,7 @@ const _impChave = () => 'importRascunho:' + _impUsuario;
 function _impLerLinha(i) {
   const v = c => document.getElementById(`tr-${c}-${i}`)?.value || '';
   return { sel: document.getElementById(`tr-${i}`).checked, data: v('data'), tipo: v('tipo'), valor: v('valor'), cat: v('cat'), sub: v('subcat'),
-    transf: v('transf'), fav: v('fav'), grupo: v('grupo'), forma: v('forma'), obs: v('obs'),
+    transf: v('transf'), fatura: v('fatura'), fav: v('fav'), grupo: v('grupo'), forma: v('forma'), obs: v('obs'),
     imprev: !!document.getElementById(`tr-imprev-${i}`)?.checked, badge: document.getElementById(`tr-regra-${i}`).innerHTML };
 }
 
@@ -5677,8 +5677,9 @@ function _impEscreverLinha(i, l, soCategorizacao = false) {
     por('tipo', l.tipo);
     atualizarCatsPorTipo(i);
     if (l.tipo === 'transferencia') por('transf', l.transf);
+    if (l.tipo === 'pgtofatura') por('fatura', l.fatura);
   }
-  if (l.tipo !== 'transferencia') {
+  if (l.tipo !== 'transferencia' && l.tipo !== 'pgtofatura') {
     const sel = document.getElementById(`tr-cat-${i}`);
     const cat = l.cat && categorias.find(c => c.id === l.cat);
     // "+ Nova categoria" pode ter deixado escolhida uma categoria de outro tipo
@@ -5696,6 +5697,7 @@ function _impEscreverLinha(i, l, soCategorizacao = false) {
 // O que ainda falta preencher numa linha (vazio = pronta para importar)
 function _impFaltando(l, contaId) {
   if (l.tipo === 'transferencia') return [!contaId && 'conta do extrato', !l.transf && 'outra conta'].filter(Boolean);
+  if (l.tipo === 'pgtofatura') return [!contaId && 'conta do extrato', !l.fatura && 'qual fatura'].filter(Boolean);
   return [!l.cat && 'categoria', l.cat && !l.sub && categorias.some(c => c.parent_id === l.cat) && 'subcategoria', !l.fav && 'favorecido'].filter(Boolean);
 }
 // Cor do quadro: verde = pronta, amarelo = falta algo, cinza = não vai ser importada
@@ -5758,7 +5760,7 @@ function _impSalvar() {
   if (!document.getElementById('modal-importar').classList.contains('hidden')) _imp.scroll = _impPosicaoLista();
   _impRascunho = {
     v: 1, contaId: document.getElementById('import-conta').value, transacoes: _imp.transacoes.map(t => ({ ...t })), meta: _imp.meta,
-    manuais: [..._imp.manuais], histPendente: _imp.histPendente, scroll: _imp.scroll,
+    manuais: [..._imp.manuais], faturas: _impFaturas, histPendente: _imp.histPendente, scroll: _imp.scroll,
     linhas: _imp.transacoes.map((t, i) => _impLerLinha(i))
   };
   _impAtualizarLinhas();
@@ -5887,14 +5889,14 @@ function _impTextoDuplicados() {
 function _impMarcarManual(i) {
   if (!_imp) return;
   _imp.manuais.add(i);
-  const transf = document.getElementById(`tr-tipo-${i}`).value === 'transferencia';
+  const transf = ['transferencia', 'pgtofatura'].includes(document.getElementById(`tr-tipo-${i}`).value);   // sem categoria: não há regra a criar
   document.getElementById(`tr-regra-${i}`).innerHTML = `<span style="background:#dcfce7;color:#166534;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px;">✍️ ajustado por você</span>`
     + (transf ? '' : `<button type="button" onclick="criarRegraDoImport(${i})" style="background:none;border:none;color:#6d28d9;font-size:11px;cursor:pointer;padding:0;">⚡ Criar regra</button>`);
   _impAtualizarLinha(i);
   _impSalvarLogo();
 }
 document.getElementById('extrato-resultado').addEventListener('change', e => {
-  const m = /^tr-(tipo|cat|subcat|transf|forma)-(\d+)$/.exec(e.target.id || '');
+  const m = /^tr-(tipo|cat|subcat|transf|fatura|forma)-(\d+)$/.exec(e.target.id || '');
   if (m) { _impMarcarManual(Number(m[2])); return; }
   const chk = /^tr-(\d+)$/.exec(e.target.id || '');
   if (chk && _imp) _impAtualizarLinha(Number(chk[1]));
@@ -5910,9 +5912,21 @@ function atualizarCatsPorTipo(i) {
   if (!sel) return;
   // Transferência entre contas não tem favorecido, grupo nem forma de pagamento; imprevisto é só de despesa.
   // Os campos só somem: voltando o tipo, o que estava preenchido continua lá
-  ['fav', 'grupo', 'forma'].forEach(c => { const b = document.getElementById(`tr-${c}-bloco-${i}`); if (b) b.style.display = tipo === 'transferencia' ? 'none' : (c === 'forma' ? '' : 'flex'); });
+  ['fav', 'grupo', 'forma'].forEach(c => { const b = document.getElementById(`tr-${c}-bloco-${i}`); if (b) b.style.display = tipo === 'transferencia' || tipo === 'pgtofatura' ? 'none' : (c === 'forma' ? '' : 'flex'); });
   const blocoImprev = document.getElementById(`tr-imprev-bloco-${i}`);
   if (blocoImprev) blocoImprev.style.display = tipo === 'despesa' ? '' : 'none';
+  // Pagamento de fatura: escolhe a fatura; categoria e nota não se aplicam (as compras já estão no cartão)
+  const ehPgto = tipo === 'pgtofatura';
+  document.getElementById(`tr-fatura-group-${i}`).style.display = ehPgto ? '' : 'none';
+  document.getElementById(`tr-obs-bloco-${i}`).style.display = ehPgto ? 'none' : '';
+  if (ehPgto) {
+    document.getElementById(`tr-transf-group-${i}`).style.display = 'none';
+    sel.parentElement.style.display = 'none';
+    document.getElementById(`tr-subcat-group-${i}`).style.display = 'none';
+    document.getElementById(`tr-subcat-btn-${i}`).style.display = 'none';
+    _impOpcoesFatura(i);
+    return;
+  }
   // Transferência: escolhe a outra conta; categoria não se aplica
   const tg = document.getElementById(`tr-transf-group-${i}`);
   if (tg) {
@@ -6372,6 +6386,90 @@ function aplicarHistoricoNaLinha(i, descricao) {
   return usou;
 }
 
+// ---------- Pagamento de fatura no extrato ----------
+// O boleto do cartão vem como "Pagto Cobranca: Banco Bradesco S.a.". Se entrasse como despesa, as compras contariam duas vezes.
+let _impFaturas = [];   // { chave, cartaoId, nome, mes, ano, total, paga } dos meses em volta do extrato
+const _descPgtoFatura = f => `Pagamento fatura ${f.nome} (${meses[f.mes - 1]}/${f.ano})`;
+const _mesNum = ym => Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1;
+
+async function _carregarFaturasImport(transacoes) {
+  const ativos = cartoes.filter(c => c.ativo !== false);
+  if (!ativos.length) return [];
+  const datas = transacoes.map(t => t.data).sort();
+  const ini = _mesNum(datas[0]) - 1, fim = _mesNum(datas[datas.length - 1]) + 1;
+  const ym = n => `${Math.floor(n / 12)}-${String(n % 12 + 1).padStart(2, '0')}`;
+  const compras = [];
+  for (let de = 0; ; de += 1000) {
+    const { data, error } = await sb.from('lancamentos').select('data,valor,cartao_id').eq('tipo', 'despesa').in('cartao_id', ativos.map(c => c.id))
+      .gte('data', ym(ini) + '-01').lt('data', ym(fim + 1) + '-01').order('id').range(de, de + 999);
+    if (error) throw error;
+    compras.push(...data);
+    if (data.length < 1000) break;
+  }
+  const { data: pagos, error } = await sb.from('lancamentos').select('descricao').eq('observacao', '__pgtofatura__');
+  if (error) throw error;
+  const jaPagas = new Set(pagos.map(p => p.descricao));
+  const lista = [];
+  for (let n = ini; n <= fim; n++) {
+    for (const c of ativos) {
+      const total = compras.filter(l => l.cartao_id === c.id && l.data.slice(0, 7) === ym(n)).reduce((s, l) => s + Number(l.valor), 0);
+      const f = { chave: `${c.id}|${ym(n)}`, cartaoId: c.id, nome: c.nome, mes: n % 12 + 1, ano: Math.floor(n / 12), total: Math.round(total * 100) / 100 };
+      f.paga = jaPagas.has(_descPgtoFatura(f));
+      lista.push(f);
+    }
+  }
+  return lista;
+}
+
+// Faturas do mês do lançamento, do anterior e do seguinte
+function _faturasPerto(data) {
+  const n = _mesNum(data);
+  const dist = f => Math.abs(f.ano * 12 + f.mes - 1 - n);
+  return _impFaturas.filter(f => dist(f) <= 1).sort((a, b) => dist(a) - dist(b));
+}
+function _impOpcoesFatura(i) {
+  const sel = document.getElementById(`tr-fatura-${i}`), antes = sel.value;
+  sel.innerHTML = '<option value="">Escolha a fatura</option>' + _faturasPerto(_imp ? _imp.transacoes[i].data : document.getElementById(`tr-data-${i}`).value)
+    .map(f => `<option value="${f.chave}">💳 ${f.nome} · ${meses[f.mes - 1]}/${f.ano} · ${R$(f.total)}${f.paga ? ' (já paga)' : ''}</option>`).join('');
+  if ([...sel.options].some(o => o.value === antes)) sel.value = antes;
+}
+
+// O texto cita o cartão ("Mercado Pago Instituicao...") ou o banco dele ("Banco Bradesco S.a." → "Bradesco Eduardo")
+function _textoCitaCartao(texto, nomeCartao) {
+  const t = ` ${texto} `, n = _normRegra(nomeCartao);
+  return !!n && (t.includes(` ${n} `) || (t.includes(' banco ') && t.includes(` ${n.split(' ')[0]} `)));
+}
+
+// Boleto com o valor de uma fatura em aberto vira pagamento dela. Se só o texto indica o cartão, pede para escolher a fatura.
+async function _impReconhecerFaturas(imp) {
+  let lista;
+  try { lista = await _carregarFaturasImport(imp.transacoes); }
+  catch (e) { console.error('Faturas da importação:', e); return; }
+  if (_imp !== imp) return;
+  _impFaturas = lista;
+  const valorDe = i => document.getElementById(i).value;
+  imp.transacoes.forEach((t, i) => { if (valorDe(`tr-tipo-${i}`) === 'pgtofatura') _impOpcoesFatura(i); });
+  const usadas = new Set();
+  imp.transacoes.forEach((t, i) => { if (imp.manuais.has(i) && valorDe(`tr-tipo-${i}`) === 'pgtofatura') usadas.add(valorDe(`tr-fatura-${i}`)); });
+  imp.transacoes.forEach((t, i) => {
+    if (t.duplicado || t.tipo !== 'despesa' || imp.manuais.has(i)) return;
+    const texto = _normRegra(`${t.nota || ''} ${t.descricao}`);
+    if (!/\b(pagto|pgto|pagamento)\b.*\b(cobranca|fatura|cartao)\b/.test(texto)) return;
+    const perto = _faturasPerto(t.data);
+    const cita = f => _textoCitaCartao(texto, f.nome);
+    const iguais = perto.filter(f => !f.paga && !usadas.has(f.chave) && f.total > 0 && Math.abs(f.total - t.valor) < 0.005);
+    const fat = iguais.find(cita) || iguais[0];
+    if (!fat && !perto.some(cita)) return;
+    document.getElementById(`tr-tipo-${i}`).value = 'pgtofatura';
+    atualizarCatsPorTipo(i);
+    document.getElementById(`tr-fatura-${i}`).value = fat ? fat.chave : '';
+    if (fat) usadas.add(fat.chave);
+    document.getElementById(`tr-regra-${i}`).innerHTML = `<span style="background:#ede9fe;color:#6d28d9;border-radius:999px;padding:1px 8px;font-size:11px;">${fat
+      ? '💳 pagamento de fatura reconhecido' : '💳 parece pagamento de fatura, mas o valor não bate com nenhuma em aberto'}</span>`;
+  });
+  _impSalvar();
+}
+
 // Depois de importar: grava (ou corrige) a regra do texto do banco com o que você escolheu
 async function aprenderRegrasDaImportacao(itens) {
   const uid = (await sb.auth.getUser()).data.user.id;
@@ -6431,6 +6529,7 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
                 <option value="despesa" ${t.tipo==='despesa'?'selected':''}>Despesa</option>
                 <option value="receita" ${t.tipo==='receita'?'selected':''}>Receita</option>
                 <option value="transferencia">↔ Transferência</option>
+                ${t.tipo === 'despesa' ? '<option value="pgtofatura">💳 Pagamento de fatura</option>' : ''}
               </select>
               <input type="number" id="tr-valor-${i}" value="${t.valor.toFixed(2)}" style="font-size:12px;padding:4px 8px;" step="0.01" />
               <div style="display:flex;gap:4px;">
@@ -6444,6 +6543,10 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
             <div id="tr-transf-group-${i}" style="display:none;margin-top:6px;">
               <select id="tr-transf-${i}" style="font-size:12px;padding:4px 8px;width:100%;"></select>
               <div style="font-size:11px;color:#6d28d9;margin-top:3px;">Transferência entre suas contas: não é receita nem despesa. A outra ponta é criada na conta escolhida.</div>
+            </div>
+            <div id="tr-fatura-group-${i}" style="display:none;margin-top:6px;">
+              <select id="tr-fatura-${i}" style="font-size:12px;padding:4px 8px;width:100%;"></select>
+              <div style="font-size:11px;color:#6d28d9;margin-top:3px;">Não entra como despesa: as compras do cartão já foram contadas.</div>
             </div>
             <div id="tr-subcat-group-${i}" style="display:none;margin-top:6px;">
               <div style="display:flex;gap:4px;">
@@ -6489,7 +6592,7 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
               <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:#1d4ed8;margin:0;cursor:pointer;" title="Despesa não prevista: consome a reserva de imprevistos, não o orçamento da categoria">
                 <input type="checkbox" id="tr-imprev-${i}" style="width:auto;margin:0;accent-color:#2563eb;" /> 🛟 Imprevisto (despesa não prevista)</label>
             </div>
-            <div style="margin-top:6px;">
+            <div id="tr-obs-bloco-${i}" style="margin-top:6px;">
               <textarea id="tr-obs-${i}" rows="2" placeholder="Nota (opcional)..." style="font-size:12px;padding:4px 8px;width:100%;box-sizing:border-box;resize:vertical;">${(t.nota || '').replace(/</g, '&lt;')}</textarea>
             </div>
           </div>
@@ -6501,6 +6604,7 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
     <button type="button" onclick="descartarImportacao()" style="display:block;margin:14px auto 0;background:none;border:none;color:#dc2626;font-size:13px;cursor:pointer;">Descartar importação</button>`;
   el.innerHTML = html;
 
+  _impFaturas = rascunho?.faturas || [];
   if (rascunho) rascunho.linhas.forEach((l, i) => _impEscreverLinha(i, l));
   const imp = _imp = { transacoes, meta: transacoes.meta || null, manuais: new Set(rascunho?.manuais || []),
     histPendente: rascunho ? rascunho.histPendente : true, scroll: rascunho?.scroll || null, desfazer: null };
@@ -6508,6 +6612,7 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
     _impAtualizarLinhas();
     _impFiltrarImportadas();
     _impAtualizarTela();
+    imp.faturas = _impReconhecerFaturas(imp);
     if (!imp.histPendente) return;
   }
 
@@ -6520,10 +6625,11 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
   }
   const casadas = transacoes.filter(t => regraPara(t.descricao)).length;
   // Depois, o histórico completa o que as regras não cobriram
-  _carregarHistoricoImport().then(() => {
+  imp.faturas = imp.faturas || _impReconhecerFaturas(imp);
+  imp.faturas.then(_carregarHistoricoImport).then(() => {
     if (_imp !== imp) return;   // descartada ou remontada enquanto o histórico carregava
     let pelaHist = 0;
-    transacoes.forEach((t, i) => { if (!imp.manuais.has(i) && !regraPara(t.descricao) && aplicarHistoricoNaLinha(i, t.descricao)) pelaHist++; });
+    transacoes.forEach((t, i) => { if (!imp.manuais.has(i) && document.getElementById(`tr-tipo-${i}`).value !== 'pgtofatura' && !regraPara(t.descricao) && aplicarHistoricoNaLinha(i, t.descricao)) pelaHist++; });
     imp.histPendente = false;
     _impSalvar();
     const total = casadas + pelaHist;
@@ -6562,10 +6668,12 @@ async function _ligarRecorrenciasNaImportacao(inserts) {
 
 async function confirmarImportacao(total) {
   if (_impConferindo) { try { await _impConferindo; } catch (e) {} }   // termina de checar o que já está no app
+  if (_imp) await _imp.faturas;   // e de reconhecer os pagamentos de fatura
   const uid = (await sb.auth.getUser()).data.user.id;
   const contaIdImport = document.getElementById('import-conta')?.value || null;
   const inserts = [];
   const aprender = [];
+  const pgtos = [];     // pagamentos de fatura do cartão
   const transfs = [];   // transferências entre contas (duas pontas cada)
   for (let i = 0; i < total; i++) {
     if (!document.getElementById(`tr-${i}`).checked) continue;
@@ -6590,6 +6698,14 @@ async function confirmarImportacao(total) {
       transfs.push(
         { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: v, conta_id: origem, descricao: `Transferência para ${_nomeConta(destino)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false },
         { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: -v, conta_id: destino, descricao: `Transferência de ${_nomeConta(origem)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false });
+      continue;
+    }
+    if (tipo === 'pgtofatura') {
+      const fat = _impFaturas.find(f => f.chave === document.getElementById(`tr-fatura-${i}`).value);
+      if (!fat || !contaIdImport) { toast('Pagamento de fatura: escolha a conta do extrato e a fatura', 'erro'); return; }
+      // Mesmo formato do botão Pagar fatura: é assim que as outras telas reconhecem a fatura paga
+      pgtos.push({ user_id: uid, data: document.getElementById(`tr-data-${i}`).value, tipo: 'transferencia', valor: Math.abs(parseFloat(document.getElementById(`tr-valor-${i}`).value)),
+        conta_id: contaIdImport, descricao: _descPgtoFatura(fat), observacao: '__pgtofatura__', forma_pagamento: 'debito', imprevisto: false });
       continue;
     }
     const favNome = favId ? (favorecidos.find(f => f.id === favId)?.nome || '') : '';
@@ -6617,16 +6733,16 @@ async function confirmarImportacao(total) {
       imprevisto: tipo === 'despesa' && !!document.getElementById(`tr-imprev-${i}`)?.checked
     });
   }
-  if (inserts.length === 0 && transfs.length === 0) { toast('Nenhuma transação selecionada', 'erro'); return; }
+  if (inserts.length === 0 && transfs.length === 0 && pgtos.length === 0) { toast('Nenhuma transação selecionada', 'erro'); return; }
   let recConfirmadas = 0;
   try { recConfirmadas = await _ligarRecorrenciasNaImportacao(inserts); } catch (e) { console.warn('Recorrências na importação', e); }
   // created_at crescente na ordem do arquivo: o Extrato mostra o dia na mesma sequência do banco
   const _base = Date.now();
   inserts.forEach((l, k) => { l.created_at = new Date(_base + k * 10).toISOString(); });
-  transfs.forEach((l, k) => { l.created_at = new Date(_base + (inserts.length + k) * 10).toISOString(); });
-  const { error } = await sb.from('lancamentos').insert(inserts.concat(transfs));
+  transfs.concat(pgtos).forEach((l, k) => { l.created_at = new Date(_base + (inserts.length + k) * 10).toISOString(); });
+  const { error } = await sb.from('lancamentos').insert(inserts.concat(transfs, pgtos));
   if (error) { toast('Erro ao importar', 'erro'); return; }
-  toast(`${inserts.length + transfs.length / 2} lançamentos importados!${transfs.length ? ` ↔ ${transfs.length / 2} transferência${transfs.length > 2 ? 's' : ''}` : ''}${recConfirmadas ? ` 🔁 ${recConfirmadas} recorrência${recConfirmadas > 1 ? 's' : ''} confirmada${recConfirmadas > 1 ? 's' : ''} pelo extrato` : ''}`, 'ok');
+  toast(`${inserts.length + transfs.length / 2 + pgtos.length} lançamentos importados!${pgtos.length ? ` 💳 ${pgtos.length} ${pgtos.length > 1 ? 'pagamentos' : 'pagamento'} de fatura` : ''}${transfs.length ? ` ↔ ${transfs.length / 2} transferência${transfs.length > 2 ? 's' : ''}` : ''}${recConfirmadas ? ` 🔁 ${recConfirmadas} recorrência${recConfirmadas > 1 ? 's' : ''} confirmada${recConfirmadas > 1 ? 's' : ''} pelo extrato` : ''}`, 'ok');
   _impEncerrar();
   fecharModal('modal-importar');
   _impAtualizarTela();
