@@ -52,6 +52,8 @@
     .bottom-nav button.active { color: #4f46e5; }
     .bottom-nav button span.icon { font-size: 20px; }
     .page { display: none; padding: 16px; padding-bottom: 90px; max-width: 480px; margin: 0 auto; }
+    body.com-importacao .page { padding-bottom: 160px; }
+    body.com-importacao #toast { bottom: 140px; }
     .page.active { display: block; }
     .cf-chip { background: white; border: 1px solid #e2e8f0; color: #475569; border-radius: 999px; padding: 6px 12px; font-size: 13px; cursor: pointer; white-space: nowrap; }
     .cf-chip.cf-chip-on { background: #4f46e5; border-color: #4f46e5; color: white; font-weight: 600; }
@@ -427,6 +429,12 @@
     </div>
   </div>
 
+  <!-- Importação de extrato minimizada: visível em todas as telas -->
+  <div id="barra-importacao" class="hidden" style="position:fixed;left:50%;transform:translateX(-50%);bottom:68px;z-index:44;width:calc(100% - 24px);max-width:456px;background:#1e293b;color:white;border-radius:12px;padding:10px 12px;display:flex;align-items:center;justify-content:space-between;gap:10px;box-shadow:0 4px 16px rgba(0,0,0,.25);">
+    <div style="font-size:13px;min-width:0;"><b>📄 Importação em andamento</b><div id="barra-importacao-info" style="font-size:12px;color:#cbd5e1;"></div></div>
+    <button type="button" onclick="continuarImportacao()" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:8px 14px;font-size:13px;font-weight:600;cursor:pointer;flex-shrink:0;">Continuar</button>
+  </div>
+
   <!-- NAVEGAÇÃO INFERIOR -->
   <nav class="bottom-nav">
     <button onclick="navegarPara('dashboard')" id="nav-dashboard" class="active">
@@ -758,18 +766,20 @@
 <!-- Modal Importar Extrato -->
 <div id="modal-importar" class="modal-overlay hidden">
   <div class="modal-box">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
+    <!-- Fixo no topo: minimizar sem precisar rolar a lista (e perder o ponto) -->
+    <div style="display:flex;align-items:center;justify-content:space-between;position:sticky;top:-24px;z-index:76;background:white;margin:-24px -24px 0;padding:20px 24px 12px;">
       <h3 style="margin:0;font-size:18px;font-weight:700;">Importar Extrato</h3>
-      <button onclick="fecharModal('modal-importar')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+      <button id="import-fechar" onclick="fecharModal('modal-importar')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+      <button id="import-minimizar" class="hidden" onclick="minimizarImportacao()" title="Guarda o que você já preencheu e libera o app" style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer;color:#4338ca;">▁ Minimizar</button>
     </div>
-    <p style="font-size:14px;color:#64748b;margin-bottom:16px;">Escolha a conta e o arquivo <b>OFX</b> baixado do banco. A análise começa sozinha.</p>
+    <p id="import-instrucao" style="font-size:14px;color:#64748b;margin-bottom:16px;">Escolha a conta e o arquivo <b>OFX</b> baixado do banco. A análise começa sozinha.</p>
     <div style="margin-bottom:16px;">
       <label>Conta</label>
-      <select id="import-conta">
+      <select id="import-conta" onchange="_impContaMudou()">
         <option value="">Sem conta vinculada</option>
       </select>
     </div>
-    <div style="margin-bottom:16px;">
+    <div id="import-escolha" style="margin-bottom:16px;">
       <label class="btn-primary" style="display:block;text-align:center;cursor:pointer;margin:0 0 12px;">📂 Escolher arquivo OFX
         <input type="file" id="extrato-arquivo" accept=".ofx,.OFX,.ofc,.txt" style="display:none;" onchange="carregarArquivoExtrato(this)" />
       </label>
@@ -779,6 +789,7 @@
         <button class="btn-secondary" style="width:100%;margin-top:8px;" onclick="processarExtrato()">🔍 Analisar texto colado</button>
       </details>
     </div>
+    <div id="import-aviso-regra" class="hidden" style="position:sticky;top:42px;z-index:75;"></div>
     <div id="extrato-resultado" class="hidden" style="margin-top:20px;"></div>
   </div>
 </div>
@@ -1601,7 +1612,7 @@ function abrirModal(id) { document.getElementById(id).classList.remove('hidden')
 const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancamentoRateio','salvarFavorecido','salvarGrupo',
   'salvarCartao','salvarConta','salvarMeta','salvarAporte','salvarHolerite','salvarOrcamento','salvarPercPoupanca','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
-  'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','aplicarMes','excluirSelecionados',
+  'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','desfazerRegraDoImport','aplicarMes','excluirSelecionados',
   'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento','salvarEditarRecorrencia','imprevSalvarPct'];
 const _gravando = new Set();
 function _protegerCliqueDuplo(nome) {
@@ -1928,6 +1939,7 @@ sb.auth.onAuthStateChange(async (event, session) => {
     }
   } else {
     appInicializado = false;
+    _impEsquecerSessao();
     document.getElementById('auth-screen').classList.remove('hidden');
     document.getElementById('app-screen').classList.add('hidden');
   }
@@ -1966,6 +1978,7 @@ async function inicializar(user) {
       </div>`;
     return;
   }
+  _impCarregarRascunho(user.id);
   renderizarDashboard();
   renderizarConfig();
 }
@@ -2988,6 +3001,8 @@ function selecionarFavCombo(id, favId) {
   if (hidden) hidden.value = favId || '';
   atualizarLabelFavCombo(id, f);
   fecharFavCombo(id);
+  const linhaImp = /^tr-fav-(\d+)$/.exec(id);
+  if (linhaImp) _impMarcarManual(Number(linhaImp[1]));
   if (FAV_COMBO_CB[id]) { try { eval(FAV_COMBO_CB[id]); } catch (e) {} }
 }
 
@@ -3278,7 +3293,8 @@ async function criarRegraDoImport(i) {
   const desc = descEl?.dataset.desc || '';
   const catId = document.getElementById(`tr-subcat-${i}`)?.value || document.getElementById(`tr-cat-${i}`)?.value || null;
   if (!catId) { toast('Escolha a categoria antes de criar a regra', 'erro'); return; }
-  const padrao = (prompt('Aplicar esta categoria quando a descrição contiver:', sugerirPadrao(desc)) || '').trim().toLowerCase();
+  // Se uma regra já cobre este texto, sugere o padrão dela: assim a correção vale na própria regra
+  const padrao = (prompt('Aplicar esta categoria quando a descrição contiver:', regraPara(desc)?.padrao || sugerirPadrao(desc)) || '').trim().toLowerCase();
   if (!padrao) return;
   if (!regraCasa(padrao, desc) && !confirm(`O padrão "${padrao}" não casa com "${desc}" e não seria aplicado a este lançamento. Criar mesmo assim?`)) return;
   const dados = {
@@ -3295,9 +3311,73 @@ async function criarRegraDoImport(i) {
     : await sb.from('regras_categorizacao').insert({ user_id: uid, prioridade: 100, ...dados });
   if (error) { toast('Erro ao criar regra', 'erro'); return; }
   await carregarRegras();
-  toast('Regra criada!', 'ok');
+  toast(existente ? 'Regra atualizada!' : 'Regra criada!', 'ok');
   const badge = document.getElementById(`tr-regra-${i}`);
   if (badge) badge.innerHTML = `<span style="background:#ede9fe;color:#6d28d9;border-radius:999px;padding:1px 8px;font-size:11px;">⚡ ${padrao}</span>`;
+  _impAplicarRegraNasParecidas(i, padrao, existente || null);
+}
+
+// A regra recém-criada já vale para as outras linhas parecidas desta importação.
+// Não mexe no que foi ajustado à mão, no que já estava importado, nem em linha de outro tipo.
+function _impAplicarRegraNasParecidas(origem, padrao, regraAntes) {
+  if (!_imp) return;
+  _imp.manuais.add(origem);   // a categorização de origem foi escolha sua
+  const regra = regras.find(r => _normRegra(r.padrao) === _normRegra(padrao));
+  if (!regra) return;
+  const tipoOrigem = document.getElementById(`tr-tipo-${origem}`).value;
+  const antes = [];
+  let preenchidas = 0, mantidas = 0;
+  _imp.transacoes.forEach((t, k) => {
+    if (k === origem || t.duplicado || document.getElementById(`tr-tipo-${k}`).value !== tipoOrigem) return;
+    if (regraPara(t.descricao)?.id !== regra.id) return;
+    if (_imp.manuais.has(k)) { mantidas++; return; }
+    const linha = _impLerLinha(k);
+    aplicarRegraNaLinha(k, t.descricao);
+    const nova = _impLerLinha(k);
+    antes.push({ k, linha });
+    if (['cat', 'sub', 'fav', 'forma'].some(c => linha[c] !== nova[c])) preenchidas++;
+  });
+  _imp.desfazer = { regraId: regra.id, regraAntes, antes, origem };
+  const partes = [];
+  if (preenchidas) partes.push(`Preencheu mais ${preenchidas} ${preenchidas === 1 ? 'linha parecida' : 'linhas parecidas'}`);
+  else partes.push('Nenhuma outra linha para preencher');
+  if (mantidas) partes.push(`manteve ${mantidas} que você ajustou`);
+  const aviso = document.getElementById('import-aviso-regra');
+  aviso.innerHTML = `<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;background:#ede9fe;color:#4c1d95;border-radius:10px;padding:10px 12px;font-size:13px;box-shadow:0 2px 8px rgba(0,0,0,.12);">
+    <div style="min-width:0;">⚡ Regra <b data-padrao></b> ${regraAntes ? 'atualizada' : 'criada'}<br>${partes.join(' · ')}</div>
+    <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+      <button type="button" onclick="desfazerRegraDoImport()" style="background:none;border:none;color:#4c1d95;font-weight:700;text-decoration:underline;cursor:pointer;font-size:13px;padding:4px;">Desfazer</button>
+      <button type="button" onclick="_impFecharAvisoRegra()" aria-label="Fechar aviso" style="background:none;border:none;color:#7c3aed;cursor:pointer;font-size:15px;padding:4px;">✕</button>
+    </div></div>`;
+  aviso.querySelector('[data-padrao]').textContent = padrao;
+  aviso.classList.remove('hidden');
+  _impSalvar();
+}
+
+function _impFecharAvisoRegra() {
+  if (_imp) _imp.desfazer = null;
+  const aviso = document.getElementById('import-aviso-regra');
+  aviso.innerHTML = '';
+  aviso.classList.add('hidden');
+}
+
+// Desfaz a regra (apaga a nova ou volta a anterior) e as linhas que ela preencheu
+async function desfazerRegraDoImport() {
+  const imp = _imp, d = imp?.desfazer;
+  if (!d) return;
+  const a = d.regraAntes;
+  const { error } = a
+    ? await sb.from('regras_categorizacao').update({ padrao: a.padrao, categoria_id: a.categoria_id, favorecido_id: a.favorecido_id, forma_pagamento: a.forma_pagamento }).eq('id', a.id)
+    : await sb.from('regras_categorizacao').delete().eq('id', d.regraId);
+  if (error) { toast('Erro ao desfazer a regra', 'erro'); return; }
+  await carregarRegras();
+  if (_imp !== imp) return;
+  // Linha que você ajustou depois de a regra preencher fica como está
+  d.antes.forEach(({ k, linha }) => { if (!imp.manuais.has(k)) _impEscreverLinha(k, linha, true); });
+  _impMarcarManual(d.origem);
+  _impFecharAvisoRegra();
+  _impSalvar();
+  toast('Regra desfeita', 'ok');
 }
 
 async function excluirRegra(id) {
@@ -5521,14 +5601,225 @@ async function excluirLancamento() {
 // IMPORTAR EXTRATO
 // ============================================================
 function abrirImportacao() {
+  // Já existe uma importação começada: volta para ela em vez de recomeçar
+  if (_impRascunho) { fecharModal('modal-lancamento'); continuarImportacao(); return; }
   // Conta padrão: a que estava selecionada no lançamento, ou a conta ativa no Extrato
   const contaPadrao = document.getElementById('lanc-conta')?.value || extratoContaAtual || '';
   fecharModal('modal-lancamento');
   document.getElementById('extrato-texto').value = '';
   document.getElementById('extrato-resultado').classList.add('hidden');
   popularSelectContas('import-conta', contaPadrao);
+  _impAtualizarTela();
   abrirModal('modal-importar');
 }
+
+// ---------- Importação em andamento: minimizar, navegar e continuar ----------
+// O que foi preenchido fica num rascunho guardado neste aparelho, separado por usuário,
+// e só some ao importar ou descartar.
+let _imp = null;           // importação montada na tela: { transacoes, meta, manuais, histPendente, scroll, desfazer }
+let _impRascunho = null;   // última foto do que foi preenchido
+let _impUsuario = null;
+let _impConferindo = null;
+let _impTimer = null;
+let _impFalhaAvisada = false;
+const _impChave = () => 'importRascunho:' + _impUsuario;
+
+function _impLerLinha(i) {
+  const v = c => document.getElementById(`tr-${c}-${i}`)?.value || '';
+  return { sel: document.getElementById(`tr-${i}`).checked, data: v('data'), tipo: v('tipo'), valor: v('valor'), cat: v('cat'), sub: v('subcat'),
+    transf: v('transf'), fav: v('fav'), grupo: v('grupo'), forma: v('forma'), obs: v('obs'), badge: document.getElementById(`tr-regra-${i}`).innerHTML };
+}
+
+// soCategorizacao: devolve só o que uma regra preenche (usado no Desfazer)
+function _impEscreverLinha(i, l, soCategorizacao = false) {
+  const por = (c, valor) => {
+    const el = document.getElementById(`tr-${c}-${i}`);
+    if (!el) return;
+    if (el.tagName === 'SELECT' && ![...el.options].some(o => o.value === valor)) return;   // opção apagada no meio do caminho
+    el.value = valor;
+  };
+  if (!soCategorizacao) {
+    document.getElementById(`tr-${i}`).checked = l.sel;
+    por('data', l.data); por('valor', l.valor); por('obs', l.obs); por('grupo', l.grupo);
+    por('tipo', l.tipo);
+    atualizarCatsPorTipo(i);
+    if (l.tipo === 'transferencia') por('transf', l.transf);
+  }
+  if (l.tipo !== 'transferencia') {
+    const sel = document.getElementById(`tr-cat-${i}`);
+    const cat = l.cat && categorias.find(c => c.id === l.cat);
+    // "+ Nova categoria" pode ter deixado escolhida uma categoria de outro tipo
+    if (cat && ![...sel.options].some(o => o.value === cat.id)) sel.add(new Option(`${cat.icone || ''} ${cat.nome}`, cat.id));
+    por('cat', l.cat);
+    document.getElementById(`tr-subcat-${i}`).innerHTML = '<option value="">Nenhuma subcategoria</option>';
+    atualizarSubcatImport(i);
+    por('subcat', l.sub);
+  }
+  setFavCombo(`tr-fav-${i}`, favorecidos.some(f => f.id === l.fav) ? l.fav : '');
+  por('forma', l.forma);
+  document.getElementById(`tr-regra-${i}`).innerHTML = l.badge;
+}
+
+// Ponto da lista: a linha no topo da janela (os avisos acima dela mudam de altura, então pixels não bastam)
+function _impPosicaoLista() {
+  const topo = document.querySelector('#modal-importar .modal-box').getBoundingClientRect().top;
+  for (let i = 0; i < _imp.transacoes.length; i++) {
+    const c = document.getElementById(`tr-${i}`).closest('.card').getBoundingClientRect();
+    if (c.bottom > topo + 60) return i === 0 && c.top > topo + 60 ? null : { linha: i, dy: c.top - topo };
+  }
+  return null;
+}
+function _impIrParaPosicao(pos) {
+  const box = document.querySelector('#modal-importar .modal-box');
+  box.scrollTop = 0;
+  const card = pos && document.getElementById(`tr-${pos.linha}`)?.closest('.card');
+  if (card) box.scrollTop = card.getBoundingClientRect().top - box.getBoundingClientRect().top - pos.dy;
+}
+
+function _impSalvar() {
+  clearTimeout(_impTimer);
+  if (!_imp) return;
+  if (!document.getElementById('modal-importar').classList.contains('hidden')) _imp.scroll = _impPosicaoLista();
+  _impRascunho = {
+    v: 1, contaId: document.getElementById('import-conta').value, transacoes: _imp.transacoes.map(t => ({ ...t })), meta: _imp.meta,
+    manuais: [..._imp.manuais], histPendente: _imp.histPendente, scroll: _imp.scroll,
+    linhas: _imp.transacoes.map((t, i) => _impLerLinha(i))
+  };
+  try { localStorage.setItem(_impChave(), JSON.stringify(_impRascunho)); }
+  catch (e) {
+    if (!_impFalhaAvisada) toast('Não deu para guardar o rascunho neste aparelho: não feche o app antes de importar', 'erro');
+    _impFalhaAvisada = true;
+  }
+  _impAtualizarTela();
+}
+function _impSalvarLogo() { clearTimeout(_impTimer); _impTimer = setTimeout(_impSalvar, 300); }
+
+function _impCarregarRascunho(uid) {
+  _impUsuario = uid;
+  _impRascunho = null;
+  try {
+    const r = JSON.parse(localStorage.getItem(_impChave()) || 'null');
+    if (r && r.v === 1 && r.transacoes?.length && r.linhas?.length === r.transacoes.length) _impRascunho = r;
+  } catch (e) {}
+  _impAtualizarTela();
+}
+
+// Tira a importação da tela; o rascunho guardado só é apagado por _impEncerrar
+function _impLimparTela() {
+  clearTimeout(_impTimer);
+  _impFecharAvisoRegra();
+  _imp = null;
+  _impConferindo = null;
+  const el = document.getElementById('extrato-resultado');
+  el.innerHTML = '';
+  el.classList.add('hidden');
+}
+function _impEsquecerSessao() {   // saiu da conta: nada fica visível para outro usuário
+  if (_imp) _impSalvar();
+  _impLimparTela();
+  _impRascunho = null;
+  _impUsuario = null;
+  document.getElementById('extrato-texto').value = '';
+  fecharModal('modal-importar');
+  _impAtualizarTela();
+}
+function _impEncerrar() {
+  _impLimparTela();
+  _impRascunho = null;
+  try { localStorage.removeItem(_impChave()); } catch (e) {}
+  _impAtualizarTela();
+}
+
+function _impAtualizarTela() {
+  const ativa = !!_imp, aberto = !document.getElementById('modal-importar').classList.contains('hidden');
+  document.getElementById('import-fechar').classList.toggle('hidden', ativa);
+  document.getElementById('import-minimizar').classList.toggle('hidden', !ativa);
+  document.getElementById('import-instrucao').classList.toggle('hidden', ativa);
+  document.getElementById('import-escolha').classList.toggle('hidden', ativa);
+  const barra = !!_impRascunho && !aberto;
+  document.getElementById('barra-importacao').classList.toggle('hidden', !barra);
+  document.body.classList.toggle('com-importacao', barra);
+  if (barra) {
+    const n = _impRascunho.linhas.length, sem = _impRascunho.linhas.filter(l => l.sel && l.tipo !== 'transferencia' && !l.cat).length;
+    document.getElementById('barra-importacao-info').textContent = `${n} ${n === 1 ? 'transação' : 'transações'}${sem ? ` · ${sem} sem categoria` : ''}`;
+  }
+}
+
+function minimizarImportacao() {
+  _impSalvar();
+  fecharModal('modal-importar');
+  _impAtualizarTela();
+}
+
+function continuarImportacao() {
+  const r = _impRascunho;
+  if (!r) return;
+  popularSelectContas('import-conta', r.contaId);
+  const transacoes = r.transacoes.map(t => ({ ...t }));
+  transacoes.meta = r.meta;
+  abrirModal('modal-importar');
+  // Remonta com as listas atuais: categoria ou favorecido criado enquanto navegava já aparece
+  renderizarTransacoesImportadas(transacoes, r);
+  _impIrParaPosicao(r.scroll);
+  _impReconferir();
+}
+
+function descartarImportacao() {
+  if (!confirm('Descartar esta importação? O que você já preencheu será perdido.')) return;
+  _impEncerrar();
+  document.getElementById('extrato-texto').value = '';
+  fecharModal('modal-importar');
+  toast('Importação descartada', 'ok');
+}
+
+// Confere de novo o que já está no app: algo pode ter sido lançado enquanto você navegava
+function _impReconferir() {
+  const imp = _imp;
+  if (!imp) return;
+  const tarefa = (async () => {
+    const copia = imp.transacoes.map(t => ({ ...t, duplicado: false }));
+    const ok = await marcarDuplicadosImportacao(copia);
+    if (!ok || _imp !== imp || _impConferindo !== tarefa) return;
+    let novos = 0;
+    imp.transacoes.forEach((t, i) => {
+      const dup = !!copia[i].duplicado;
+      if (dup === !!t.duplicado) return;
+      t.duplicado = dup;
+      document.getElementById(`tr-${i}`).checked = !dup;
+      document.getElementById(`tr-dup-${i}`).classList.toggle('hidden', !dup);
+      if (dup) novos++;
+    });
+    _impTextoDuplicados();
+    _impSalvar();
+    if (novos) toast(`${novos} ${novos === 1 ? 'já está' : 'já estão'} no app e ${novos === 1 ? 'veio desmarcada' : 'vieram desmarcadas'}`, 'ok');
+    if (imp.meta) await _conferirSaldoImportacao(imp.transacoes);
+  })();
+  _impConferindo = tarefa;
+  tarefa.catch(e => console.error('Conferir importação:', e));
+}
+function _impContaMudou() { if (_imp) { _impSalvar(); _impReconferir(); } }
+function _impTextoDuplicados() {
+  const n = _imp ? _imp.transacoes.filter(t => t.duplicado).length : 0;
+  const el = document.getElementById('extrato-qtd-dup');
+  if (el) el.textContent = n ? `${n} já estavam no app (mesma data e valor) e vieram desmarcadas.` : '';
+}
+
+// Você mexeu na categorização desta linha: nenhuma regra nova passa por cima
+function _impMarcarManual(i) {
+  if (!_imp) return;
+  _imp.manuais.add(i);
+  const transf = document.getElementById(`tr-tipo-${i}`).value === 'transferencia';
+  document.getElementById(`tr-regra-${i}`).innerHTML = `<span style="background:#dcfce7;color:#166534;border-radius:999px;padding:1px 8px;font-size:11px;margin-right:6px;">✍️ ajustado por você</span>`
+    + (transf ? '' : `<button type="button" onclick="criarRegraDoImport(${i})" style="background:none;border:none;color:#6d28d9;font-size:11px;cursor:pointer;padding:0;">⚡ Criar regra</button>`);
+  _impSalvarLogo();
+}
+document.getElementById('extrato-resultado').addEventListener('change', e => {
+  const m = /^tr-(tipo|cat|subcat|transf|forma)-(\d+)$/.exec(e.target.id || '');
+  if (m) _impMarcarManual(Number(m[2])); else _impSalvarLogo();
+});
+document.getElementById('extrato-resultado').addEventListener('input', _impSalvarLogo);
+window.addEventListener('pagehide', () => { if (_imp) _impSalvar(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && _imp) _impSalvar(); });
 
 function atualizarCatsPorTipo(i) {
   const tipo = document.getElementById(`tr-tipo-${i}`).value;
@@ -5662,7 +5953,7 @@ async function _conferirSaldoImportacao(transacoes) {
   const dataBR = d => d.slice(8, 10) + '/' + d.slice(5, 7);
   if (!el) return;
   if (!contaId) {
-    el.innerHTML = `<div style="font-size:12px;color:#64748b;background:#f8fafc;border-radius:8px;padding:8px 10px;margin-bottom:12px;">Saldo no banco em ${dataBR(dataSaldo)}: <b>${R$(saldo)}</b>. Escolha a conta acima e analise de novo para conferir com o app.</div>`;
+    el.innerHTML = `<div style="font-size:12px;color:#64748b;background:#f8fafc;border-radius:8px;padding:8px 10px;margin-bottom:12px;">Saldo no banco em ${dataBR(dataSaldo)}: <b>${R$(saldo)}</b>. Escolha a conta acima para conferir com o app.</div>`;
     return;
   }
   const atual = await saldoContaAte(contaId, dataSaldo);
@@ -5696,13 +5987,14 @@ function carregarArquivoExtrato(input) {
 // Marca como "já importado" o que já existe na conta: mesma data, valor e tipo,
 // contando um a um (três contas de R$ 75,00 no mesmo dia só batem com três existentes)
 async function marcarDuplicadosImportacao(transacoes) {
-  if (!transacoes.length) return;
+  if (!transacoes.length) return true;
   const contaId = document.getElementById('import-conta')?.value || null;
   const datas = transacoes.map(t => t.data).sort();
   let q = sb.from('lancamentos').select('data, valor, tipo')
     .gte('data', datas[0]).lte('data', datas[datas.length - 1]);
   q = contaId ? q.eq('conta_id', contaId) : q.is('cartao_id', null);
-  const { data: existentes } = await q;
+  const { data: existentes, error } = await q;
+  if (error) return false;   // sem resposta do servidor: não dá para afirmar nada
   const pool = {};
   (existentes || []).forEach(l => {
     const tipoEq = l.tipo === 'transferencia' ? (Number(l.valor) < 0 ? 'receita' : 'despesa') : l.tipo;
@@ -5712,6 +6004,7 @@ async function marcarDuplicadosImportacao(transacoes) {
     const k = `${t.data}|${t.tipo}|${t.valor.toFixed(2)}`;
     if (pool[k] > 0) { pool[k]--; t.duplicado = true; t.selecionado = false; }
   }
+  return true;
 }
 
 // Saldo da conta no app até uma data (para conferir com o saldo do banco)
@@ -6019,13 +6312,14 @@ async function aprenderRegrasDaImportacao(itens) {
   }
 }
 
-function renderizarTransacoesImportadas(transacoes) {
+function renderizarTransacoesImportadas(transacoes, rascunho = null) {
+  _impLimparTela();
   const el = document.getElementById('extrato-resultado');
   el.classList.remove('hidden');
 
   const qtdDup = transacoes.filter(t => t.duplicado).length;
   let html = `<div style="font-size:14px;font-weight:600;margin-bottom:4px;">${transacoes.length} transações identificadas</div>
-    ${qtdDup ? `<div style="font-size:12px;color:#b45309;margin-bottom:12px;">${qtdDup} já estavam no app (mesma data e valor) e vieram desmarcadas.</div>` : '<div style="margin-bottom:8px;"></div>'}
+    <div id="extrato-qtd-dup" style="font-size:12px;color:#b45309;margin-bottom:10px;">${qtdDup ? `${qtdDup} já estavam no app (mesma data e valor) e vieram desmarcadas.` : ''}</div>
     <div id="extrato-conferencia-saldo"></div>`;
   transacoes.forEach((t, i) => {
     const formaAuto = t.forma || detectarForma(t.descricao || '');
@@ -6034,7 +6328,7 @@ function renderizarTransacoesImportadas(transacoes) {
         <div style="display:flex;align-items:start;gap:10px;">
           <input type="checkbox" id="tr-${i}" data-sentido="${t.tipo}" ${t.selecionado === false ? '' : 'checked'} style="width:auto;margin-top:2px;" />
           <div style="flex:1;">
-            <div style="font-weight:600;font-size:13px;margin-bottom:4px;" data-desc="${t.descricao.replace(/"/g,'&quot;')}">${t.descricao}${t.duplicado ? ' <span style="background:#fef3c7;color:#b45309;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;">já importado</span>' : ''}</div>
+            <div style="font-weight:600;font-size:13px;margin-bottom:4px;" data-desc="${t.descricao.replace(/"/g,'&quot;')}">${t.descricao} <span id="tr-dup-${i}" class="${t.duplicado ? '' : 'hidden'}" style="background:#fef3c7;color:#b45309;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;">já importado</span></div>
             <div id="tr-regra-${i}" style="margin-bottom:6px;min-height:16px;"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
               <input type="date" id="tr-data-${i}" value="${t.data}" style="font-size:12px;padding:4px 8px;" />
@@ -6104,17 +6398,32 @@ function renderizarTransacoesImportadas(transacoes) {
       </div>`;
   });
 
-  html += `<button class="btn-primary" style="margin-top:8px;" onclick="confirmarImportacao(${transacoes.length})">✅ Importar Selecionados</button>`;
+  html += `<button class="btn-primary" style="margin-top:8px;" onclick="confirmarImportacao(${transacoes.length})">✅ Importar Selecionados</button>
+    <button type="button" onclick="descartarImportacao()" style="display:block;margin:14px auto 0;background:none;border:none;color:#dc2626;font-size:13px;cursor:pointer;">Descartar importação</button>`;
   el.innerHTML = html;
 
+  if (rascunho) rascunho.linhas.forEach((l, i) => _impEscreverLinha(i, l));
+  const imp = _imp = { transacoes, meta: transacoes.meta || null, manuais: new Set(rascunho?.manuais || []),
+    histPendente: rascunho ? rascunho.histPendente : true, scroll: rascunho?.scroll || null, desfazer: null };
+  if (rascunho) {
+    _impAtualizarTela();
+    if (!imp.histPendente) return;
+  }
+
   // Pré-categoriza cada linha com as regras cadastradas
-  transacoes.forEach((t, i) => { aplicarRegraNaLinha(i, t.descricao); aplicarFavorecidoNaLinha(i, t.descricao); });
-  if (transacoes.meta) _conferirSaldoImportacao(transacoes);
+  if (!rascunho) {
+    transacoes.forEach((t, i) => { aplicarRegraNaLinha(i, t.descricao); aplicarFavorecidoNaLinha(i, t.descricao); });
+    if (transacoes.meta) _conferirSaldoImportacao(transacoes);
+    _impSalvar();
+  }
   const casadas = transacoes.filter(t => regraPara(t.descricao)).length;
   // Depois, o histórico completa o que as regras não cobriram
   _carregarHistoricoImport().then(() => {
+    if (_imp !== imp) return;   // descartada ou remontada enquanto o histórico carregava
     let pelaHist = 0;
-    transacoes.forEach((t, i) => { if (!regraPara(t.descricao) && aplicarHistoricoNaLinha(i, t.descricao)) pelaHist++; });
+    transacoes.forEach((t, i) => { if (!imp.manuais.has(i) && !regraPara(t.descricao) && aplicarHistoricoNaLinha(i, t.descricao)) pelaHist++; });
+    imp.histPendente = false;
+    _impSalvar();
     const total = casadas + pelaHist;
     if (total > 0) toast(`${total} de ${transacoes.length} já vieram preenchidas${pelaHist ? ` (${pelaHist} pelo histórico)` : ''}`, 'ok');
   }).catch(e => {
@@ -6150,6 +6459,7 @@ async function _ligarRecorrenciasNaImportacao(inserts) {
 }
 
 async function confirmarImportacao(total) {
+  if (_impConferindo) { try { await _impConferindo; } catch (e) {} }   // termina de checar o que já está no app
   const uid = (await sb.auth.getUser()).data.user.id;
   const contaIdImport = document.getElementById('import-conta')?.value || null;
   const inserts = [];
@@ -6214,7 +6524,9 @@ async function confirmarImportacao(total) {
   const { error } = await sb.from('lancamentos').insert(inserts.concat(transfs));
   if (error) { toast('Erro ao importar', 'erro'); return; }
   toast(`${inserts.length + transfs.length / 2} lançamentos importados!${transfs.length ? ` ↔ ${transfs.length / 2} transferência${transfs.length > 2 ? 's' : ''}` : ''}${recConfirmadas ? ` 🔁 ${recConfirmadas} recorrência${recConfirmadas > 1 ? 's' : ''} confirmada${recConfirmadas > 1 ? 's' : ''} pelo extrato` : ''}`, 'ok');
+  _impEncerrar();
   fecharModal('modal-importar');
+  _impAtualizarTela();
   try { await aprenderRegrasDaImportacao(aprender); } catch (e) { console.error('Aprender regras:', e); }
   if (paginaAtual === 'lancamentos') renderizarLancamentos();
   if (paginaAtual === 'dashboard') renderizarDashboard();
@@ -12277,6 +12589,7 @@ function abrirFavParaImport(i) {
   window._favCallback = async (novoId) => {
     await carregarFavorecidos();
     setFavCombo(`tr-fav-${i}`, novoId);
+    _impMarcarManual(i);
   };
   abrirModalFavorecido(null);
 }
@@ -12286,6 +12599,7 @@ function abrirGrupoParaImport(i) {
   window._grupoCallback = async (novoId) => {
     await carregarGrupos();
     popularSelectGrupos(`tr-grupo-${i}`, novoId);
+    _impSalvar();
   };
   abrirModalGrupo(null);
 }
@@ -12301,12 +12615,14 @@ function abrirCatParaImport(i) {
     if (!isSubcat) {
       sel.value = novaId;
       atualizarSubcatImport(i);
+      _impMarcarManual(i);
     } else if (parentId) {
       sel.value = parentId;
       atualizarSubcatImport(i);
       setTimeout(() => {
         const subSel = document.getElementById(`tr-subcat-${i}`);
         if (subSel) subSel.value = novaId;
+        _impMarcarManual(i);
       }, 50);
     }
   };
@@ -12324,6 +12640,7 @@ function abrirSubcatParaImport(i) {
     setTimeout(() => {
       const subSel = document.getElementById(`tr-subcat-${i}`);
       if (subSel) subSel.value = novaId;
+      _impMarcarManual(i);
     }, 50);
   };
   abrirNovaSubcategoria(catId, cat?.tipo || 'despesa');
