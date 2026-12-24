@@ -965,6 +965,9 @@
       <button class="btn-primary" onclick="salvarConta()">Salvar</button>
     </div>
     <div style="margin-top:12px;" id="conta-btn-excluir" class="hidden">
+      <button class="btn-secondary" style="width:100%;" onclick="encerrarConta()">🔒 Encerrar conta</button>
+      <div style="font-size:11px;color:#64748b;margin:4px 0 10px;">Para conta que não existe mais. Sai das listas e guarda o histórico.</div>
+      <div id="conta-encerrar-aviso" class="hidden" style="font-size:12px;background:#fef3c7;color:#92400e;border-radius:8px;padding:8px 10px;margin-bottom:10px;"></div>
       <button class="btn-danger" style="width:100%;" onclick="excluirConta()">🗑 Remover conta</button>
     </div>
   </div>
@@ -1460,6 +1463,7 @@ let anoAtual = new Date().getFullYear();
 let categorias = [];
 let cartoes = [];
 let contas = [];
+let contasEncerradas = [];   // fechadas com "Encerrar conta": fora das listas, mas com histórico
 let favorecidos = [];
 let grupos = [];
 let recorrencias = [];
@@ -3561,12 +3565,16 @@ function ehTransfConta(l) { return !!(l && l.transf_grupo_id); }
 // Efeito do lançamento no saldo da conta (+ entra, − sai)
 function efeitoSaldo(l) { return (l.tipo === 'receita' ? 1 : -1) * Number(l.valor); }
 
-function _nomeConta(id) { return (contas || []).find(c => c.id === id)?.nome || 'conta'; }
+function _nomeConta(id) { return contaPorId(id)?.nome || 'conta'; }
+// Conta ativa ou encerrada (para mostrar o nome em lançamentos antigos)
+function contaPorId(id) { return (contas || []).find(c => c.id === id) || contasEncerradas.find(c => c.id === id) || null; }
 
 function abrirTransferencia(opts = {}) {
   const ativas = (contas || []).filter(c => c.ativo !== false);
   if (ativas.length < 2) { toast('Cadastre pelo menos duas contas para transferir', 'erro'); return; }
-  const opcoes = ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
+  // Ao editar uma transferência antiga, a conta já encerrada continua na lista
+  const antigas = opts.grupo ? contasEncerradas.filter(c => c.id === opts.origem || c.id === opts.destino) : [];
+  const opcoes = [...ativas, ...antigas].map(c => `<option value="${c.id}">🏦 ${c.nome}${c.encerrada_em ? ' (encerrada)' : ''}</option>`).join('');
   document.getElementById('transf-origem').innerHTML = opcoes;
   document.getElementById('transf-destino').innerHTML = opcoes;
   document.getElementById('transf-grupo').value = opts.grupo || '';
@@ -7046,7 +7054,8 @@ function _orcAHtmlReservas() {
 // Contas que contam: as mesmas das Reservas disponíveis (reserva de emergência, Cofrinho, poupança e investimentos).
 function _orcADataIso(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 async function _orcAInvestCarregar(ano) {
-  const lista = (contas || []).filter(c => c.ativo !== false && papelReserva(c));
+  // A conta encerrada aparece até o ano em que fechou, para não apagar o saldo dos meses em que existia
+  const lista = [...(contas || []).filter(c => c.ativo !== false), ...contasEncerradas.filter(c => Number(c.encerrada_em.slice(0, 4)) >= ano)].filter(papelReserva);
   if (!lista.length) return null;
   const hj = _orcADataIso(new Date());
   const ls = await _cfTodos(() => sb.from('lancamentos').select('valor,tipo,observacao,data,conta_id')
@@ -7060,7 +7069,7 @@ async function _orcAInvestCarregar(ano) {
     for (let m = 1; m <= 12; m++) { const ult = _orcADataIso(new Date(ano, m, 0)); if (ult < hj) fim[m] = saldoAte(ult, c); }
     return fim;
   };
-  const porConta = lista.map(c => ({ id: c.id, nome: c.nome, hoje: saldoAte(hj, c), fimMes: meses12(c) }))
+  const porConta = lista.map(c => ({ id: c.id, nome: c.nome + (c.encerrada_em ? ' (encerrada)' : ''), hoje: saldoAte(hj, c), fimMes: meses12(c) }))
     .sort((a, b) => b.hoje - a.hoje);
   return { hoje: saldoAte(hj), fimMes: meses12(null), contas: porConta };
 }
@@ -10314,8 +10323,9 @@ function _renderizarRelatorioConteudo() {
 // CONTAS
 // ============================================================
 async function carregarContas() {
-  const { data } = await sb.from('contas').select('*').eq('ativo', true).order('nome');
-  contas = data || [];
+  const { data } = await sb.from('contas').select('*').order('nome');
+  contas = (data || []).filter(c => c.ativo === true);
+  contasEncerradas = (data || []).filter(c => c.ativo !== true && c.encerrada_em);
 }
 
 function popularSelectContas(selectId, valorAtual = '') {
@@ -10329,6 +10339,15 @@ function popularSelectContas(selectId, valorAtual = '') {
     if (c.id === valorAtual) opt.selected = true;
     sel.appendChild(opt);
   });
+  // Lançamento antigo de conta encerrada: mantém a conta dele em vez de trocar por "sem conta"
+  const enc = valorAtual && contasEncerradas.find(c => c.id === valorAtual);
+  if (enc) {
+    const opt = document.createElement('option');
+    opt.value = enc.id;
+    opt.textContent = `🏦 ${enc.nome} (encerrada)`;
+    opt.selected = true;
+    sel.appendChild(opt);
+  }
 }
 
 function abrirModalConta() {
@@ -10354,6 +10373,7 @@ async function editarConta(id) {
   document.getElementById('conta-saldo-inicial').value = c.saldo_inicial || 0;
   document.getElementById('conta-papel').value = c.papel || '';
   document.getElementById('conta-btn-excluir').classList.remove('hidden');
+  document.getElementById('conta-encerrar-aviso').classList.add('hidden');
   abrirModal('modal-conta');
 }
 
@@ -10388,6 +10408,58 @@ async function salvarConta() {
   if (paginaAtual === 'config') renderizarConfig();
   if (paginaAtual === 'contas') renderizarContasFuturas();
   if (paginaAtual === 'extrato') renderizarExtrato();
+}
+
+// ---------- 🔒 Encerrar conta: sai das listas e dos saldos, mas o histórico fica ----------
+async function encerrarConta() {
+  const id = document.getElementById('conta-id').value;
+  const conta = contas.find(c => c.id === id);
+  if (!conta) return;
+  if (contas.length < 2) { toast('Esta é a única conta ativa; cadastre outra antes de encerrar', 'erro'); return; }
+  let movs, recs, carts;
+  try {
+    [movs, recs, carts] = await Promise.all([
+      _cfTodos(() => sb.from('lancamentos').select('valor,tipo,observacao,data').eq('conta_id', id).order('id')),
+      _cfTodos(() => sb.from('recorrencias').select('id').eq('conta_id', id).eq('ativa', true).order('id')),
+      _cfTodos(() => sb.from('cartoes').select('id').eq('conta_pagamento_id', id).eq('ativo', true).order('id'))
+    ]);
+  } catch (e) { toast('Não consegui conferir a conta: ' + (e.message || e), 'erro'); return; }
+  const hoje = _orcADataIso(new Date());
+  const saldo = Math.round(movs.filter(l => l.observacao !== '__hol__')
+    .reduce((t, l) => t + efeitoSaldo(l), Number(conta.saldo_inicial || 0)) * 100) / 100;
+  const futuros = movs.filter(l => l.data > hoje).length;
+  const falta = [];
+  if (futuros) falta.push(`${futuros} lançamento(s) com data futura nesta conta`);
+  if (Math.abs(saldo) >= 0.01) falta.push(`saldo de ${R$(saldo)}: transfira para outra conta ou use 📈 Atualizar saldo`);
+  if (recs.length) falta.push(`${recs.length} recorrência(s) ativa(s) nesta conta`);
+  if (carts.length) falta.push(`${carts.length} cartão(ões) com a fatura paga por esta conta`);
+  const aviso = document.getElementById('conta-encerrar-aviso');
+  if (falta.length) {
+    aviso.innerHTML = `<b>Antes de encerrar, resolva:</b><br>• ${falta.join('<br>• ')}`;
+    aviso.classList.remove('hidden');
+    return;
+  }
+  aviso.classList.add('hidden');
+  // A data é a do último movimento: é quando a conta deixou de ter dinheiro
+  const ultima = movs.reduce((m, l) => l.data > m ? l.data : m, '') || hoje;
+  const dataBR = ultima.split('-').reverse().join('/');
+  if (!confirm(`Encerrar "${conta.nome}" em ${dataBR}? Ela sai das listas, e os lançamentos e o histórico continuam. Dá para reabrir em Configurações › Contas.`)) return;
+  const { error } = await sb.from('contas').update({ ativo: false, encerrada_em: ultima }).eq('id', id);
+  if (error) { toast('Erro ao encerrar: ' + error.message, 'erro'); return; }
+  await carregarContas();
+  toast('Conta encerrada', 'ok');
+  fecharModal('modal-conta');
+  if (paginaAtual === 'config') renderizarConfig();
+  _atualizarPaginaAtual();
+}
+
+async function reabrirConta(id) {
+  const { error } = await sb.from('contas').update({ ativo: true, encerrada_em: null }).eq('id', id);
+  if (error) { toast('Erro ao reabrir: ' + error.message, 'erro'); return; }
+  await carregarContas();
+  toast('Conta reaberta', 'ok');
+  if (paginaAtual === 'config') renderizarConfig();
+  _atualizarPaginaAtual();
 }
 
 async function excluirConta() {
@@ -10628,7 +10700,7 @@ async function _executarBuscaExtrato(preservarScroll = false) {
       const ehT = l.tipo === 'transferencia';
       const cor = l.tipo === 'receita' ? '#059669' : ehT ? '#6d28d9' : '#dc2626';
       const sinal = l.tipo === 'receita' ? '+ ' : ehT ? '' : '− ';
-      const onde = l.cartao_id ? `💳 ${cartoes.find(c => c.id === l.cartao_id)?.nome || 'Cartão'}` : l.conta_id ? `🏦 ${contas.find(c => c.id === l.conta_id)?.nome || 'Conta'}` : '';
+      const onde = l.cartao_id ? `💳 ${cartoes.find(c => c.id === l.cartao_id)?.nome || 'Cartão'}` : l.conta_id ? `🏦 ${contaPorId(l.conta_id)?.nome || 'Conta'}` : '';
       const cat = l.categoria_id ? _nomeCatCompleto(l.categoria_id) : (ehT ? (l.observacao === '__pgtofatura__' ? 'Pagamento de fatura' : 'Transferência entre contas') : 'Sem categoria');
       const clique = l.transf_grupo_id ? `editarTransferencia('${l.transf_grupo_id}')` : `editarLancamento('${l.id}')`;
       const desc = l.favorecidos?.nome && l.descricao && !norm(l.descricao).startsWith(norm(l.favorecidos.nome)) ? l.descricao : '';
@@ -12551,6 +12623,14 @@ async function renderizarConfig() {
           </div>
           <button onclick="editarConta('${c.id}')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 8px;font-size:13px;cursor:pointer;">✏️</button>
         </div>`).join('') : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma conta cadastrada.</div>'}
+      ${contasEncerradas.length ? `<div style="font-size:12px;font-weight:700;color:#64748b;margin:12px 0 6px;">🔒 Contas encerradas</div>` + contasEncerradas.map(c => `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px dashed #cbd5e1;border-radius:8px;margin-bottom:6px;color:#64748b;">
+          <div>
+            <div style="font-size:13px;">${c.nome}</div>
+            <div style="font-size:12px;">${c.banco} · encerrada em ${c.encerrada_em.split('-').reverse().join('/')}</div>
+          </div>
+          <button onclick="reabrirConta('${c.id}')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer;">Reabrir</button>
+        </div>`).join('') : ''}
     </div>
     <!--SEC:despesas-->
     <div class="card" style="padding:16px;margin-bottom:14px;">
