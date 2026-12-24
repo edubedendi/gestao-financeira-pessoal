@@ -79,6 +79,7 @@ create table if not exists public.contas (
   ativo boolean default true,
   created_at timestamp with time zone default now(),
   colchao_minimo numeric not null default 0,
+  encerrada_em date,
   constraint contas_pkey PRIMARY KEY (id),
   constraint contas_tipo_check CHECK ((tipo = ANY (ARRAY['corrente'::text, 'poupanca'::text, 'investimento'::text, 'outro'::text])))
 );
