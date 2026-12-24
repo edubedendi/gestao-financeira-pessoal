@@ -3507,7 +3507,7 @@ function abrirTransferencia(opts = {}) {
   document.getElementById('transf-obs').value = opts.obs || '';
   const origem = opts.origem || idContaPrincipal() || ativas[0].id;
   document.getElementById('transf-origem').value = origem;
-  document.getElementById('transf-destino').value = opts.destino || (ativas.find(c => c.id !== origem)?.id || '');
+  document.getElementById('transf-destino').value = opts.destino || ((ativas.find(c => c.id !== origem && papelReserva(c)) || ativas.find(c => c.id !== origem))?.id || '');
   document.getElementById('transf-btn-excluir').classList.toggle('hidden', !opts.grupo);
   abrirModal('modal-transf');
 }
@@ -9183,8 +9183,7 @@ function popularSelectContaOrc(selId, contaId) {
   const sel = document.getElementById(selId);
   if (!sel) return;
   const principal = idContaPrincipal();
-  const ativas = (contas || []).filter(c => c.ativo !== false)
-    .sort((a, b) => (b.id === principal) - (a.id === principal) || a.nome.localeCompare(b.nome, 'pt-BR'));
+  const ativas = (contas || []).filter(c => c.ativo !== false);
   sel.innerHTML = ativas.map(c => `<option value="${c.id}">🏦 ${c.nome}</option>`).join('');
   sel.value = contaId && ativas.some(c => c.id === contaId) ? contaId : (principal || ativas[0]?.id || '');
 }
@@ -10488,9 +10487,18 @@ function _renderizarRelatorioConteudo() {
 // ============================================================
 // CONTAS
 // ============================================================
+// Ordem das contas em todas as listas: principal, vale (tipo Outro), demais contas do dia a dia e, por último,
+// reservas e investimentos. Dentro de cada grupo, por nome.
+function ordenarContas(lista) {
+  const principal = idContaPrincipal();
+  const grupo = c => c.id === principal ? 0 : papelReserva(c) ? 3 : c.tipo === 'outro' ? 1 : 2;
+  return lista.sort((a, b) => grupo(a) - grupo(b) || a.nome.localeCompare(b.nome, 'pt-BR'));
+}
+
 async function carregarContas() {
   const { data } = await sb.from('contas').select('*').order('nome');
   contas = (data || []).filter(c => c.ativo === true);
+  ordenarContas(contas);
   contasEncerradas = (data || []).filter(c => c.ativo !== true && c.encerrada_em);
 }
 
@@ -11335,8 +11343,6 @@ function seloSituacao(f) {
 async function htmlCardProjecaoContas() {
   const ativas = (contas || []).filter(c => c.ativo !== false);
   if (ativas.length < 2) return '';
-  const principal = idContaPrincipal();
-  ativas.sort((a, b) => (b.id === principal) - (a.id === principal) || a.nome.localeCompare(b.nome, 'pt-BR'));
   const h = new Date();
   const hojeStr = `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`;
   const ultimo = `${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`;
@@ -11531,6 +11537,7 @@ async function conciliarDia(idsStr, marcar) {
 async function carregarCartoes() {
   const { data } = await sb.from('cartoes').select('*').order('nome');
   cartoes = data || [];
+  ordenarContas(contas);   // o cartão define qual é a conta principal
   // Mantém o filtro de cartão do painel de lançamentos sempre atualizado
   const selFiltro = document.getElementById('filtro-cartao');
   if (selFiltro) {
@@ -12576,7 +12583,7 @@ async function renderizarPatrimonio() {
     if (lst.length) html += `<div class="card" style="padding:14px 16px;margin-bottom:12px;">${cab(`${t.icone} ${t.rot}`, R$(f[t.tipo]))}${lst.map(linhaItem).join('')}</div>`;
   }
   if (!ativos.some(i => i.tipo !== 'divida')) html += `<div class="card" style="padding:16px;margin-bottom:12px;font-size:13px;color:#64748b;">Nenhum bem cadastrado. Toque em "+ Bem" para incluir imóveis, veículos e outros.</div>`;
-  const contasV = f.contas.filter(c => !c.encerrada || Math.abs(c.saldo) > 0.004).sort((a, b) => b.saldo - a.saldo);
+  const contasV = f.contas.filter(c => !c.encerrada || Math.abs(c.saldo) > 0.004);   // na ordem das contas; encerradas no fim
   html += `
     <div class="card" style="padding:14px 16px;margin-bottom:12px;">
       ${cab('🏦 Contas e investimentos', _patSinal(f.totContas), f.totContas < 0 ? '#dc2626' : '#1e293b')}
