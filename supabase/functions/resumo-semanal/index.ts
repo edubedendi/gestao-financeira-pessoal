@@ -45,15 +45,16 @@ Deno.serve(async () => {
     // Lançamentos do mês (com nome da categoria)
     const lanc = await consultar(
       `lancamentos?data=gte.${inicioMes}&data=lte.${fimMes}` +
-      `&select=data,descricao,valor,tipo,categoria_id,conciliado,cartao_id,observacao,categorias(nome)`
+      `&select=data,descricao,valor,tipo,categoria_id,conciliado,cartao_id,observacao,fora_do_resultado,categorias(nome)`
     );
 
     // O detalhamento do holerite é só referência, não entra nos totais
-    // Categorias "fora do controle mensal" (dinheiro de terceiros) não entram no resumo
+    // Categorias "fora do controle mensal" (dinheiro de terceiros) não entram no resumo,
+    // nem a venda de bens (fora_do_resultado)
     const cats = await consultar(`categorias?select=id,parent_id,fora_do_controle`);
     const fora = new Set(cats.filter((c: any) => c.fora_do_controle).map((c: any) => c.id));
     for (const c of cats) if (c.parent_id && fora.has(c.parent_id)) fora.add(c.id);
-    const reais = lanc.filter((l: any) => l.observacao !== "__hol__" && !fora.has(l.categoria_id));
+    const reais = lanc.filter((l: any) => l.observacao !== "__hol__" && !l.fora_do_resultado && !fora.has(l.categoria_id));
 
     const receitas = reais.filter((l: any) => l.tipo === "receita")
       .reduce((s: number, l: any) => s + Number(l.valor), 0);

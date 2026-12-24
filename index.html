@@ -317,12 +317,12 @@
     <div id="holerite-content"><div class="spinner"></div></div>
   </div>
 
-  <div id="page-poupanca" class="page">
+  <div id="page-patrimonio" class="page">
     <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-      <h2 style="font-size:18px;font-weight:700;margin:0;">Poupança</h2>
-      <button class="btn-primary" style="width:auto;padding:8px 16px;" onclick="abrirModalMeta()">+ Meta</button>
+      <h2 style="font-size:18px;font-weight:700;margin:0;">Patrimônio</h2>
+      <button class="btn-primary" style="width:auto;padding:8px 16px;" onclick="patEditar(null)">+ Bem</button>
     </div>
-    <div id="poupanca-content"><div class="spinner"></div></div>
+    <div id="patrimonio-content"><div class="spinner"></div></div>
   </div>
 
   <div id="page-config" class="page">
@@ -458,8 +458,8 @@
     <button onclick="navegarPara('cartoes')" id="nav-cartoes">
       <span class="icon">💳</span><span>Cartões</span>
     </button>
-    <button onclick="navegarPara('poupanca')" id="nav-poupanca">
-      <span class="icon">🎯</span><span>Poupança</span>
+    <button onclick="navegarPara('patrimonio')" id="nav-patrimonio">
+      <span class="icon">🏛️</span><span>Patrimônio</span>
     </button>
     <button onclick="navegarPara('holerite')" id="nav-holerite">
       <span class="icon">📄</span><span>Holerite</span>
@@ -1056,70 +1056,8 @@
   </div>
 </div>
 
-<!-- Modal Meta de Poupança -->
-<div id="modal-meta" class="modal-overlay hidden">
-  <div class="modal-box">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
-      <h3 style="margin:0;font-size:18px;font-weight:700;" id="modal-meta-titulo">Nova Meta</h3>
-      <button onclick="fecharModal('modal-meta')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
-    </div>
-    <input type="hidden" id="meta-id" />
-    <div style="display:grid;gap:14px;">
-      <div>
-        <label>Nome do Objetivo</label>
-        <input type="text" id="meta-nome" placeholder="Ex: Reserva de Emergência, Viagem..." />
-      </div>
-      <div>
-        <label>Valor Meta (R$) — opcional</label>
-        <input type="number" id="meta-valor" placeholder="0,00" step="0.01" min="0" />
-      </div>
-      <div>
-        <label>Prazo — opcional</label>
-        <input type="month" id="meta-prazo" />
-      </div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px;">
-      <button class="btn-secondary" onclick="fecharModal('modal-meta')">Cancelar</button>
-      <button class="btn-primary" onclick="salvarMeta()">Salvar</button>
-    </div>
-    <div style="margin-top:12px;" id="meta-btn-excluir" class="hidden">
-      <button class="btn-danger" style="width:100%;" onclick="excluirMeta()">🗑 Excluir meta</button>
-    </div>
-  </div>
-</div>
-
-<!-- Modal Aporte -->
-<div id="modal-aporte" class="modal-overlay hidden">
-  <div class="modal-box">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
-      <h3 style="margin:0;font-size:18px;font-weight:700;">Registrar Aporte</h3>
-      <button onclick="fecharModal('modal-aporte')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
-    </div>
-    <input type="hidden" id="aporte-meta-id" />
-    <input type="hidden" id="aporte-id" />
-    <div style="display:grid;gap:14px;">
-      <div>
-        <label>Valor (R$)</label>
-        <input type="number" id="aporte-valor" placeholder="0,00" step="0.01" min="0" />
-      </div>
-      <div>
-        <label>Data</label>
-        <input type="date" id="aporte-data" />
-      </div>
-      <div>
-        <label>Observação (opcional)</label>
-        <input type="text" id="aporte-obs" placeholder="Ex: Transferência para poupança" />
-      </div>
-    </div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:20px;">
-      <button class="btn-secondary" onclick="fecharModal('modal-aporte')">Cancelar</button>
-      <button class="btn-primary" onclick="salvarAporte()">Salvar</button>
-    </div>
-    <div id="aporte-btn-excluir" class="hidden" style="margin-top:12px;">
-      <button class="btn-danger" style="width:100%;" onclick="excluirAporte()">🗑 Excluir aporte</button>
-    </div>
-  </div>
-</div>
+<!-- Modal Patrimônio (bem, dívida, valor, venda): conteúdo montado em _patModal -->
+<div id="modal-patrimonio" class="modal-overlay hidden"><div class="modal-box" id="modal-patrimonio-box"></div></div>
 
 <!-- Modal Seletor de Mês -->
 <div id="modal-mes" class="modal-overlay hidden">
@@ -1427,22 +1365,6 @@
   </div>
 </div>
 
-<!-- Modal Meta Poupança Mensal -->
-<div id="modal-perc-poupanca" class="modal-overlay hidden">
-  <div class="modal-box">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
-      <h3 style="margin:0;font-size:18px;font-weight:700;">Meta de Poupança do Mês</h3>
-      <button onclick="fecharModal('modal-perc-poupanca')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
-    </div>
-    <p style="font-size:14px;color:#64748b;margin-bottom:16px;">Defina qual percentual da sua renda líquida você quer poupar neste mês.</p>
-    <div>
-      <label>Percentual de Poupança (%)</label>
-      <input type="number" id="perc-valor" placeholder="Ex: 20" min="0" max="100" step="1" />
-    </div>
-    <button class="btn-primary" style="margin-top:20px;" onclick="salvarPercPoupanca()">Salvar</button>
-  </div>
-</div>
-
 <!-- ============================================================ -->
 <!-- SCRIPTS -->
 <!-- ============================================================ -->
@@ -1614,7 +1536,7 @@ function abrirModal(id) { document.getElementById(id).classList.remove('hidden')
 // e o botão fica desabilitado com "Salvando…".
 // ============================================================
 const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancamentoRateio','salvarFavorecido','salvarGrupo',
-  'salvarCartao','salvarConta','salvarMeta','salvarAporte','salvarHolerite','salvarOrcamento','salvarPercPoupanca','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
+  'salvarCartao','salvarConta','salvarHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','desfazerRegraDoImport','aplicarMes','excluirSelecionados',
   'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento','salvarEditarRecorrencia','imprevSalvarPct'];
@@ -2197,7 +2119,7 @@ async function projetarContas(contaId, { hoje, de, ate }) {
       const anos = [...new Set(_orcJan.map(j => j.y))];
       const [orcRows, lancMes] = await Promise.all([
         _cfTodos(() => sb.from('orcamento').select('categoria_id,mes,ano,valor_planejado,conta_id').in('ano', anos).order('id')),
-        _cfTodos(() => sb.from('lancamentos').select('valor,categoria_id,data,observacao').gte('data', iniMesAtual).lte('data', fimMesAte).order('id'))
+        _cfTodos(() => sb.from('lancamentos').select('valor,categoria_id,data,observacao,fora_do_resultado').gte('data', iniMesAtual).lte('data', fimMesAte).order('id'))
       ]);
       const holIdsCf = idsCategoriasHolerite();
       const realMesCat = {};
@@ -2837,7 +2759,7 @@ function navegarPara(pagina) {
   if (pagina === 'orcamento') { const oc = document.getElementById('orcamento-content'); if (oc) oc.innerHTML = ''; renderizarOrcamento(); }
   if (pagina === 'cartoes') renderizarCartoes();
   if (pagina === 'holerite') renderizarHolerite();
-  if (pagina === 'poupanca') renderizarPoupanca();
+  if (pagina === 'patrimonio') renderizarPatrimonio();
   if (pagina === 'relatorio') renderizarRelatorio();
   if (pagina === 'extrato') { _buscaExt.aberta = false; renderizarExtrato(); }
   if (pagina === 'contas') renderizarContasFuturas();
@@ -4083,13 +4005,6 @@ async function renderizarDashboard() {
   const despesas = lancReais.filter(l => l.tipo === 'despesa').reduce((s, l) => s + Number(l.valor), 0);
   const saldo = receitas - despesas;
 
-  const { data: configPoupa } = await comTimeout(
-    sb.from('config_poupanca_mensal')
-      .select('*').eq('mes', mesAtual).eq('ano', anoAtual).maybeSingle()
-  );
-  const percPoupa = configPoupa?.percentual || 0;
-  const metaPoupa = receitas * (percPoupa / 100);
-
   const { data: orcDados } = await comTimeout(
     sb.from('orcamento')
       .select('*, categorias(nome,icone,tipo)').eq('mes', mesAtual).eq('ano', anoAtual)
@@ -4132,8 +4047,6 @@ async function renderizarDashboard() {
     const dv = Math.min(Number(c.dia_vencimento) || 1, ultimoDiaDoMes(anoAtual, mesAtual));
     return { c, total, paga, venc: `${String(dv).padStart(2, '0')}/${String(mesAtual).padStart(2, '0')}` };
   }).sort((a, b) => b.total - a.total);
-
-  const alertaPoupa = receitas > 0 && (receitas - despesas) < metaPoupa;
 
   // Gráfico SVG de barras — Receitas vs Despesas
   const maxBarVal = Math.max(receitas, despesas, 1);
@@ -4325,24 +4238,7 @@ async function renderizarDashboard() {
       </div>
     </div>
 
-    <!-- 3. Poupança -->
-    <div class="card" style="padding:20px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('poupanca')">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-size:13px;color:#64748b;font-weight:500;">🎯 Meta de Poupança</div>
-        <div style="display:flex;gap:8px;align-items:center;">
-          <button onclick="event.stopPropagation();abrirModalPercPoupanca()" style="background:#f1f5f9;border:none;border-radius:6px;padding:3px 8px;font-size:12px;cursor:pointer;color:#64748b;">${percPoupa}% ✏️</button>
-          <div style="font-size:12px;color:#94a3b8;">ver ▶</div>
-        </div>
-      </div>
-      ${percPoupa > 0 ? `
-        <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-          <span style="font-size:13px;color:#374151;">Meta: ${R$(metaPoupa)}</span>
-          <span class="${alertaPoupa ? 'badge-vermelho' : 'badge-verde'}">${alertaPoupa ? '⚠️ Em risco' : '✅ No caminho'}</span>
-        </div>
-      ` : `<div style="font-size:13px;color:#94a3b8;">Toque em ${percPoupa}% para definir sua meta.</div>`}
-    </div>
-
-    <!-- 4. Cartões -->
+    <!-- 3. Cartões -->
     <div class="card" style="padding:20px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('cartoes')">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
         <div style="font-size:13px;color:#64748b;font-weight:500;">💳 Cartões</div>
@@ -4530,7 +4426,8 @@ async function _renderizarLancamentosBase() {
   const resumoEl = document.getElementById('lancamentos-resumo');
   if (resumoEl) {
     if (lancamentos.length > 0) {
-      const doMes = lancamentos.filter(l => !categoriaForaDoControle(l.categoria_id));
+      const doMes = lancamentos.filter(l => !foraDoMes(l));
+      const vendaBens = lancamentos.filter(l => l.fora_do_resultado && !categoriaForaDoControle(l.categoria_id)).reduce((s, l) => s + efeitoSaldo(l), 0);
       const totalDespesas = doMes.filter(l => l.tipo === 'despesa').reduce((s, l) => s + Number(l.valor), 0);
       const totalReceitas = doMes.filter(l => l.tipo === 'receita').reduce((s, l) => s + Number(l.valor), 0);
       const terceiros = lancamentos.filter(l => categoriaForaDoControle(l.categoria_id));
@@ -4542,6 +4439,7 @@ async function _renderizarLancamentosBase() {
         <span style="color:#64748b;">${lancamentos.length} lançamentos</span>
         <span style="color:#dc2626;font-weight:600;">↓ ${R$(totalDespesas)}</span>
         ${totalTransf > 0 ? `<span style="color:#7c3aed;font-weight:600;">🔄 ${R$(totalTransf)}</span>` : ''}
+        ${vendaBens ? `<span style="color:#1d4ed8;font-weight:600;width:100%;font-size:12px;">🏛️ Venda de bens (fora do resultado): ${vendaBens >= 0 ? '+' : '−'} ${R$(Math.abs(vendaBens))}</span>` : ''}
         ${terceiros.length ? `<span style="color:#0369a1;font-weight:600;width:100%;font-size:12px;">🤝 Terceiros (fora do controle): ${liqTerceiros >= 0 ? '+' : '−'} ${R$(Math.abs(liqTerceiros))}</span>` : ''}
       </div>`;
     } else {
@@ -6858,8 +6756,9 @@ function fundoDaCategoria(catId) {
   return pai?.fundo || null;
 }
 
-// Não entra nas contas do mês: detalhe de holerite ou dinheiro de terceiros
-function foraDoMes(l) { return l.observacao === '__hol__' || categoriaForaDoControle(l.categoria_id); }
+// Não entra nas contas do mês: detalhe de holerite, dinheiro de terceiros ou venda de bem (aba Patrimônio)
+// Quem chama precisa trazer fora_do_resultado no select.
+function foraDoMes(l) { return l.observacao === '__hol__' || !!l.fora_do_resultado || categoriaForaDoControle(l.categoria_id); }
 
 function idsCategoriasHolerite() {
   return new Set((categorias || []).filter(_ehCatHolerite).map(c => c.id));
@@ -7093,7 +6992,7 @@ async function _orcACarregar(ano) {
   const ini = `${ano}-01-01`, fim = `${ano}-12-31`;
   const [orc, lanc] = await Promise.all([
     _cfTodos(() => sb.from('orcamento').select('id,categoria_id,mes,valor_planejado,conta_id').eq('ano', ano).order('id')),
-    _cfTodos(() => sb.from('lancamentos').select('valor,tipo,categoria_id,data,observacao,conta_id,cartao_id,imprevisto')
+    _cfTodos(() => sb.from('lancamentos').select('valor,tipo,categoria_id,data,observacao,fora_do_resultado,conta_id,cartao_id,imprevisto')
       .in('tipo', ['receita', 'despesa']).gte('data', ini).lte('data', fim).order('id'))
   ]);
   const imprevPct = (await imprevPercentuais(ano, true)).slice();
@@ -7969,7 +7868,7 @@ async function orcAHistorico(catId) {
   let lanc = [], orc = [];
   try {
     [lanc, orc] = await Promise.all([
-      _cfTodos(() => sb.from('lancamentos').select('id,data,valor,tipo,descricao,observacao,imprevisto,cartao_id,conta_id,categoria_id,favorecidos(nome)')
+      _cfTodos(() => sb.from('lancamentos').select('id,data,valor,tipo,descricao,observacao,fora_do_resultado,imprevisto,cartao_id,conta_id,categoria_id,favorecidos(nome)')
         .eq('categoria_id', catId).in('tipo', ['receita', 'despesa']).gte('data', ini).lte('data', fim).order('id')),
       _cfTodos(() => sb.from('orcamento').select('mes,ano,valor_planejado').eq('categoria_id', catId).in('ano', anos).order('id'))
     ]);
@@ -8291,8 +8190,8 @@ async function renderizarOrcamento() {
     .select('*, categorias(id,nome,icone,tipo,parent_id)').eq('mes', mesAtual).eq('ano', anoAtual);
 
   const [{ data: lancDesp }, { data: lancRec }] = await Promise.all([
-    sb.from('lancamentos').select('id,data,descricao,valor,categoria_id,observacao,imprevisto').eq('tipo','despesa').gte('data',dataInicio).lte('data',dataFim),
-    sb.from('lancamentos').select('valor,categoria_id,observacao').eq('tipo','receita').gte('data',dataInicio).lte('data',dataFim),
+    sb.from('lancamentos').select('id,data,descricao,valor,categoria_id,observacao,fora_do_resultado,imprevisto').eq('tipo','despesa').gte('data',dataInicio).lte('data',dataFim),
+    sb.from('lancamentos').select('valor,categoria_id,observacao,fora_do_resultado').eq('tipo','receita').gte('data',dataInicio).lte('data',dataFim),
   ]);
 
   // Remove categorias do holerite: são só referência, não entram no orçamento
@@ -8724,7 +8623,7 @@ async function _reuCarregar() {
   const [orcRows, lancs, puladas, projs, cofSaldo] = await Promise.all([
     _cfTodos(() => sb.from('orcamento').select('categoria_id,mes,ano,valor_planejado,conta_id').in('ano', anos).order('id')),
     _cfTodos(() => sb.from('lancamentos')
-      .select('id,data,descricao,valor,tipo,categoria_id,observacao,imprevisto,cartao_id,conta_id,conciliado,parcela_atual,total_parcelas,transf_grupo_id,recorrencia_id,favorecidos(nome)')
+      .select('id,data,descricao,valor,tipo,categoria_id,observacao,fora_do_resultado,imprevisto,cartao_id,conta_id,conciliado,parcela_atual,total_parcelas,transf_grupo_id,recorrencia_id,favorecidos(nome)')
       .gte('data', `${ymPrev}-01`).lte('data', fim5).order('id')),
     _recPuladasSet(),
     Promise.all(contasProj.map(c => projetarContas(c.id, { hoje, de: hoje, ate: fim5 }).catch(e => { console.warn('projeção', c.nome, e); return null; }))),
@@ -9100,7 +8999,7 @@ async function alternarDetalheOrc(el, catId, incluirSubs, tipo) {
   const ini = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-01`;
   const fim = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2,'0')}`;
   const { data, error } = await sb.from('lancamentos')
-    .select('id, data, descricao, valor, tipo, categoria_id, observacao, parcela_atual, total_parcelas, favorecidos(nome), cartoes(nome), contas(nome)')
+    .select('id, data, descricao, valor, tipo, categoria_id, observacao,fora_do_resultado, parcela_atual, total_parcelas, favorecidos(nome), cartoes(nome), contas(nome)')
     .in('categoria_id', ids).eq('tipo', tipo).gte('data', ini).lte('data', fim)
     .order('data', { ascending: false });
   if (error) { box.innerHTML = `<div style="padding:12px;font-size:12px;color:#dc2626;">Erro: ${error.message}</div>`; return; }
@@ -9251,7 +9150,7 @@ async function _reuImprevCarregar(ano) {
   const tipoDe = id => (categorias || []).find(c => c.id === id)?.tipo;
   const [orc, imp, pcts] = await Promise.all([
     _cfTodos(() => sb.from('orcamento').select('categoria_id,mes,valor_planejado').eq('ano', ano).order('id')),
-    _cfTodos(() => sb.from('lancamentos').select('id,data,descricao,valor,categoria_id,observacao').eq('tipo', 'despesa').eq('imprevisto', true)
+    _cfTodos(() => sb.from('lancamentos').select('id,data,descricao,valor,categoria_id,observacao,fora_do_resultado').eq('tipo', 'despesa').eq('imprevisto', true)
       .gte('data', `${ano}-01-01`).lte('data', `${ano}-12-31`).order('id')),
     imprevPercentuais(ano, true)
   ]);
@@ -9568,7 +9467,7 @@ async function renderizarRelatorio() {
 
   const [{ data: orcData }, { data: lancData }] = await Promise.all([
     sb.from('orcamento').select('valor_planejado, categoria_id').eq('mes', relMes).eq('ano', relAno),
-    sb.from('lancamentos').select('valor, tipo, categoria_id, observacao').gte('data', primeiroDia).lte('data', ultimoDia),
+    sb.from('lancamentos').select('valor, tipo, categoria_id, observacao,fora_do_resultado').gte('data', primeiroDia).lte('data', ultimoDia),
   ]);
 
   // Indexa orçamento por categoria
@@ -9624,7 +9523,7 @@ async function _renderizarRelatorioEvolucao() {
   let lanc, orc;
   try {
     [lanc, orc] = await Promise.all([
-      _cfTodos(() => sb.from('lancamentos').select('valor,tipo,data,categoria_id,observacao,conta_id,cartao_id')
+      _cfTodos(() => sb.from('lancamentos').select('valor,tipo,data,categoria_id,observacao,fora_do_resultado,conta_id,cartao_id')
         .in('tipo', ['receita', 'despesa']).gte('data', ini).lte('data', fim).order('id')),
       _cfTodos(() => sb.from('orcamento').select('valor_planejado,categoria_id,mes,ano,conta_id').in('ano', anos).order('id'))
     ]);
@@ -11182,7 +11081,10 @@ async function calcularFluxoMes(conta, pre = {}) {
   // Transferências entre contas também ficam fora do resultado (só mexem no saldo)
   const transfs = lancamentos.filter(l => ehTransfConta(l));
   const transfLiq = transfs.reduce((t, l) => t + efeitoSaldo(l), 0);
-  const doMes = lancamentos.filter(l => !categoriaForaDoControle(l.categoria_id) && !ehTransfConta(l));
+  const doMes = lancamentos.filter(l => !foraDoMes(l) && !ehTransfConta(l));
+  // Venda de bem (aba Patrimônio): também fora do resultado e dentro do saldo
+  const vendas = lancamentos.filter(l => l.fora_do_resultado && !categoriaForaDoControle(l.categoria_id) && !ehTransfConta(l));
+  const vendasLiq = vendas.reduce((t, l) => t + efeitoSaldo(l), 0);
   const terc = lancamentos.filter(l => categoriaForaDoControle(l.categoria_id) && !ehTransfConta(l));
   const tercLiq = terc.reduce((t, l) => t + (l.tipo === 'receita' ? 1 : -1) * Number(l.valor), 0);
 
@@ -11218,7 +11120,7 @@ async function calcularFluxoMes(conta, pre = {}) {
   if (!mesPassado) {
     const [{ data: orc }, { data: lancTodos }] = await Promise.all([
       sb.from('orcamento').select('categoria_id, valor_planejado, conta_id').eq('mes', mes).eq('ano', ano),
-      sb.from('lancamentos').select('valor, categoria_id, observacao').gte('data', inicioMes).lte('data', fimMes)
+      sb.from('lancamentos').select('valor, categoria_id, observacao,fora_do_resultado').gte('data', inicioMes).lte('data', fimMes)
     ]);
     const holIds = idsCategoriasHolerite();
     const realPorCat = {};
@@ -11246,10 +11148,10 @@ async function calcularFluxoMes(conta, pre = {}) {
   ent.total = ent.real + ent.agen + ent.prev;
   sai.total = sai.real + sai.agen + sai.prev;
   const resultado = ent.total - sai.total;
-  const saldoPrevisto = saldoAnteriorMes + resultado + tercLiq + transfLiq;
+  const saldoPrevisto = saldoAnteriorMes + resultado + tercLiq + transfLiq + vendasLiq;
   const colchao = Number(conta.colchao_minimo || 0);
 
-  const f = { conta, mes, ano, ent, sai, resultado, saldoAnteriorMes, saldoPrevisto, colchao, tercLiq, temTerceiros: terc.length > 0, transfLiq, temTransf: transfs.length > 0,
+  const f = { conta, mes, ano, ent, sai, resultado, saldoAnteriorMes, saldoPrevisto, colchao, tercLiq, temTerceiros: terc.length > 0, vendasLiq, temVendas: vendas.length > 0, transfLiq, temTransf: transfs.length > 0,
               faturasPrev, recOrcPrev, despOrcPrev, mesPassado, mesCorrente, mesFuturo };
   f.selo = seloSituacao(f);
   return f;
@@ -11361,6 +11263,7 @@ function htmlCardFluxo(f, listaContas = []) {
       ${linha(rotRes, sinal(f.resultado), corVal(f.resultado))}
       ${f.mesFuturo ? `<div style="font-size:12px;color:#94a3b8;margin-top:6px;">A previsão de saldo aparece no mês atual. Nos meses futuros, use o resultado previsto.</div>` : `
       ${f.temTerceiros ? linha('🤝 Recursos de terceiros', sinal(f.tercLiq), '#0369a1') : ''}
+      ${f.temVendas ? linha('🏛️ Venda de bens', sinal(f.vendasLiq), '#1d4ed8') : ''}
       ${f.temTransf ? linha('↔ Transferências entre contas', sinal(f.transfLiq), '#6d28d9') : ''}
       <div style="border-top:1px solid #e2e8f0;margin-top:4px;padding-top:8px;display:flex;justify-content:space-between;gap:8px;font-size:15px;font-weight:700;">
         <span>${f.mesPassado ? 'Saldo no fim do mês' : `Saldo em ${ultimo} (previsto)`}</span>
@@ -12426,219 +12329,341 @@ async function salvarHolerite() {
 }
 
 // ============================================================
-// POUPANÇA
+// PATRIMÔNIO — bens e dívidas com histórico de valores, somados ao saldo das contas
+// Automático: saldo das contas e compras do cartão a vencer. À mão: bens e demais dívidas.
+// Bem vendido ou dívida quitada (encerrado_em) sai do total e fica no histórico.
 // ============================================================
-async function renderizarPoupanca() {
-  const el = document.getElementById('poupanca-content');
-  el.innerHTML = '<div class="spinner"></div>';
+const _PAT_TIPOS = [
+  { tipo: 'imovel',  icone: '🏠', rot: 'Imóveis',      um: 'Imóvel' },
+  { tipo: 'veiculo', icone: '🚗', rot: 'Veículos',     um: 'Veículo' },
+  { tipo: 'outro',   icone: '📦', rot: 'Outros bens',  um: 'Outro bem' },
+  { tipo: 'divida',  icone: '💳', rot: 'Dívidas',      um: 'Dívida' }
+];
+let _pat = null;   // { itens, movs, hoje }
+const _patIcone = t => (_PAT_TIPOS.find(x => x.tipo === t) || {}).icone || '📦';
+const _patCent = v => Math.round(v * 100) / 100;
+const _patSinal = v => (v < 0 ? '− ' : '') + R$(Math.abs(v));
+const _patDataBR = iso => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '';
+async function _patUid() { return (await sb.auth.getUser()).data.user.id; }
 
-  const { data: metas } = await sb.from('metas_poupanca').select('*').eq('ativa', true).order('nome');
-  const { data: aportes } = await sb.from('aportes_poupanca').select('*').order('data', { ascending: false });
-  const { data: configPoupa } = await sb.from('config_poupanca_mensal').select('*').eq('mes', mesAtual).eq('ano', anoAtual).maybeSingle();
+async function _patCarregar() {
+  await Promise.all([carregarContas(), carregarCartoes()]);
+  const [itens, valores, lancs] = await Promise.all([
+    _cfTodos(() => sb.from('patrimonio').select('*').order('id')),
+    _cfTodos(() => sb.from('patrimonio_valores').select('*').order('id')),
+    _cfTodos(() => sb.from('lancamentos').select('valor,tipo,data,data_compra,observacao,conta_id,cartao_id,recorrencia_id').order('id'))
+  ]);
+  valores.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
+  itens.forEach(i => { i.valores = valores.filter(v => v.patrimonio_id === i.id); });
+  itens.sort((a, b) => (_patValorEm(b) ?? -1) - (_patValorEm(a) ?? -1) || a.nome.localeCompare(b.nome));
+  _pat = { itens, lancs, hoje: _orcADataIso(new Date()) };
+}
 
-  const percPoupa = configPoupa?.percentual || 0;
-  const { data: lanc } = await sb.from('lancamentos').select('valor, observacao, categoria_id').eq('tipo','receita')
-    .gte('data', `${anoAtual}-${String(mesAtual).padStart(2,'0')}-01`)
-    .lte('data', `${anoAtual}-${String(mesAtual).padStart(2,'0')}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2,'0')}`);
-  const totalReceitas = (lanc||[]).filter(l => !foraDoMes(l)).reduce((s,l)=>s+Number(l.valor),0);
-  const metaMensal = totalReceitas * (percPoupa / 100);
+// Último valor informado até a data (sem data = o mais recente). null = ainda não informado
+function _patValorEm(item, ate) {
+  let v = null;
+  for (const x of item.valores) if (!ate || x.data <= ate) v = Number(x.valor);
+  return v;
+}
 
-  const aportesMes = (aportes||[]).filter(a => a.mes === mesAtual && a.ano === anoAtual);
-  const totalAportesMes = aportesMes.reduce((s,a)=>s+Number(a.valor),0);
+// Fotografia do patrimônio no fim de um dia
+function _patFoto(dia) {
+  const { itens, lancs, hoje } = _pat;
+  const f = { imovel: 0, veiculo: 0, outro: 0, divida: 0, semValor: 0 };
+  for (const i of itens) {
+    if (i.encerrado_em && i.encerrado_em <= dia) continue;
+    const v = _patValorEm(i, dia === hoje ? null : dia);
+    if (v === null) { f.semValor++; continue; }
+    f[i.tipo] += v;
+  }
+  // Contas: mesma conta de saldoContaAte (receita soma, o resto subtrai, sem o detalhe do holerite)
+  const lista = [...(contas || []), ...contasEncerradas];
+  f.contas = lista.map(c => ({ nome: c.nome, encerrada: !!c.encerrada_em, saldo: _patCent(Number(c.saldo_inicial || 0) + lancs
+    .filter(l => l.conta_id === c.id && l.data <= dia && l.observacao !== '__hol__').reduce((t, l) => t + efeitoSaldo(l), 0)) }));
+  f.totContas = f.contas.reduce((t, c) => t + c.saldo, 0);
+  // Cartão: o que já tinha sido comprado até o dia e vence depois dele (recorrência futura ainda não é dívida)
+  const cartao = lancs.filter(l => l.cartao_id && l.data > dia && !l.recorrencia_id && l.tipo !== 'transferencia' && (!l.data_compra || l.data_compra <= dia));
+  f.cartao = cartao.reduce((t, l) => t - efeitoSaldo(l), 0);
+  f.cartaoAte = cartao.reduce((m, l) => l.data > m ? l.data : m, '');
+  f.bens = f.imovel + f.veiculo + f.outro;
+  f.dividas = f.divida + f.cartao;
+  f.liquido = _patCent(f.bens + f.totContas - f.dividas);
+  return f;
+}
+
+async function renderizarPatrimonio() {
+  const el = document.getElementById('patrimonio-content');
+  if (!_pat) el.innerHTML = '<div class="spinner"></div>';
+  try { await _patCarregar(); }
+  catch (e) { el.innerHTML = `<div class="card" style="padding:16px;color:#dc2626;">Não foi possível carregar o patrimônio: ${_cfEsc(e?.message || e)}</div>`; return; }
+  const f = _patFoto(_pat.hoje);
+  const ativos = _pat.itens.filter(i => !i.encerrado_em), fechados = _pat.itens.filter(i => i.encerrado_em);
+  const cab = (rot, v, cor = '#1e293b') => `<div style="display:flex;justify-content:space-between;gap:8px;font-weight:700;font-size:15px;"><span>${rot}</span><span style="white-space:nowrap;color:${cor};">${v}</span></div>`;
+  const linha = (nome, sub, v, extra = '', cor = '#1e293b') => `
+    <div ${extra} style="display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-top:1px solid #f1f5f9;font-size:14px;margin-top:6px;${extra ? 'cursor:pointer;' : ''}">
+      <div style="min-width:0;"><div style="overflow:hidden;text-overflow:ellipsis;">${nome}</div>${sub ? `<div style="font-size:12px;color:#64748b;">${sub}</div>` : ''}</div>
+      <div style="white-space:nowrap;font-weight:600;color:${cor};">${v}</div>
+    </div>`;
+  const linhaItem = i => {
+    const v = _patValorEm(i), u = i.valores[i.valores.length - 1], div = i.tipo === 'divida';
+    const sub = [i.credor ? 'devo a ' + i.credor : '', i.observacao, u ? [u.origem, _patDataBR(u.data)].filter(Boolean).join(' · ') : ''].filter(Boolean).map(_cfEsc).join(' · ');
+    return linha(_cfEsc(i.nome), sub, v === null ? '<span style="color:#4f46e5;font-weight:400;">informar valor</span>' : _patSinal(div ? -v : v), `role="button" onclick="patAbrir('${i.id}')"`, div && v ? '#dc2626' : '#1e293b');
+  };
 
   let html = `
-    <div class="card" style="padding:18px;margin-bottom:14px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-weight:700;">🎯 Meta do Mês</div>
-        <button onclick="abrirModalPercPoupanca()" style="background:#f1f5f9;border:none;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px;">${percPoupa}% ✏️</button>
-      </div>
-      ${percPoupa > 0 ? `
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;">
-          <div><div style="font-size:11px;color:#64748b;">Meta</div><div style="font-weight:700;">${R$(metaMensal)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">Poupado</div><div style="font-weight:700;color:#059669;">${R$(totalAportesMes)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">Faltam</div><div style="font-weight:700;color:${totalAportesMes >= metaMensal ? '#059669' : '#dc2626'}">${R$(Math.max(0,metaMensal-totalAportesMes))}</div></div>
-        </div>
-        <div class="progress-bar" style="margin-top:12px;">
-          <div class="progress-fill" style="width:${Math.min(metaMensal>0?totalAportesMes/metaMensal*100:0,100)}%;background:#059669;"></div>
-        </div>
-      ` : '<div style="font-size:13px;color:#94a3b8;">Toque no percentual para definir sua meta.</div>'}
+    <div class="card" style="padding:16px;margin-bottom:12px;">
+      <div style="font-size:13px;color:#64748b;">Patrimônio líquido hoje${f.semValor ? ' (parcial)' : ''}</div>
+      <div id="pat-liquido" style="font-size:26px;font-weight:700;color:${f.liquido < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(f.liquido)}</div>
+      <div style="font-size:12px;color:#64748b;">${f.semValor ? `Falta informar o valor de ${f.semValor} ${f.semValor === 1 ? 'item' : 'itens'}` : 'Bens + saldo das contas − dívidas'}</div>
     </div>`;
-
-  if (!metas || metas.length === 0) {
-    html += `<div style="text-align:center;padding:40px;color:#94a3b8;">
-      <div style="font-size:40px;margin-bottom:12px;">🏦</div>
-      <div>Nenhuma meta cadastrada ainda.</div>
-      <div style="font-size:13px;margin-top:4px;">Toque em "+ Meta" para criar um objetivo.</div>
-    </div>`;
-    el.innerHTML = html;
-    return;
+  for (const t of _PAT_TIPOS.filter(x => x.tipo !== 'divida')) {
+    const lst = ativos.filter(i => i.tipo === t.tipo);
+    if (lst.length) html += `<div class="card" style="padding:14px 16px;margin-bottom:12px;">${cab(`${t.icone} ${t.rot}`, R$(f[t.tipo]))}${lst.map(linhaItem).join('')}</div>`;
   }
-
-  metas.forEach(m => {
-    const totalAcum = (aportes||[]).filter(a=>a.meta_id===m.id).reduce((s,a)=>s+Number(a.valor),0);
-    const pct = m.valor_meta > 0 ? Math.min((totalAcum / m.valor_meta) * 100, 100) : null;
-
-    let prazoInfo = '';
-    if (m.prazo) {
-      const prazo = new Date(m.prazo + '-01');
-      prazoInfo = `Prazo: ${prazo.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}`;
-    }
-
-    html += `
-      <div class="card" style="padding:18px;margin-bottom:14px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-          <div>
-            <div style="font-weight:700;font-size:16px;">${m.icone || '🎯'} ${m.nome}</div>
-            ${prazoInfo ? `<div style="font-size:12px;color:#94a3b8;">${prazoInfo}</div>` : ''}
-          </div>
-          <button onclick="editarMeta('${m.id}')" style="background:#f1f5f9;border:none;border-radius:8px;padding:5px 10px;cursor:pointer;font-size:13px;">✏️</button>
-        </div>
-        <div style="font-size:22px;font-weight:700;color:#059669;margin-bottom:4px;">${R$(totalAcum)}</div>
-        ${m.valor_meta ? `
-          <div style="font-size:13px;color:#64748b;margin-bottom:10px;">de ${R$(m.valor_meta)} • ${Math.round(pct)}% atingido</div>
-          <div class="progress-bar">
-            <div class="progress-fill" style="width:${pct}%;background:#059669;"></div>
-          </div>
-        ` : ''}
-        <button onclick="abrirAporte('${m.id}')" style="width:100%;margin-top:12px;background:#d1fae5;color:#065f46;border:none;border-radius:8px;padding:8px;cursor:pointer;font-size:14px;font-weight:600;">+ Registrar Aporte</button>
-        ${(aportes||[]).filter(a=>a.meta_id===m.id).length > 0 ? `
-        <div style="margin-top:12px;border-top:1px solid #f1f5f9;padding-top:10px;">
-          <div style="font-size:11px;color:#94a3b8;font-weight:600;margin-bottom:6px;">HISTÓRICO DE APORTES</div>
-          ${(aportes||[]).filter(a=>a.meta_id===m.id).map(a => `
-            <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px solid #f8fafc;">
-              <div>
-                <div style="font-size:13px;font-weight:600;color:#059669;">🔄 ${R$(a.valor)}</div>
-                <div style="font-size:11px;color:#94a3b8;">${new Date(a.data+'T12:00:00').toLocaleDateString('pt-BR')}${a.observacao ? ' • '+a.observacao : ''}</div>
-              </div>
-              <button onclick="abrirAporte('${m.id}', ${JSON.stringify(a).replace(/"/g,'&quot;')})" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:12px;color:#64748b;">✏️</button>
-            </div>
-          `).join('')}
-        </div>` : ''}
-      </div>`;
-  });
-
+  if (!ativos.some(i => i.tipo !== 'divida')) html += `<div class="card" style="padding:16px;margin-bottom:12px;font-size:13px;color:#64748b;">Nenhum bem cadastrado. Toque em "+ Bem" para incluir imóveis, veículos e outros.</div>`;
+  const contasV = f.contas.filter(c => !c.encerrada || Math.abs(c.saldo) > 0.004).sort((a, b) => b.saldo - a.saldo);
+  html += `
+    <div class="card" style="padding:14px 16px;margin-bottom:12px;">
+      ${cab('🏦 Contas e investimentos', _patSinal(f.totContas), f.totContas < 0 ? '#dc2626' : '#1e293b')}
+      <details style="margin-top:4px;"><summary style="font-size:12px;color:#64748b;cursor:pointer;">Automático, pelo saldo das contas do app</summary>
+        ${contasV.map(c => linha(_cfEsc(c.nome), '', _patSinal(c.saldo), '', c.saldo < 0 ? '#dc2626' : '#1e293b')).join('')}</details>
+    </div>
+    <div class="card" style="padding:14px 16px;margin-bottom:12px;">
+      ${cab('💳 Dívidas', _patSinal(-f.dividas), f.dividas > 0 ? '#dc2626' : '#1e293b')}
+      ${Math.abs(f.cartao) > 0.004 ? linha('Compras do cartão a vencer', `automático · até ${f.cartaoAte.slice(5, 7)}/${f.cartaoAte.slice(0, 4)}`, _patSinal(-f.cartao), '', '#dc2626') : ''}
+      ${ativos.filter(i => i.tipo === 'divida').map(linhaItem).join('')}
+      <button type="button" onclick="patEditar(null, 'divida')" style="margin-top:10px;background:none;border:none;padding:0;color:#4f46e5;font-size:13px;cursor:pointer;">+ Dívida</button>
+    </div>
+    <div class="card" style="padding:14px 16px;margin-bottom:12px;"><div style="font-weight:700;font-size:15px;margin-bottom:6px;">📈 Evolução mês a mês</div><div id="pat-grafico" style="position:relative;"></div></div>`;
+  if (fechados.length) html += `
+    <details class="card" style="padding:14px 16px;margin-bottom:12px;"><summary style="font-weight:700;font-size:15px;cursor:pointer;">Vendidos e quitados (${fechados.length})</summary>
+      ${fechados.map(i => linha(`${_patIcone(i.tipo)} ${_cfEsc(i.nome)}`, `${i.tipo === 'divida' ? 'quitada' : 'vendido'} em ${_patDataBR(i.encerrado_em)}`, i.valor_encerramento == null ? '' : R$(i.valor_encerramento), `role="button" onclick="patAbrir('${i.id}')"`)).join('')}
+    </details>`;
   el.innerHTML = html;
+  _patGrafico();
 }
 
-function abrirModalPercPoupanca() {
-  abrirModal('modal-perc-poupanca');
+// ---------- Gráfico: líquido no fim de cada mês, a partir do primeiro valor informado (até 24 meses) ----------
+function _patSerie() {
+  const datas = _pat.itens.flatMap(i => i.valores.map(v => v.data)).sort();
+  if (!datas.length) return [];
+  const [ya, ma] = _pat.hoje.split('-').map(Number), [y0, m0] = datas[0].split('-').map(Number);
+  const n = Math.min(24, ya * 12 + ma - (y0 * 12 + m0) + 1), serie = [];
+  for (let k = n - 1; k >= 0; k--) {
+    const d = new Date(ya, ma - 1 - k, 1), y = d.getFullYear(), m = d.getMonth() + 1;
+    const dia = k === 0 ? _pat.hoje : `${y}-${String(m).padStart(2, '0')}-${String(ultimoDiaDoMes(y, m)).padStart(2, '0')}`;
+    serie.push({ rot: `${String(m).padStart(2, '0')}/${String(y).slice(2)}`, tip: k === 0 ? 'Hoje' : `${meses[m - 1]} de ${y}`, v: _patFoto(dia).liquido });
+  }
+  return serie;
+}
+function _patGrafico() {
+  const area = document.getElementById('pat-grafico'), s = _patSerie();
+  if (s.length < 2) { area.innerHTML = '<div style="font-size:13px;color:#64748b;">O gráfico aparece a partir do segundo mês com valores informados.</div>'; return; }
+  const W = 400, H = 170, pad = { l: 14, r: 14, t: 26, b: 24 };
+  let min = Math.min(...s.map(p => p.v)), max = Math.max(...s.map(p => p.v));
+  const folga = (max - min) * 0.15 || Math.abs(max) * 0.05 || 1;
+  min -= folga; max += folga;
+  const x = i => pad.l + i * (W - pad.l - pad.r) / (s.length - 1), y = v => pad.t + (max - v) * (H - pad.t - pad.b) / (max - min);
+  const passo = Math.ceil(s.length / 6), ult = s.length - 1;
+  area.innerHTML = `<div id="pat-graf-info" style="font-size:13px;color:#475569;"></div>
+    <svg viewBox="0 0 ${W} ${H}" style="display:block;width:100%;font-family:inherit;" role="img" aria-label="Patrimônio líquido mês a mês">
+      <line x1="${pad.l}" x2="${W - pad.r}" y1="${H - pad.b}" y2="${H - pad.b}" stroke="#e2e8f0"/>
+      <path d="${s.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(p.v).toFixed(1)}`).join('')}" fill="none" stroke="#1d4ed8" stroke-width="2.25" stroke-linejoin="round" stroke-linecap="round"/>
+      ${s.map((p, i) => `<circle data-p="${i}" cx="${x(i)}" cy="${y(p.v)}" r="3.5" fill="#1d4ed8" stroke="white" stroke-width="1.5"/>${(ult - i) % passo === 0 ? `<text x="${x(i)}" y="${H - 7}" text-anchor="${i === 0 ? 'start' : i === ult ? 'end' : 'middle'}" font-size="11" fill="#64748b">${p.rot}</text>` : ''}`).join('')}
+      ${s.map((p, i) => `<rect data-i="${i}" x="${x(i) - (W - pad.l - pad.r) / ult / 2}" y="0" width="${(W - pad.l - pad.r) / ult}" height="${H}" fill="transparent" style="cursor:pointer;"/>`).join('')}
+    </svg><div style="font-size:11px;color:#94a3b8;">Toque num mês para ver o valor. Cada bem vale o último valor informado até ali.</div>`;
+  const mostrar = i => {
+    const dif = i ? _patCent(s[i].v - s[i - 1].v) : null;
+    area.querySelector('#pat-graf-info').innerHTML = `${s[i].tip}: <b>${_patSinal(s[i].v)}</b>${dif === null ? '' : ` <span style="color:${dif < 0 ? '#dc2626' : '#1d4ed8'};">(${dif < 0 ? '−' : '+'} ${R$(Math.abs(dif))} no mês)</span>`}`;
+    area.querySelectorAll('circle').forEach((c, k) => c.setAttribute('r', k === i ? 5.5 : 3.5));
+  };
+  area.querySelectorAll('rect[data-i]').forEach(r => ['mouseenter', 'click'].forEach(ev => r.addEventListener(ev, () => mostrar(Number(r.dataset.i)))));
+  mostrar(ult);
 }
 
-async function salvarPercPoupanca() {
-  const perc = parseFloat(document.getElementById('perc-valor').value);
-  if (isNaN(perc) || perc < 0 || perc > 100) { toast('Percentual inválido', 'erro'); return; }
-  const uid = (await sb.auth.getUser()).data.user.id;
-  await sb.from('config_poupanca_mensal').upsert({ user_id: uid, mes: mesAtual, ano: anoAtual, percentual: perc }, { onConflict: 'user_id,mes,ano' });
-  toast('Meta de poupança salva!', 'ok');
-  fecharModal('modal-perc-poupanca');
-  renderizarPoupanca();
+// ---------- Janelas: abrir, editar, atualizar valor, vender ou quitar ----------
+function _patModal(titulo, corpo) {
+  document.getElementById('modal-patrimonio-box').innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;">
+      <h3 style="margin:0;font-size:18px;font-weight:700;">${titulo}</h3>
+      <button type="button" onclick="fecharModal('modal-patrimonio')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+    </div>${corpo}`;
+  abrirModal('modal-patrimonio');
+}
+const _patCampo = (rot, input) => `<div><label>${rot}</label>${input}</div>`;
+const _patItem = id => _pat.itens.find(i => i.id === id);
+const _patVal = id => document.getElementById(id)?.value.trim() || '';
+function _patCamposValor(valor, div) {
+  return _patCampo(div ? 'Quanto falta pagar (R$)' : 'Valor (R$)', `<input type="number" id="pat-valor" step="0.01" min="0" placeholder="0,00" value="${valor ?? ''}" />`)
+    + _patCampo('Data', `<input type="date" id="pat-data" max="${_pat.hoje}" value="${_pat.hoje}" />`)
+    + _patCampo('De onde veio o valor (opcional)', `<input type="text" id="pat-origem" placeholder="${div ? 'Ex: extrato do banco, combinado' : 'Ex: FIPE, avaliação, escritura'}" />`);
 }
 
-function abrirModalMeta() {
-  document.getElementById('meta-id').value = '';
-  document.getElementById('modal-meta-titulo').textContent = 'Nova Meta';
-  document.getElementById('meta-nome').value = '';
-  document.getElementById('meta-valor').value = '';
-  document.getElementById('meta-prazo').value = '';
-  document.getElementById('meta-btn-excluir').classList.add('hidden');
-  abrirModal('modal-meta');
+function patAbrir(id) {
+  const i = _patItem(id);
+  if (!i) return;
+  const div = i.tipo === 'divida', fechado = !!i.encerrado_em;
+  const hist = i.valores.slice().reverse().map(v => `
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px;padding:6px 0;border-top:1px solid #f1f5f9;">
+      <span style="color:#64748b;">${_patDataBR(v.data)}${v.origem ? ' · ' + _cfEsc(v.origem) : ''}</span>
+      <span style="white-space:nowrap;"><b>${R$(v.valor)}</b> <button type="button" title="Apagar este valor" aria-label="Apagar o valor de ${_patDataBR(v.data)}" onclick="patExcluirValor('${v.id}')" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:2px 4px;">✕</button></span>
+    </div>`).join('');
+  _patModal(`${_patIcone(i.tipo)} ${_cfEsc(i.nome)}`, `
+    ${fechado ? `<div style="background:#f1f5f9;border-radius:10px;padding:12px;font-size:14px;margin-bottom:14px;">${div ? 'Quitada' : 'Vendido'} em <b>${_patDataBR(i.encerrado_em)}</b>${i.valor_encerramento == null ? '' : ` por <b>${R$(i.valor_encerramento)}</b>`}. Não entra mais no total.</div>
+      <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patReabrir('${i.id}')">↩ Desfazer ${div ? 'a quitação' : 'a venda'}</button>` : `
+      <div style="display:grid;gap:12px;">${_patCamposValor(_patValorEm(i), div)}</div>
+      <button class="btn-primary" style="margin:16px 0 10px;" onclick="patSalvarValor('${i.id}')">Atualizar valor</button>
+      <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patEncerrar('${i.id}')">${div ? '✅ Quitei esta dívida' : '🤝 Vendi este bem'}</button>`}
+    ${hist ? `<div style="font-size:13px;font-weight:700;margin-bottom:4px;">Histórico de valores</div>${hist}` : ''}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;">
+      <button class="btn-secondary" onclick="patEditar('${i.id}')">✏️ Editar</button>
+      <button class="btn-danger" onclick="patExcluir('${i.id}')">🗑 Excluir</button>
+    </div>`);
 }
 
-async function editarMeta(id) {
-  const { data: m } = await sb.from('metas_poupanca').select('*').eq('id', id).single();
-  if (!m) return;
-  document.getElementById('meta-id').value = id;
-  document.getElementById('modal-meta-titulo').textContent = 'Editar Meta';
-  document.getElementById('meta-nome').value = m.nome;
-  document.getElementById('meta-valor').value = m.valor_meta || '';
-  document.getElementById('meta-prazo').value = m.prazo ? m.prazo.substring(0,7) : '';
-  document.getElementById('meta-btn-excluir').classList.remove('hidden');
-  abrirModal('modal-meta');
+function patEditar(id, tipoPadrao = 'imovel') {
+  if (!_pat) return;
+  const i = id ? _patItem(id) : null, tipo = i?.tipo || tipoPadrao, div = tipo === 'divida';
+  const opcoes = _PAT_TIPOS.filter(t => (t.tipo === 'divida') === div);
+  _patModal(i ? 'Editar' : div ? 'Nova dívida' : 'Novo bem', `
+    <div style="display:grid;gap:12px;">
+      ${div ? '<input type="hidden" id="pat-tipo" value="divida" />' : _patCampo('Tipo', `<select id="pat-tipo">${opcoes.map(t => `<option value="${t.tipo}" ${t.tipo === tipo ? 'selected' : ''}>${t.icone} ${t.um}</option>`).join('')}</select>`)}
+      ${_patCampo('Nome', `<input type="text" id="pat-nome" placeholder="${div ? 'Ex: Financiamento do carro' : 'Ex: Casa, Carro'}" value="${_cfEsc(i?.nome)}" />`)}
+      ${div ? _patCampo('Para quem deve (opcional)', `<input type="text" id="pat-credor" value="${_cfEsc(i?.credor)}" />`) : ''}
+      ${_patCampo('Observação (opcional)', `<input type="text" id="pat-obs" value="${_cfEsc(i?.observacao)}" />`)}
+      ${i ? '' : _patCamposValor(null, div)}
+    </div>
+    <button class="btn-primary" style="margin-top:18px;" onclick="patSalvar(${i ? `'${i.id}'` : 'null'})">Salvar</button>`);
 }
 
-async function salvarMeta() {
-  const nome = document.getElementById('meta-nome').value.trim();
-  if (!nome) { toast('Informe o nome da meta', 'erro'); return; }
-  const valor = parseFloat(document.getElementById('meta-valor').value) || null;
-  const prazo = document.getElementById('meta-prazo').value || null;
-  const uid = (await sb.auth.getUser()).data.user.id;
-  const id = document.getElementById('meta-id').value;
+// Lê valor e data dos campos. null = inválido (já avisou)
+function _patLerValor(obrigatorio) {
+  const txt = _patVal('pat-valor'), data = _patVal('pat-data');
+  if (!txt && !obrigatorio) return { valor: null };
+  const valor = parseFloat(txt);
+  if (isNaN(valor) || valor < 0) { toast('Informe um valor válido', 'erro'); return null; }
+  if (!data || data > _pat.hoje) { toast('Informe uma data até hoje', 'erro'); return null; }
+  return { valor, data, origem: _patVal('pat-origem') || null };
+}
+const _patGravarValor = async (id, v) => sb.from('patrimonio_valores').upsert({ user_id: await _patUid(), patrimonio_id: id, data: v.data, valor: v.valor, origem: v.origem }, { onConflict: 'patrimonio_id,data' });
+
+async function patSalvar(id) {
+  const nome = _patVal('pat-nome');
+  if (!nome) { toast('Informe o nome', 'erro'); return; }
+  const dados = { tipo: _patVal('pat-tipo'), nome, credor: _patVal('pat-credor') || null, observacao: _patVal('pat-obs') || null };
   if (id) {
-    await sb.from('metas_poupanca').update({ nome, valor_meta: valor, prazo: prazo ? prazo + '-01' : null }).eq('id', id);
-    toast('Meta atualizada!', 'ok');
+    const { error } = await sb.from('patrimonio').update(dados).eq('id', id);
+    if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
   } else {
-    await sb.from('metas_poupanca').insert({ user_id: uid, nome, valor_meta: valor, prazo: prazo ? prazo + '-01' : null });
-    toast('Meta criada!', 'ok');
+    const v = _patLerValor(false);
+    if (!v) return;
+    const { data: novo, error } = await sb.from('patrimonio').insert({ user_id: await _patUid(), ...dados }).select().single();
+    if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+    if (v.valor !== null) {
+      const { error: eV } = await _patGravarValor(novo.id, v);
+      if (eV) { toast('Cadastrado, mas o valor não foi salvo: ' + eV.message, 'erro'); fecharModal('modal-patrimonio'); renderizarPatrimonio(); return; }
+    }
   }
-  fecharModal('modal-meta');
-  renderizarPoupanca();
+  toast('Salvo!', 'ok');
+  fecharModal('modal-patrimonio');
+  renderizarPatrimonio();
 }
 
-async function excluirMeta() {
-  if (!confirm('Excluir esta meta? Os aportes registrados serão perdidos.')) return;
-  await sb.from('metas_poupanca').delete().eq('id', document.getElementById('meta-id').value);
-  toast('Meta excluída', 'ok');
-  fecharModal('modal-meta');
-  renderizarPoupanca();
+async function patSalvarValor(id) {
+  const v = _patLerValor(true);
+  if (!v) return;
+  const { error } = await _patGravarValor(id, v);
+  if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  toast('Valor atualizado!', 'ok');
+  fecharModal('modal-patrimonio');
+  renderizarPatrimonio();
 }
 
-function abrirAporte(metaId, aporte = null) {
-  document.getElementById('aporte-meta-id').value = metaId;
-  document.getElementById('aporte-id').value = aporte?.id || '';
-  document.getElementById('aporte-valor').value = aporte?.valor || '';
-  document.getElementById('aporte-data').value = aporte?.data || new Date().toISOString().split('T')[0];
-  document.getElementById('aporte-obs').value = aporte?.observacao || '';
-  document.getElementById('aporte-btn-excluir').classList.toggle('hidden', !aporte);
-  abrirModal('modal-aporte');
+async function patExcluirValor(valorId) {
+  if (!confirm('Apagar este valor do histórico?')) return;
+  const { error } = await sb.from('patrimonio_valores').delete().eq('id', valorId);
+  if (error) { toast('Erro ao apagar: ' + error.message, 'erro'); return; }
+  fecharModal('modal-patrimonio');
+  renderizarPatrimonio();
 }
 
-async function excluirAporte() {
-  if (!confirm('Excluir este aporte? O lançamento de transferência vinculado também será removido.')) return;
-  const id = document.getElementById('aporte-id').value;
-  // Busca o lancamento_id antes de deletar
-  const { data: ap } = await sb.from('aportes_poupanca').select('lancamento_id').eq('id', id).single();
-  await sb.from('aportes_poupanca').delete().eq('id', id);
-  if (ap?.lancamento_id) await sb.from('lancamentos').delete().eq('id', ap.lancamento_id);
-  toast('Aporte excluído', 'ok');
-  fecharModal('modal-aporte');
-  renderizarPoupanca();
+async function patExcluir(id) {
+  const i = _patItem(id);
+  if (!confirm(`Excluir "${i.nome}" e todo o histórico de valores?${i.lancamento_id ? ' O lançamento da venda volta a contar no resultado do mês.' : ''}`)) return;
+  if (i.lancamento_id && !(await _patMarcarLancamento(i.lancamento_id, false))) return;
+  const { error } = await sb.from('patrimonio').delete().eq('id', id);
+  if (error) { toast('Erro ao excluir: ' + error.message, 'erro'); return; }
+  toast('Excluído', 'ok');
+  fecharModal('modal-patrimonio');
+  renderizarPatrimonio();
 }
 
-async function salvarAporte() {
-  const metaId = document.getElementById('aporte-meta-id').value;
-  const valor = parseFloat(document.getElementById('aporte-valor').value);
-  const data = document.getElementById('aporte-data').value;
-  if (!valor || !data) { toast('Preencha valor e data', 'erro'); return; }
-  const uid = (await sb.auth.getUser()).data.user.id;
-  const mes = parseInt(data.split('-')[1]);
-  const ano = parseInt(data.split('-')[0]);
-  const obs = document.getElementById('aporte-obs').value || null;
+async function _patMarcarLancamento(lancId, fora) {
+  const { error } = await sb.from('lancamentos').update({ fora_do_resultado: fora }).eq('id', lancId);
+  if (error) toast('Erro ao ajustar o lançamento: ' + error.message, 'erro');
+  return !error;
+}
 
-  // Busca o nome da meta para usar como descrição
-  const { data: meta } = await sb.from('metas_poupanca').select('nome').eq('id', metaId).single();
-  const descricao = `Poupança: ${meta?.nome || 'Meta'}`;
-
-  // Cria o lançamento de transferência vinculado
-  const { data: lancCriado, error: errLanc } = await sb.from('lancamentos').insert({
-    user_id: uid, data, descricao, valor,
-    tipo: 'transferencia', observacao: '__aporte__'
-  }).select().single();
-  if (errLanc) { toast('Erro ao criar transferência: ' + errLanc.message, 'erro'); return; }
-
-  // Salva o aporte com referência ao lançamento
-  const { error: errAporte } = await sb.from('aportes_poupanca').insert({
-    user_id: uid, meta_id: metaId, mes, ano, valor, data,
-    observacao: obs, lancamento_id: lancCriado.id
-  });
-  if (errAporte) {
-    // Reverte o lançamento se o aporte falhou
-    await sb.from('lancamentos').delete().eq('id', lancCriado.id);
-    toast('Erro ao registrar aporte: ' + errAporte.message, 'erro'); return;
+let _patReceitas = [];
+async function patEncerrar(id) {
+  const i = _patItem(id), div = i.tipo === 'divida';
+  let campoLanc = '';
+  if (!div) {
+    const d = new Date(); d.setFullYear(d.getFullYear() - 1);
+    const { data, error } = await sb.from('lancamentos').select('id,data,descricao,valor,observacao,transf_grupo_id,categorias(nome)')
+      .eq('tipo', 'receita').gte('data', _orcADataIso(d)).order('valor', { ascending: false }).limit(60);
+    if (error) { toast('Erro ao buscar os lançamentos: ' + error.message, 'erro'); return; }
+    const usados = new Set(_pat.itens.map(x => x.lancamento_id).filter(Boolean));
+    _patReceitas = (data || []).filter(l => l.observacao !== '__hol__' && !l.transf_grupo_id && !usados.has(l.id));
+    campoLanc = _patCampo('Lançamento que recebeu o dinheiro', `<select id="pat-lanc" onchange="patEscolherLanc()"><option value="">Nenhum (não está no app)</option>${_patReceitas.map(l =>
+      `<option value="${l.id}">${_patDataBR(l.data)} · ${R$(l.valor)} · ${_cfEsc(l.categorias?.nome || l.descricao)}</option>`).join('')}</select>`);
   }
+  _patModal(div ? 'Quitar dívida' : 'Registrar venda', `
+    <div style="font-size:14px;margin-bottom:12px;">${_patIcone(i.tipo)} <b>${_cfEsc(i.nome)}</b></div>
+    <div style="display:grid;gap:12px;">
+      ${campoLanc}
+      ${div ? '' : _patCampo('Valor da venda (R$)', '<input type="number" id="pat-venda" step="0.01" min="0" placeholder="0,00" />')}
+      ${_patCampo(div ? 'Quitada em' : 'Vendido em', `<input type="date" id="pat-enc-data" max="${_pat.hoje}" value="${_pat.hoje}" />`)}
+      ${div ? '' : `<label id="pat-fora-linha" class="hidden" style="display:flex;gap:8px;align-items:flex-start;color:#1e293b;font-size:14px;cursor:pointer;">
+        <input type="checkbox" id="pat-fora" checked style="width:auto;margin-top:3px;" />
+        <span>Não contar como receita do mês<br><span style="font-size:12px;color:#64748b;font-weight:400;">O dinheiro continua no Extrato e no saldo da conta. Só sai do resultado do mês.</span></span></label>`}
+    </div>
+    <button class="btn-primary" style="margin-top:18px;" onclick="patConfirmarEncerrar('${i.id}')">${div ? 'Quitar' : 'Registrar venda'}</button>`);
+}
+function patEscolherLanc() {
+  const l = _patReceitas.find(x => x.id === _patVal('pat-lanc'));
+  document.getElementById('pat-fora-linha').classList.toggle('hidden', !l);
+  if (l) { document.getElementById('pat-venda').value = l.valor; document.getElementById('pat-enc-data').value = l.data > _pat.hoje ? _pat.hoje : l.data; }
+}
 
-  toast('Aporte registrado!', 'ok');
-  fecharModal('modal-aporte');
-  renderizarPoupanca();
+async function patConfirmarEncerrar(id) {
+  const i = _patItem(id), data = _patVal('pat-enc-data');
+  if (!data || data > _pat.hoje) { toast('Informe uma data até hoje', 'erro'); return; }
+  const dados = { encerrado_em: data };
+  let fora = false;
+  if (i.tipo !== 'divida') {
+    const v = parseFloat(_patVal('pat-venda'));
+    if (isNaN(v) || v < 0) { toast('Informe o valor da venda', 'erro'); return; }
+    dados.valor_encerramento = v;
+    dados.lancamento_id = _patVal('pat-lanc') || null;
+    fora = !!dados.lancamento_id && document.getElementById('pat-fora').checked;
+  }
+  const { error } = await sb.from('patrimonio').update(dados).eq('id', id);
+  if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  const ok = !fora || await _patMarcarLancamento(dados.lancamento_id, true);
+  if (ok) toast(i.tipo === 'divida' ? 'Dívida quitada!' : 'Venda registrada!', 'ok');
+  fecharModal('modal-patrimonio');
+  renderizarPatrimonio();
+}
+
+async function patReabrir(id) {
+  const i = _patItem(id);
+  if (i.lancamento_id && !(await _patMarcarLancamento(i.lancamento_id, false))) return;
+  const { error } = await sb.from('patrimonio').update({ encerrado_em: null, valor_encerramento: null, lancamento_id: null }).eq('id', id);
+  if (error) { toast('Erro ao desfazer: ' + error.message, 'erro'); return; }
+  toast('Voltou para o total', 'ok');
+  fecharModal('modal-patrimonio');
+  renderizarPatrimonio();
 }
 
 // ============================================================

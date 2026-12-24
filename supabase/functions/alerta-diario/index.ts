@@ -53,7 +53,7 @@ Deno.serve(async () => {
       consultar("contas?select=id,nome,tipo,saldo_inicial,colchao_minimo,ativo&order=id"),
       consultar("cartoes?select=id,nome,dia_vencimento,ativo,conta_pagamento_id&order=id"),
       consultar("categorias?select=id,nome,tipo,parent_id,fora_do_controle,conta_padrao_id&order=id"),
-      consultar("lancamentos?select=id,data,descricao,valor,tipo,categoria_id,conta_id,cartao_id,conciliado,observacao" +
+      consultar("lancamentos?select=id,data,descricao,valor,tipo,categoria_id,conta_id,cartao_id,conciliado,observacao,fora_do_resultado" +
         "&data=gte." + inicioMes + "&data=lte." + fimJanela + "&order=id"),
       consultar("orcamento?select=categoria_id,valor_planejado&mes=eq." + mes + "&ano=eq." + ano + "&order=id")
     ]);
@@ -71,7 +71,7 @@ Deno.serve(async () => {
       const p: any = catPorId.get(c.parent_id);
       return /holerite/i.test(p ? p.nome : "");
     };
-    const foraDoMes = (l: any) => l.observacao === "__hol__" || foraDoControle(l.categoria_id);
+    const foraDoMes = (l: any) => l.observacao === "__hol__" || !!l.fora_do_resultado || foraDoControle(l.categoria_id);
 
     // ---------- 1) O que vence hoje e amanha ----------
     const vence: Record<string, string[]> = { [hoje]: [], [amanha]: [] };
@@ -110,9 +110,10 @@ Deno.serve(async () => {
         .reduce((t: number, l: any) => t + (l.tipo === "receita" ? 1 : -1) * Number(l.valor), 0);
 
       const daConta = lancMes.filter((l: any) => l.conta_id === conta.id && l.data >= inicioMes && l.data <= fimMes && l.observacao !== "__hol__");
-      const terc = daConta.filter((l: any) => foraDoControle(l.categoria_id));
+      // Terceiros e venda de bens: fora do resultado, dentro do saldo
+      const terc = daConta.filter((l: any) => foraDoMes(l));
       const tercLiq = terc.reduce((t: number, l: any) => t + (l.tipo === "receita" ? 1 : -1) * Number(l.valor), 0);
-      const meus = daConta.filter((l: any) => !foraDoControle(l.categoria_id));
+      const meus = daConta.filter((l: any) => !foraDoMes(l));
       const ent = meus.filter((l: any) => l.tipo === "receita").reduce((t: number, l: any) => t + Number(l.valor), 0);
       const sai = meus.filter((l: any) => l.tipo !== "receita").reduce((t: number, l: any) => t + Number(l.valor), 0);
 
