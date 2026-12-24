@@ -10,7 +10,10 @@ const TABELAS = [
   "perfis", "contas", "cartoes", "categorias", "favorecidos", "grupos",
   "recorrencias", "regras_categorizacao", "lancamentos", "orcamento",
   "metas_poupanca", "aportes_poupanca", "config_poupanca_mensal",
-  "holerites", "holerite_itens"
+  "holerites", "holerite_itens",
+  "orcamento_preenchido", "orcamento_imprevistos", "orcamento_notas",
+  "recorrencias_ignoradas", "recorrencias_puladas",
+  "patrimonio", "patrimonio_valores"
 ];
 
 // Le uma tabela inteira, em paginas de 1000 linhas
