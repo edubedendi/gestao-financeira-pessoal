@@ -97,8 +97,9 @@ export function faturaDaCompra(data: string, cartao: any): { ano: number; mes: n
   return { ano, mes };
 }
 
-export function falta(itens: Item[]): "valor" | "forma" | "cartao" | null {
+export function falta(itens: Item[]): "valor" | "data" | "forma" | "cartao" | null {
   if (itens.some((i) => !i.valor)) return "valor";
+  if (itens.some((i) => !i.dataInformada)) return "data";   // comprovante guardado: supor que foi hoje erra a data
   if (itens.some((i) => !i.forma)) return "forma";
   if (itens.some((i) => i.forma === "cartao" && !i.cartao_id)) return "cartao";
   return null;
@@ -116,11 +117,12 @@ export function textoDaLista(itens: Item[], L: Listas): string {
     }
     const fav = L.favorecidos.find((f) => f.id === i.favorecido_id);
     return `${k + 1}. <b>${html(fav ? fav.nome : i.descricao)}</b> · ${i.valor ? real(i.valor) : "❓ valor"}\n` +
-      `    ${dm(i.data)}${i.dataInformada ? "" : " (sem data, usei hoje)"} · ${html(como)}\n` +
+      `    ${i.dataInformada ? dm(i.data) : "❓ que dia?"} · ${html(como)}\n` +
       `    ${html(nomeCategoria(i.categoria_id, L.categorias) || "sem categoria")}`;
   });
   const f = falta(itens);
   const pergunta = f === "valor" ? "Falta o valor. Fale ou escreva, por exemplo: \"o 1 foi 45,90\"."
+    : f === "data" ? "De que dia são os que estão com ❓? Toque abaixo ou responda, por exemplo: \"o 1 foi dia 18\"."
     : f === "forma" ? "Como você pagou os que estão com ❓?" : f === "cartao" ? "Em qual cartão?" : "Está certo?";
   return `🎙️ Entendi ${itens.length} ${itens.length === 1 ? "gasto" : "gastos"}, total <b>${real(total)}</b>\n\n${linhas.join("\n")}\n\n${pergunta}`;
 }
@@ -130,7 +132,8 @@ export function botoes(lote: string, itens: Item[], L: Listas): any {
   const fim = [b("✏️ Corrigir", "corrigir"), b("❌ Descartar", "descartar")];
   const f = falta(itens);
   const linhas: any[] = [];
-  if (f === "forma") linhas.push([b("Débito", "f-debito"), b("Pix", "f-pix")], [b("Crédito", "f-cartao"), b("Dinheiro", "f-dinheiro"), b("Ticket", "f-ticket")]);
+  if (f === "data") linhas.push([b("Hoje", "d-0"), b("Ontem", "d-1"), b("Anteontem", "d-2")]);
+  else if (f === "forma") linhas.push([b("Débito", "f-debito"), b("Pix", "f-pix")], [b("Crédito", "f-cartao"), b("Dinheiro", "f-dinheiro"), b("Ticket", "f-ticket")]);
   else if (f === "cartao") for (const c of L.cartoes) linhas.push([b("💳 " + c.nome, "c-" + c.id.slice(0, 8))]);
   else if (!f) linhas.push([b("✅ Confirmar" + (itens.length > 1 ? " tudo" : ""), "confirmar")]);
   return { inline_keyboard: [...linhas, fim] };

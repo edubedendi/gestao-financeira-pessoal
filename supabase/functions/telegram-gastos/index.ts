@@ -117,7 +117,7 @@ async function listas(user: string): Promise<Listas> {
 async function pessoa(de: any): Promise<{ user: string; nome: string } | null> {
   if (de.id === DONO) {
     const [c] = await banco("contas?select=user_id&order=created_at&limit=1");
-    return c ? { user: c.user_id, nome: de.first_name || "" } : null;
+    return c ? { user: c.user_id, nome: String(de.first_name || "").split(" ")[0] } : null;
   }
   const [p] = await banco(`telegram_pessoas?id=eq.${Number(de.id)}&situacao=eq.autorizada`);
   return p ? { user: p.user_id, nome: p.nome || "" } : null;
@@ -125,7 +125,7 @@ async function pessoa(de: any): Promise<{ user: string; nome: string } | null> {
 
 async function pedirAcesso(de: any, chat: number) {
   const [c] = await banco("contas?select=user_id&order=created_at&limit=1");
-  const nome = String(de.first_name || "Alguém").slice(0, 40);
+  const nome = String(de.first_name || "Alguém").split(" ")[0].slice(0, 40);
   const novo = await banco("telegram_pessoas?on_conflict=id", "POST", { id: de.id, user_id: c.user_id, nome }, "return=representation,resolution=ignore-duplicates");
   if (!novo?.length) return;   // já pediu: não incomoda o dono de novo
   await dizer(DONO, `👤 <b>${html(nome)}</b>${de.username ? " (@" + html(de.username) + ")" : ""} quer lançar gastos por aqui. Autorizar?`,
@@ -226,9 +226,11 @@ async function receberToque(q: any) {
     await banco("telegram_lotes?id=eq." + id, "PATCH", { corrigindo: true });
     await responder();
     await dizer(chat, "✏️ Diga o que mudar, em áudio ou texto. Exemplos:\n\"o segundo foi 39,90\"\n\"tira o primeiro\"\n\"a farmácia foi no Pix\"");
-  } else if (acao.startsWith("f-") || acao.startsWith("c-")) {
+  } else if (/^[fcd]-/.test(acao)) {
     const v = acao.slice(2);
+    const dia = acao[0] !== "d" ? null : new Date(Date.now() - 3 * 36e5 - Number(v) * 864e5);
     for (const i of itens) {
+      if (acao[0] === "d" && !i.dataInformada) { i.data = dia!.toISOString().slice(0, 10); i.dataInformada = true; }
       if (acao[0] === "f" && !i.forma) { i.forma = v; i.cartao_id = v === "cartao" ? acharCartao(i.cartaoFalado, L.cartoes) : null; }
       if (acao[0] === "c" && i.forma === "cartao" && !i.cartao_id) i.cartao_id = L.cartoes.find((c) => c.id.startsWith(v))?.id || null;
     }
