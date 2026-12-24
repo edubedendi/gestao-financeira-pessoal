@@ -13,7 +13,8 @@ const TABELAS = [
   "holerites", "holerite_itens",
   "orcamento_preenchido", "orcamento_imprevistos", "orcamento_notas",
   "recorrencias_ignoradas", "recorrencias_puladas",
-  "patrimonio", "patrimonio_valores"
+  "patrimonio", "patrimonio_valores",
+  "anotacoes", "telegram_pessoas"
 ];
 
 // Le uma tabela inteira, em paginas de 1000 linhas

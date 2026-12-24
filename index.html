@@ -342,6 +342,7 @@
       </div>
     </div>
     <div id="extrato-busca" class="hidden"></div>
+    <div id="extrato-anotacoes"></div>
     <div style="margin-bottom:14px;" id="extrato-sel-conta-wrap"></div>
     <div id="extrato-conta-content"><div class="spinner"></div></div>
   </div>
@@ -5565,7 +5566,7 @@ function _impLerLinha(i) {
   const v = c => document.getElementById(`tr-${c}-${i}`)?.value || '';
   return { sel: document.getElementById(`tr-${i}`).checked, data: v('data'), tipo: v('tipo'), valor: v('valor'), cat: v('cat'), sub: v('subcat'),
     transf: v('transf'), fatura: v('fatura'), fav: v('fav'), grupo: v('grupo'), forma: v('forma'), obs: v('obs'),
-    imprev: !!document.getElementById(`tr-imprev-${i}`)?.checked, badge: document.getElementById(`tr-regra-${i}`).innerHTML };
+    anot: v('anot'), imprev: !!document.getElementById(`tr-imprev-${i}`)?.checked, badge: document.getElementById(`tr-regra-${i}`).innerHTML };
 }
 
 // soCategorizacao: devolve só o que uma regra preenche (usado no Desfazer)
@@ -5579,7 +5580,7 @@ function _impEscreverLinha(i, l, soCategorizacao = false) {
   if (!soCategorizacao) {
     document.getElementById(`tr-${i}`).checked = l.sel;
     document.getElementById(`tr-imprev-${i}`).checked = !!l.imprev;
-    por('data', l.data); por('valor', l.valor); por('obs', l.obs); por('grupo', l.grupo);
+    por('data', l.data); por('valor', l.valor); por('obs', l.obs); por('grupo', l.grupo); por('anot', l.anot || '');
     por('tipo', l.tipo);
     atualizarCatsPorTipo(i);
     if (l.tipo === 'transferencia') por('transf', l.transf);
@@ -6415,7 +6416,8 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
   let html = `<div style="font-size:14px;font-weight:600;margin-bottom:4px;">${transacoes.length} transações identificadas</div>
     <div id="extrato-qtd-dup" style="font-size:12px;color:#b45309;margin-bottom:10px;">${qtdDup ? `${qtdDup} já estavam no app (mesma data e valor) e vieram desmarcadas.` : ''}</div>
     <button type="button" id="import-esconder-dup" class="hidden" onclick="alternarImportadas()" style="background:#eef2ff;border:1px solid #c7d2fe;border-radius:8px;padding:7px 12px;font-size:12px;font-weight:600;cursor:pointer;color:#4338ca;margin-bottom:12px;"></button>
-    <div id="extrato-conferencia-saldo"></div>`;
+    <div id="extrato-conferencia-saldo"></div>
+    <div id="import-anotacoes"></div>`;
   transacoes.forEach((t, i) => {
     const formaAuto = t.forma || detectarForma(t.descricao || '');
     html += `
@@ -6429,6 +6431,8 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
           <div style="flex:1;">
             <div style="font-weight:600;font-size:13px;margin-bottom:4px;" data-desc="${t.descricao.replace(/"/g,'&quot;')}">${t.descricao} <span id="tr-dup-${i}" class="${t.duplicado ? '' : 'hidden'}" style="background:#fef3c7;color:#b45309;border-radius:999px;padding:1px 8px;font-size:11px;font-weight:600;">já importado</span></div>
             <div id="tr-regra-${i}" style="margin-bottom:6px;min-height:16px;"></div>
+            <input type="hidden" id="tr-anot-${i}" />
+            <div id="tr-anot-ui-${i}"></div>
             <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;">
               <input type="date" id="tr-data-${i}" value="${t.data}" style="font-size:12px;padding:4px 8px;" />
               <select id="tr-tipo-${i}" onchange="atualizarCatsPorTipo(${i})" style="font-size:12px;padding:4px 8px;">
@@ -6519,6 +6523,7 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
     _impFiltrarImportadas();
     _impAtualizarTela();
     imp.faturas = _impReconhecerFaturas(imp);
+    imp.anotando = imp.faturas.then(() => _impLigarAnotacoes(imp));
     if (!imp.histPendente) return;
   }
 
@@ -6532,7 +6537,8 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
   const casadas = transacoes.filter(t => regraPara(t.descricao)).length;
   // Depois, o histórico completa o que as regras não cobriram
   imp.faturas = imp.faturas || _impReconhecerFaturas(imp);
-  imp.faturas.then(_carregarHistoricoImport).then(() => {
+  imp.anotando = imp.anotando || imp.faturas.then(() => _impLigarAnotacoes(imp));   // o que você ditou vale mais que o histórico
+  imp.anotando.then(_carregarHistoricoImport).then(() => {
     if (_imp !== imp) return;   // descartada ou remontada enquanto o histórico carregava
     let pelaHist = 0;
     transacoes.forEach((t, i) => { if (!imp.manuais.has(i) && document.getElementById(`tr-tipo-${i}`).value !== 'pgtofatura' && !regraPara(t.descricao) && aplicarHistoricoNaLinha(i, t.descricao)) pelaHist++; });
@@ -6544,6 +6550,143 @@ function renderizarTransacoesImportadas(transacoes, rascunho = null) {
     console.error('Histórico da importação:', e);
     if (casadas > 0) toast(`${casadas} de ${transacoes.length} categorizadas por regra`, 'ok');
   });
+}
+
+// ---------- Gastos ditados no Telegram ----------
+// Débito e Pix confirmados no Telegram ficam em "anotacoes" até o extrato chegar. Pendente = sem lancamento_id.
+const _escAnot = t => String(t ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const _dmAnot = d => d.slice(8, 10) + '/' + d.slice(5, 7);
+const _notaAnot = a => `🎙️ ${a.descricao}, ${a.data_informada ? 'compra em' : 'ditado em'} ${_dmAnot(a.data_compra)}${a.quem ? ' (' + a.quem + ')' : ''}`;
+async function _anotacoesPendentes() {
+  const { data, error } = await sb.from('anotacoes').select('*').is('lancamento_id', null).order('data_compra');
+  if (error) throw error;
+  return data || [];
+}
+
+// O banco lança até 5 dias depois da compra. Sem dia ditado, a data é a do áudio, e a compra pode ser de até 15 dias antes
+function _anotCabe(a, t) {
+  if (t.tipo !== 'despesa' || Math.abs(Number(a.valor) - t.valor) > 0.004) return false;
+  const dias = Math.round((Date.parse(t.data) - Date.parse(a.data_compra)) / 864e5);
+  return dias <= 5 && dias >= (a.data_informada ? 0 : -15);
+}
+const _anotUsadas = () => new Set(_imp.transacoes.map((t, i) => document.getElementById(`tr-anot-${i}`).value).filter(Boolean));
+function _anotLinhasLivres() {
+  return _imp.transacoes.map((t, i) => i).filter(i => !document.getElementById(`tr-anot-${i}`).value
+    && document.getElementById(`tr-${i}`).checked && document.getElementById(`tr-tipo-${i}`).value === 'despesa');
+}
+
+async function _impLigarAnotacoes(imp) {
+  let lista;
+  try { lista = await _anotacoesPendentes(); }
+  catch (e) { console.error('Anotações do Telegram:', e); if (_imp === imp) toast('Não deu para buscar os gastos ditados no Telegram', 'erro'); return; }
+  if (_imp !== imp) return;
+  imp.anotacoes = lista;
+  // Rascunho antigo pode citar anotação que já foi apagada ou usada
+  imp.transacoes.forEach((t, i) => { const h = document.getElementById(`tr-anot-${i}`); if (h.value && h.value !== 'nenhuma' && !lista.some(a => a.id === h.value)) h.value = ''; });
+  if (!lista.length) return;
+  for (let mudou = true; mudou;) {
+    mudou = false;
+    const usadas = _anotUsadas(), livres = _anotLinhasLivres(), soltas = lista.filter(a => !usadas.has(a.id));
+    const cand = new Map(livres.map(i => [i, soltas.filter(a => _anotCabe(a, imp.transacoes[i]))]));
+    // Só junta sozinho quando não há dúvida: um para um, ou o nome da loja desempata
+    const nomeBate = (a, i) => (a.favorecido_id && a.favorecido_id === document.getElementById(`tr-fav-${i}`).value) || regraCasa(a.descricao, imp.transacoes[i].descricao);
+    const unico = filtro => {
+      for (const [i, as] of cand) {
+        const ok = as.filter(a => filtro(a, i));
+        if (ok.length === 1 && livres.filter(k => cand.get(k).includes(ok[0]) && filtro(ok[0], k)).length === 1) return [i, ok[0]];
+      }
+      return null;
+    };
+    const par = unico(nomeBate) || unico(() => true);
+    if (par) { _impAplicarAnotacao(par[0], par[1]); mudou = true; }
+  }
+  _impAnotTela();
+  _impSalvar();
+}
+
+// Preenche a linha com o que foi ditado. Linha que você já ajustou só ganha a ligação e a nota
+function _impAplicarAnotacao(i, a) {
+  document.getElementById(`tr-anot-${i}`).value = a.id;
+  const obs = document.getElementById(`tr-obs-${i}`);
+  obs.value = [obs.value.trim(), _notaAnot(a)].filter(Boolean).join(' · ');
+  if (_imp.manuais.has(i)) return;
+  if (a.categoria_id && _selecionarCategoriaImport(i, a.categoria_id)) _imp.manuais.add(i);
+  if (a.favorecido_id && favorecidos.some(f => f.id === a.favorecido_id)) setFavCombo(`tr-fav-${i}`, a.favorecido_id);
+}
+function _impSoltarAnotacao(i) {
+  const h = document.getElementById(`tr-anot-${i}`), a = _imp.anotacoes.find(x => x.id === h.value);
+  h.value = '';
+  if (!a) return;
+  const obs = document.getElementById(`tr-obs-${i}`), nota = _notaAnot(a);
+  obs.value = obs.value.replace(' · ' + nota, '').replace(nota, '').trim();
+}
+function escolherAnotacao(i, id) {
+  if (!_imp) return;
+  _impSoltarAnotacao(i);
+  const a = _imp.anotacoes.find(x => x.id === id);
+  if (a) {
+    // Cada anotação serve para uma linha só: sai da linha em que estava
+    _imp.transacoes.forEach((t, k) => { if (k !== i && document.getElementById(`tr-anot-${k}`).value === id) _impSoltarAnotacao(k); });
+    _imp.manuais.delete(i);   // você pediu esta anotação: ela preenche a linha
+    _impAplicarAnotacao(i, a);
+  } else document.getElementById(`tr-anot-${i}`).value = 'nenhuma';
+  _impAnotTela();
+  _impSalvar();
+}
+function abrirEscolhaAnotacao(i) { _imp.anotAberta = i; _impAnotTela(); }
+
+// Em cada linha: o que foi ligado, ou a escolha quando há dúvida. No topo: o que ficou sem par
+function _impAnotTela() {
+  if (!_imp?.anotacoes?.length) return;
+  const usadas = _anotUsadas(), soltas = _imp.anotacoes.filter(a => !usadas.has(a.id));
+  const rotulo = a => `${_dmAnot(a.data_compra)} ${a.descricao} · ${R$(a.valor)}`;
+  _imp.transacoes.forEach((t, i) => {
+    const ui = document.getElementById(`tr-anot-ui-${i}`), id = document.getElementById(`tr-anot-${i}`).value;
+    if (t.tipo !== 'despesa' || (t.duplicado && !document.getElementById(`tr-${i}`).checked)) { ui.innerHTML = ''; return; }
+    const atual = _imp.anotacoes.find(a => a.id === id);
+    const cabem = soltas.filter(a => _anotCabe(a, t));
+    const duvida = !id && cabem.length > 0, aberta = _imp.anotAberta === i;
+    const link = txt => `<button type="button" onclick="abrirEscolhaAnotacao(${i})" style="background:none;border:none;color:#0f766e;font-size:11px;cursor:pointer;padding:0;text-decoration:underline;">${txt}</button>`;
+    if (!duvida && !aberta) {
+      ui.innerHTML = atual ? `<div style="font-size:12px;color:#0f766e;margin-bottom:6px;">🎙️ Ditado no Telegram: <b>${_escAnot(rotulo(atual))}</b> ${link('trocar')}</div>`
+        : soltas.length ? `<div style="margin-bottom:6px;">${link('🎙️ Ligar a um gasto ditado')}</div>` : '';
+      return;
+    }
+    const outras = soltas.filter(a => !cabem.includes(a)), op = a => `<option value="${a.id}" ${a.id === id ? 'selected' : ''}>${_escAnot(rotulo(a))}</option>`;
+    ui.innerHTML = `<div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:8px;padding:8px;margin-bottom:6px;">
+      <div style="font-size:12px;color:#115e59;margin-bottom:4px;">🎙️ ${!duvida ? 'Qual gasto ditado é este?' : cabem.length > 1 ? 'Mais de uma opção com este valor. Qual foi?' : 'Este gasto ditado tem o mesmo valor. É ele?'}</div>
+      <select id="tr-anot-sel-${i}" onchange="_imp.anotAberta = null; escolherAnotacao(${i}, this.value)" style="font-size:12px;padding:4px 8px;width:100%;">
+        ${duvida ? '<option value="" selected disabled>Escolher...</option>' : ''}<option value="nenhuma" ${!duvida && !atual ? 'selected' : ''}>Nenhum deles</option>
+        ${atual ? op(atual) : ''}${cabem.map(op).join('')}${outras.length ? `<optgroup label="Outros gastos ditados">${outras.map(op).join('')}</optgroup>` : ''}
+      </select></div>`;
+  });
+  const n = _imp.anotacoes.length, ligadas = n - soltas.length;
+  document.getElementById('import-anotacoes').innerHTML = `<div style="font-size:12px;border-radius:8px;padding:8px 10px;margin-bottom:12px;background:#f0fdfa;color:#115e59;">
+    🎙️ ${n} ${n === 1 ? 'gasto ditado' : 'gastos ditados'} no Telegram: <b>${ligadas} ${ligadas === 1 ? 'ligado' : 'ligados'}</b> a este extrato${soltas.length ? `, ${soltas.length} ainda sem par:<br>${soltas.map(a => _escAnot(rotulo(a))).join('<br>')}` : '.'}</div>`;
+}
+
+// Extrato: o que foi ditado e ainda não chegou pelo banco. Só aparece quando há algo esperando
+let _anotSeq = 0;
+async function renderizarAnotacoesPendentes() {
+  const el = document.getElementById('extrato-anotacoes'), seq = ++_anotSeq;
+  let l;
+  try { l = await _anotacoesPendentes(); } catch (e) { console.error('Anotações do Telegram:', e); return; }
+  if (seq !== _anotSeq) return;
+  if (!l.length) { el.innerHTML = ''; return; }
+  const aberto = el.querySelector('details')?.open;
+  el.innerHTML = `<details ${aberto ? 'open' : ''} style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:10px;padding:10px 12px;margin-bottom:14px;font-size:13px;color:#115e59;">
+    <summary style="cursor:pointer;">🎙️ <b>${l.length} ${l.length === 1 ? 'gasto ditado' : 'gastos ditados'}</b> esperando o extrato · ${R$(l.reduce((t, a) => t + Number(a.valor), 0))}</summary>
+    <div style="font-size:12px;margin:6px 0;">Ainda não entram no saldo. Na importação, cada um se junta à linha do banco.</div>
+    ${l.map(a => `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #ccfbf1;">
+      <span style="min-width:0;">${_dmAnot(a.data_compra)} ${_escAnot(a.descricao)}</span>
+      <span style="white-space:nowrap;"><b>${R$(a.valor)}</b> <button type="button" onclick="apagarAnotacao('${a.id}')" aria-label="Apagar" style="background:none;border:none;cursor:pointer;font-size:14px;padding:4px 6px;">🗑</button></span></div>`).join('')}
+  </details>`;
+}
+async function apagarAnotacao(id) {
+  if (!confirm('Apagar este gasto ditado? Ele não vai mais se juntar ao extrato.')) return;
+  const { error } = await sb.from('anotacoes').delete().eq('id', id).is('lancamento_id', null);
+  toast(error ? 'Não foi possível apagar' : 'Anotação apagada', error ? 'erro' : 'ok');
+  renderizarAnotacoesPendentes();
 }
 
 // Linha do extrato que corresponde a uma recorrência pendente do mês (mesmo favorecido, ou mesma
@@ -6574,13 +6717,14 @@ async function _ligarRecorrenciasNaImportacao(inserts) {
 
 async function confirmarImportacao(total) {
   if (_impConferindo) { try { await _impConferindo; } catch (e) {} }   // termina de checar o que já está no app
-  if (_imp) await _imp.faturas;   // e de reconhecer os pagamentos de fatura
+  if (_imp) { await _imp.faturas; await _imp.anotando; }   // de reconhecer os pagamentos de fatura e de juntar as anotações
   const uid = (await sb.auth.getUser()).data.user.id;
   const contaIdImport = document.getElementById('import-conta')?.value || null;
   const inserts = [];
   const aprender = [];
   const pgtos = [];     // pagamentos de fatura do cartão
   const transfs = [];   // transferências entre contas (duas pontas cada)
+  const ligadas = [];   // anotações do Telegram que viram estes lançamentos
   for (let i = 0; i < total; i++) {
     if (!document.getElementById(`tr-${i}`).checked) continue;
     const catId = document.getElementById(`tr-cat-${i}`).value || null;
@@ -6623,8 +6767,13 @@ async function confirmarImportacao(total) {
     // Guarda o texto original do banco quando a descrição muda (o histórico usa isso)
     if (descOriginal && desc !== descOriginal && !/banco:/i.test(obs)) obs = (obs ? obs + ' · ' : '') + 'banco: ' + descOriginal;
     obs = obs || null;
-    aprender.push({ textoBanco: descOriginal, categoria_id: catIdFinal, favorecido_id: favId, forma_pagamento: forma });
+    const anot = tipo === 'despesa' && (_imp?.anotacoes || []).find(a => a.id === document.getElementById(`tr-anot-${i}`).value);
+    const idLanc = crypto.randomUUID();
+    if (anot) ligadas.push({ anotacao: anot.id, lancamento: idLanc });
+    // O que foi ditado vale para esta compra; não troca a regra que já existe para a loja
+    if (!anot || !regraPara(descOriginal)) aprender.push({ textoBanco: descOriginal, categoria_id: catIdFinal, favorecido_id: favId, forma_pagamento: forma });
     inserts.push({
+      id: idLanc,
       user_id: uid,
       data: document.getElementById(`tr-data-${i}`).value,
       descricao: desc,
@@ -6648,7 +6797,9 @@ async function confirmarImportacao(total) {
   transfs.concat(pgtos).forEach((l, k) => { l.created_at = new Date(_base + (inserts.length + k) * 10).toISOString(); });
   const { error } = await sb.from('lancamentos').insert(inserts.concat(transfs, pgtos));
   if (error) { toast('Erro ao importar', 'erro'); return; }
+  const semLigar = (await Promise.all(ligadas.map(x => sb.from('anotacoes').update({ lancamento_id: x.lancamento }).eq('id', x.anotacao).is('lancamento_id', null)))).filter(x => x.error).length;
   toast(`${inserts.length + transfs.length / 2 + pgtos.length} lançamentos importados!${pgtos.length ? ` 💳 ${pgtos.length} ${pgtos.length > 1 ? 'pagamentos' : 'pagamento'} de fatura` : ''}${transfs.length ? ` ↔ ${transfs.length / 2} transferência${transfs.length > 2 ? 's' : ''}` : ''}${recConfirmadas ? ` 🔁 ${recConfirmadas} recorrência${recConfirmadas > 1 ? 's' : ''} confirmada${recConfirmadas > 1 ? 's' : ''} pelo extrato` : ''}`, 'ok');
+  if (semLigar) toast(`Importado, mas ${semLigar} ${semLigar === 1 ? 'anotação continua' : 'anotações continuam'} como pendente. Apague pelo Extrato.`, 'erro');
   _impEncerrar();
   fecharModal('modal-importar');
   _impAtualizarTela();
@@ -10761,6 +10912,7 @@ async function _executarBuscaExtrato(preservarScroll = false) {
 
 async function renderizarBuscaExtrato(preservarScroll = false) {
   document.getElementById('extrato-sel-conta-wrap')?.classList.add('hidden');
+  document.getElementById('extrato-anotacoes').classList.add('hidden');
   document.getElementById('extrato-conta-content')?.classList.add('hidden');
   const box = document.getElementById('extrato-busca');
   if (!box) return;
@@ -10779,6 +10931,9 @@ async function renderizarExtrato(opts = {}) {
   document.getElementById('extrato-busca')?.classList.add('hidden');
   el.classList.remove('hidden');
   wrap?.classList.remove('hidden');
+
+  document.getElementById('extrato-anotacoes').classList.remove('hidden');
+  renderizarAnotacoesPendentes();
 
   // Em atualizações leves (ex.: marcar conferido) guardamos a posição do scroll
   // para o usuário não ser jogado de volta ao topo da página.

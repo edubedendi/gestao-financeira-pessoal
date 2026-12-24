@@ -57,6 +57,12 @@ Deno.serve(async () => {
         "&data=gte." + inicioMes + "&data=lte." + fimJanela + "&order=id"),
       consultar("orcamento?select=categoria_id,valor_planejado&mes=eq." + mes + "&ano=eq." + ano + "&order=id")
     ]);
+    // Gastos ditados no Telegram: o que ficou sem confirmar e o que espera o extrato. Se falhar, o alerta sai mesmo assim
+    const [lotes, anotacoes] = await Promise.all([
+      consultar("telegram_lotes?select=id,itens&situacao=eq.aberto&chat_id=eq." + TG_CHAT + "&created_at=gte." +
+        new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString() + "&order=id"),
+      consultar("anotacoes?select=id,valor&lancamento_id=is.null&order=id")
+    ]).catch((e) => { console.error(e); return [[], []]; });
 
     const catPorId = new Map(categorias.map((c: any) => [c.id, c]));
     const foraDoControle = (id: string) => {
@@ -174,6 +180,8 @@ Deno.serve(async () => {
     partes.push(semCategoria || aConciliar
       ? "<b>🔔 Pendências:</b> " + [semCategoria ? semCategoria + " sem categoria" : "", aConciliar ? aConciliar + " a conciliar" : ""].filter(Boolean).join(" · ")
       : "✅ Nenhuma pendência.");
+    if (lotes.length) partes.push("🎙️ <b>" + lotes.reduce((t: number, l: any) => t + l.itens.length, 0) + " ditado(s) sem confirmar</b>: toque em Confirmar na lista acima, nesta conversa.");
+    if (anotacoes.length) partes.push("🎙️ " + anotacoes.length + " esperando o extrato: " + real(anotacoes.reduce((t: number, a: any) => t + Number(a.valor), 0)));
     if (blocoFluxo) { partes.push(""); partes.push(blocoFluxo); }
     partes.push("");
     partes.push("<a href=\"" + APP_URL + "\">Abrir o app</a>");
