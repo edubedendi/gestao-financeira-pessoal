@@ -279,7 +279,7 @@
       </div>
       <div style="margin-bottom:10px;">
         <label>Busca livre</label>
-        <input type="text" id="filtro-busca" placeholder="Buscar na descrição..." oninput="renderizarLancamentos()" />
+        <input type="text" id="filtro-busca" placeholder="Descrição, favorecido, categoria ou valor (ex.: 65,89)" oninput="renderizarLancamentos()" />
       </div>
       <button onclick="limparFiltros()" class="btn-secondary btn-sm" style="width:100%;">✕ Limpar filtros</button>
     </div>
@@ -4481,10 +4481,8 @@ async function _renderizarLancamentosBase() {
   const visiveis = (data || []).filter(l => l.observacao !== '__hol__');
 
   // Filtro de busca livre (client-side)
-  const busca = (document.getElementById('filtro-busca')?.value || '').toLowerCase().trim();
-  const lancamentos = busca
-    ? visiveis.filter(l => l.descricao?.toLowerCase().includes(busca) || l.categorias?.nome?.toLowerCase().includes(busca) || l.favorecidos?.nome?.toLowerCase().includes(busca))
-    : visiveis;
+  const lancamentos = _filtrarPorBusca(visiveis, document.getElementById('filtro-busca')?.value,
+    l => [l.descricao, l.categorias?.nome, l.favorecidos?.nome].join(' '));
   window._lancVisiveis = lancamentos;
 
   // Resumo
@@ -10427,7 +10425,7 @@ function _desenharPainelBusca() {
           <button type="button" onclick="fecharBuscaExtrato()" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;">‹ Voltar ao extrato</button>
         </div>
       </div>
-      <input id="busca-ext-texto" type="search" value="${(b.texto || '').replace(/"/g, '&quot;')}" oninput="buscaExtTexto(this.value)" placeholder="Favorecido, descrição ou nota (ex.: La Farine, 99)" style="margin:0 0 10px;" />
+      <input id="busca-ext-texto" type="search" value="${(b.texto || '').replace(/"/g, '&quot;')}" oninput="buscaExtTexto(this.value)" placeholder="Favorecido, descrição, nota ou valor (ex.: 65,89)" style="margin:0 0 10px;" />
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px;">
         <select onchange="buscaExtSet('onde', this.value)" style="margin:0;">${optsOnde}</select>
         <select onchange="buscaExtSet('cat', this.value)" style="margin:0;">${optsCat}</select>
@@ -10447,6 +10445,32 @@ function _desenharPainelBusca() {
     <div id="busca-ext-res"></div>`;
 }
 
+// Termo de busca que parece valor em reais: { txt: começo do valor, exato }
+// 65,89 · 1.234,56 · 1234,56 · 65.89 · R$65,89 → compara pelo começo; número inteiro (99) → só R$ 99,00
+function _termoValor(t) {
+  const v = t.replace(/^r\$/, '');
+  if (/^(\d+|\d{1,3}(\.\d{3})+),\d{0,2}$/.test(v)) return { txt: v.replace(/\./g, ''), exato: false };
+  if (/^\d+\.\d{2}$/.test(v)) return { txt: v.replace('.', ','), exato: false };
+  if (/^(\d+|\d{1,3}(\.\d{3})+)$/.test(v)) return { txt: v.replace(/\./g, '') + ',00', exato: true };
+  return null;
+}
+// Busca livre: todos os termos precisam bater, no texto (sem acento) ou no valor.
+// Lançamento rateado bate pelo valor da parte ou pelo total do grupo.
+function _filtrarPorBusca(lista, busca, textoDe) {
+  const norm = s => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const termos = norm(busca).split(/\s+/).filter(t => t && t !== 'r$').map(t => ({ t, v: _termoValor(t) }));
+  if (!termos.length) return lista;
+  const totRateio = {};
+  lista.forEach(l => { if (l.rateio_grupo_id) totRateio[l.rateio_grupo_id] = (totRateio[l.rateio_grupo_id] || 0) + Number(l.valor); });
+  const emTexto = n => Math.abs(Number(n)).toFixed(2).replace('.', ',');
+  return lista.filter(l => {
+    const alvo = norm(textoDe(l));
+    const valores = [emTexto(l.valor)];
+    if (l.rateio_grupo_id) valores.push(emTexto(totRateio[l.rateio_grupo_id]));
+    return termos.every(({ t, v }) => alvo.includes(t) || (v && valores.some(x => v.exato ? x === v.txt : x.startsWith(v.txt))));
+  });
+}
+
 async function _executarBuscaExtrato(preservarScroll = false) {
   const res = document.getElementById('busca-ext-res');
   if (!res) return;
@@ -10459,7 +10483,7 @@ async function _executarBuscaExtrato(preservarScroll = false) {
     const [tipoOnde, idOnde] = b.onde ? b.onde.split(':') : ['', ''];
     const lista = await _cfTodos(() => {
       let q = sb.from('lancamentos')
-        .select('id,data,descricao,valor,tipo,categoria_id,observacao,cartao_id,conta_id,parcela_atual,total_parcelas,transf_grupo_id,imprevisto,conciliado,favorecidos(nome)')
+        .select('id,data,descricao,valor,tipo,categoria_id,observacao,cartao_id,conta_id,parcela_atual,total_parcelas,transf_grupo_id,rateio_grupo_id,imprevisto,conciliado,favorecidos(nome)')
         .gte('data', iv.de).lte('data', iv.ate);
       if (tipoOnde === 'c') q = q.eq('conta_id', idOnde);
       if (tipoOnde === 'k') q = q.eq('cartao_id', idOnde);
@@ -10468,17 +10492,13 @@ async function _executarBuscaExtrato(preservarScroll = false) {
     });
     if (seq !== _buscaSeq) return;   // uma busca mais nova já foi disparada
     const norm = s => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-    const termos = norm(b.texto).split(/\s+/).filter(Boolean);
     let catIds = null;
     if (b.cat) { catIds = new Set([b.cat, ...(categorias || []).filter(c => c.parent_id === b.cat).map(c => c.id)]); }
     const nomeCat = id => { const c = (categorias || []).find(x => x.id === id); if (!c) return ''; const p = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null; return (p ? p.nome + ' ' : '') + c.nome; };
-    const achados = lista.filter(l => {
-      if (l.observacao === '__hol__') return false;
-      if (catIds && !catIds.has(l.categoria_id)) return false;
-      if (!termos.length) return true;
-      const alvo = norm([l.favorecidos?.nome, l.descricao, l.observacao, nomeCat(l.categoria_id)].join(' '));
-      return termos.every(t => alvo.includes(t));
-    });
+    // A categoria é filtrada depois do texto, para o total do rateio contar todas as partes
+    const achados = _filtrarPorBusca(lista.filter(l => l.observacao !== '__hol__'), b.texto,
+      l => [l.favorecidos?.nome, l.descricao, l.observacao, nomeCat(l.categoria_id)].join(' '))
+      .filter(l => !catIds || catIds.has(l.categoria_id));
     const futuro = b.periodo === 'futuro';
     achados.sort((a, x) => futuro ? a.data.localeCompare(x.data) : x.data.localeCompare(a.data));
 
