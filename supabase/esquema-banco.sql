@@ -478,12 +478,14 @@ create table if not exists public.patrimonio (
   nome text not null,
   credor text,
   observacao text,
+  desconto_pct numeric(5,2) not null default 0,
   encerrado_em date,
   valor_encerramento numeric(14,2),
   lancamento_id uuid references public.lancamentos(id) on delete set null,
   created_at timestamp with time zone not null default now(),
   constraint patrimonio_pkey primary key (id),
-  constraint patrimonio_tipo_check check (tipo in ('imovel', 'veiculo', 'outro', 'divida'))
+  constraint patrimonio_tipo_check check (tipo in ('imovel', 'veiculo', 'outro', 'divida')),
+  constraint patrimonio_desconto_check check (desconto_pct >= 0 and desconto_pct <= 100)
 );
 create table if not exists public.patrimonio_valores (
   id uuid not null default gen_random_uuid(),
