@@ -12597,6 +12597,50 @@ function _patFoto(dia) {
   return f;
 }
 
+// Quadro do topo: o que tenho, o que devo e o que sobra. Cor é da categoria, não da posição.
+function _patQuadro(f) {
+  // Saldo negativo nas contas vira dívida; crédito no cartão vira dinheiro. Assim tenho − devo = líquido, sempre.
+  const partes = [
+    ['Imóveis', f.imovel, '#4338ca'], ['Veículos', f.veiculo, '#0891b2'], ['Outros bens', f.outro, '#d97706'],
+    ['Contas e investimentos', f.totContas, '#8b5cf6', 'Contas no negativo'],
+    ['Dívidas', -f.divida, '#b91c1c'], ['Cartão a vencer', -f.cartao, '#f87171', 'Cartão a vencer', 'Crédito no cartão'],
+  ].map(([nome, v, cor, neg, pos]) => ({ nome: v < 0 ? neg || nome : pos || nome, v: _patCent(v), cor }));
+  const tenho = partes.filter(p => p.v > 0), devo = partes.filter(p => p.v < 0).map(p => ({ ...p, v: -p.v }));
+  const soma = l => _patCent(l.reduce((t, p) => t + p.v, 0));
+  const totT = soma(tenho), totD = soma(devo), escala = Math.max(totT, totD) || 1;   // as duas barras na mesma escala
+  const pct = v => { const x = v / escala * 100; return x > 0 && x < 1 ? 'menos de 1%' : Math.round(x) + '%'; };
+  const bloco = (rot, lista, total, cor, sinal, vazio) => `
+    <div style="padding:16px 16px 14px;${sinal ? 'border-top:1px solid #f1f5f9;' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+        <span style="font-size:14px;font-weight:600;white-space:nowrap;color:#475569;">${rot}</span>
+        <span id="${sinal ? 'pat-devo' : 'pat-tenho'}" style="font-size:clamp(17px,5.2vw,20px);font-weight:700;letter-spacing:-0.3px;white-space:nowrap;color:${total ? cor : '#1e293b'};">${total ? sinal : ''}${R$(total)}</span>
+      </div>
+      <div role="img" aria-label="${rot}: ${lista.map(p => `${p.nome} ${R$(p.v)}`).join(', ') || vazio}" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:${sinal ? '#fef2f2' : '#eef2ff'};margin:10px 0 ${lista.length ? 10 : 8}px;">
+        ${lista.map(p => `<span title="${p.nome}: ${R$(p.v)} (${pct(p.v)})" style="width:${(p.v / escala * 100).toFixed(2)}%;min-width:3px;background:${p.cor};"></span>`).join('')}
+      </div>
+      ${lista.map(p => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.75;color:#475569;">
+        <span style="flex:none;width:9px;height:9px;border-radius:3px;background:${p.cor};"></span><span style="flex:1;min-width:0;">${p.nome}</span>
+        <span style="white-space:nowrap;color:#1e293b;font-variant-numeric:tabular-nums;">${R$(p.v)}</span></div>`).join('') || `<div style="font-size:13px;color:#64748b;">${vazio}</div>`}
+    </div>`;
+  const corSobra = v => v < 0 ? '#fecaca' : 'white';
+  return `
+    <div class="card" id="pat-quadro" style="margin-bottom:12px;overflow:hidden;border-radius:16px;">
+      ${bloco('O que tenho', tenho, totT, '#1d4ed8', '', 'Nada cadastrado ainda')}
+      ${bloco('O que devo', devo, totD, '#dc2626', '− ', 'Nenhuma dívida 🎉')}
+      <div style="background:linear-gradient(135deg,#312e81,#4f46e5);color:white;padding:18px 16px 16px;">
+        <div style="font-size:14px;font-weight:600;color:#c7d2fe;">O que sobra</div>
+        <div style="font-size:13px;color:#e0e7ff;margin-top:10px;">Patrimônio líquido hoje${f.semValor ? ' (parcial)' : ''}</div>
+        <div id="pat-liquido" style="font-size:clamp(28px,8.6vw,38px);line-height:1.15;font-weight:700;letter-spacing:-0.8px;white-space:nowrap;color:${corSobra(f.liquido)};">${_patSinal(f.liquido)}</div>
+        <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">${f.semValor ? `Falta informar o valor de ${f.semValor} ${f.semValor === 1 ? 'item' : 'itens'}` : 'Bens + saldo das contas − dívidas'}</div>
+        <div style="background:rgba(255,255,255,0.12);border-radius:12px;padding:12px 14px;margin-top:14px;">
+          <div style="font-size:13px;color:#e0e7ff;">Contas e investimentos − dívidas</div>
+          <div id="pat-livre" style="font-size:22px;line-height:1.25;font-weight:700;letter-spacing:-0.3px;white-space:nowrap;color:${corSobra(f.livre)};">${_patSinal(f.livre)}</div>
+          <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">O que sobraria em dinheiro quitando tudo hoje, sem vender bens</div>
+        </div>
+      </div>
+    </div>`;
+}
+
 async function renderizarPatrimonio() {
   const el = document.getElementById('patrimonio-content');
   if (!_pat) el.innerHTML = '<div class="spinner"></div>';
@@ -12616,16 +12660,7 @@ async function renderizarPatrimonio() {
     return linha(_cfEsc(i.nome), sub, v === null ? '<span style="color:#4f46e5;font-weight:400;">informar valor</span>' : _patSinal(div ? -v : v), `role="button" onclick="patAbrir('${i.id}')"`, div && v ? '#dc2626' : '#1e293b');
   };
 
-  let html = `
-    <div class="card" style="padding:16px;margin-bottom:12px;">
-      <div style="font-size:13px;color:#64748b;">Patrimônio líquido hoje${f.semValor ? ' (parcial)' : ''}</div>
-      <div id="pat-liquido" style="font-size:26px;font-weight:700;color:${f.liquido < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(f.liquido)}</div>
-      <div style="font-size:12px;color:#64748b;">${f.semValor ? `Falta informar o valor de ${f.semValor} ${f.semValor === 1 ? 'item' : 'itens'}` : 'Bens + saldo das contas − dívidas'}</div>
-      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #f1f5f9;margin-top:12px;padding-top:12px;">
-        <div style="min-width:0;"><div style="font-size:14px;font-weight:600;">Contas e investimentos − dívidas</div><div style="font-size:12px;color:#64748b;">O que sobraria em dinheiro quitando tudo hoje, sem vender bens</div></div>
-        <div id="pat-livre" style="white-space:nowrap;font-size:17px;font-weight:700;color:${f.livre < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(f.livre)}</div>
-      </div>
-    </div>`;
+  let html = _patQuadro(f);
   for (const t of _PAT_TIPOS.filter(x => x.tipo !== 'divida')) {
     const lst = ativos.filter(i => i.tipo === t.tipo);
     if (lst.length) html += `<div class="card" style="padding:14px 16px;margin-bottom:12px;">${cab(`${t.icone} ${t.rot}`, R$(f[t.tipo]))}${lst.map(linhaItem).join('')}</div>`;
