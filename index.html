@@ -12551,7 +12551,7 @@ async function _patCarregar() {
   ]);
   valores.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   itens.forEach(i => { i.valores = valores.filter(v => v.patrimonio_id === i.id); });
-  itens.sort((a, b) => (_patValorEm(b) ?? -1) - (_patValorEm(a) ?? -1) || a.nome.localeCompare(b.nome));
+  itens.sort((a, b) => (_patConsiderado(b) ?? -1) - (_patConsiderado(a) ?? -1) || a.nome.localeCompare(b.nome));
   _pat = { itens, lancs, hoje: _orcADataIso(new Date()) };
 }
 
@@ -12562,13 +12562,22 @@ function _patValorEm(item, ate) {
   return v;
 }
 
+// Desconto de negociação: quanto a menos o bem valeria numa venda à loja. Conta no total; o histórico guarda o valor cheio.
+const _PAT_DESCONTO_VEICULO = 15;
+const _patDesconto = item => item.tipo === 'divida' ? 0 : Number(item.desconto_pct || 0);
+function _patConsiderado(item, ate) {
+  const v = _patValorEm(item, ate);
+  return v === null ? null : _patCent(v * (1 - _patDesconto(item) / 100));
+}
+const _patPctTxt = p => String(p).replace('.', ',') + '%';
+
 // Fotografia do patrimônio no fim de um dia
 function _patFoto(dia) {
   const { itens, lancs, hoje } = _pat;
   const f = { imovel: 0, veiculo: 0, outro: 0, divida: 0, semValor: 0 };
   for (const i of itens) {
     if (i.encerrado_em && i.encerrado_em <= dia) continue;
-    const v = _patValorEm(i, dia === hoje ? null : dia);
+    const v = _patConsiderado(i, dia === hoje ? null : dia);
     if (v === null) { f.semValor++; continue; }
     f[i.tipo] += v;
   }
@@ -12583,6 +12592,7 @@ function _patFoto(dia) {
   f.cartaoAte = cartao.reduce((m, l) => l.data > m ? l.data : m, '');
   f.bens = f.imovel + f.veiculo + f.outro;
   f.dividas = f.divida + f.cartao;
+  f.livre = _patCent(f.totContas - f.dividas);   // dinheiro que sobraria quitando tudo, sem contar os bens
   f.liquido = _patCent(f.bens + f.totContas - f.dividas);
   return f;
 }
@@ -12601,8 +12611,8 @@ async function renderizarPatrimonio() {
       <div style="white-space:nowrap;font-weight:600;color:${cor};">${v}</div>
     </div>`;
   const linhaItem = i => {
-    const v = _patValorEm(i), u = i.valores[i.valores.length - 1], div = i.tipo === 'divida';
-    const sub = [i.credor ? 'devo a ' + i.credor : '', i.observacao, u ? [u.origem, _patDataBR(u.data)].filter(Boolean).join(' · ') : ''].filter(Boolean).map(_cfEsc).join(' · ');
+    const v = _patConsiderado(i), u = i.valores[i.valores.length - 1], div = i.tipo === 'divida', desc = _patDesconto(i);
+    const sub = [i.credor ? 'devo a ' + i.credor : '', i.observacao, u ? [u.origem, _patDataBR(u.data)].filter(Boolean).join(' · ') : '', u && desc ? `${R$(u.valor)} menos ${_patPctTxt(desc)}` : ''].filter(Boolean).map(_cfEsc).join(' · ');
     return linha(_cfEsc(i.nome), sub, v === null ? '<span style="color:#4f46e5;font-weight:400;">informar valor</span>' : _patSinal(div ? -v : v), `role="button" onclick="patAbrir('${i.id}')"`, div && v ? '#dc2626' : '#1e293b');
   };
 
@@ -12611,6 +12621,10 @@ async function renderizarPatrimonio() {
       <div style="font-size:13px;color:#64748b;">Patrimônio líquido hoje${f.semValor ? ' (parcial)' : ''}</div>
       <div id="pat-liquido" style="font-size:26px;font-weight:700;color:${f.liquido < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(f.liquido)}</div>
       <div style="font-size:12px;color:#64748b;">${f.semValor ? `Falta informar o valor de ${f.semValor} ${f.semValor === 1 ? 'item' : 'itens'}` : 'Bens + saldo das contas − dívidas'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #f1f5f9;margin-top:12px;padding-top:12px;">
+        <div style="min-width:0;"><div style="font-size:14px;font-weight:600;">Contas e investimentos − dívidas</div><div style="font-size:12px;color:#64748b;">O que sobraria em dinheiro quitando tudo hoje, sem vender bens</div></div>
+        <div id="pat-livre" style="white-space:nowrap;font-size:17px;font-weight:700;color:${f.livre < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(f.livre)}</div>
+      </div>
     </div>`;
   for (const t of _PAT_TIPOS.filter(x => x.tipo !== 'divida')) {
     const lst = ativos.filter(i => i.tipo === t.tipo);
@@ -12708,6 +12722,7 @@ function patAbrir(id) {
     ${fechado ? `<div style="background:#f1f5f9;border-radius:10px;padding:12px;font-size:14px;margin-bottom:14px;">${div ? 'Quitada' : 'Vendido'} em <b>${_patDataBR(i.encerrado_em)}</b>${i.valor_encerramento == null ? '' : ` por <b>${R$(i.valor_encerramento)}</b>`}. Não entra mais no total.</div>
       <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patReabrir('${i.id}')">↩ Desfazer ${div ? 'a quitação' : 'a venda'}</button>` : `
       <div style="display:grid;gap:12px;">${_patCamposValor(_patValorEm(i), div)}</div>
+      ${_patDesconto(i) ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">Informe o valor cheio. O total considera ${_patPctTxt(_patDesconto(i))} a menos, de negociação${_patValorEm(i) === null ? '' : `: <b>${R$(_patConsiderado(i))}</b>`}. Para mudar, toque em Editar.</div>` : ''}
       <button class="btn-primary" style="margin:16px 0 10px;" onclick="patSalvarValor('${i.id}')">Atualizar valor</button>
       <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patEncerrar('${i.id}')">${div ? '✅ Quitei esta dívida' : '🤝 Vendi este bem'}</button>`}
     ${hist ? `<div style="font-size:13px;font-weight:700;margin-bottom:4px;">Histórico de valores</div>${hist}` : ''}
@@ -12723,14 +12738,18 @@ function patEditar(id, tipoPadrao = 'imovel') {
   const opcoes = _PAT_TIPOS.filter(t => (t.tipo === 'divida') === div);
   _patModal(i ? 'Editar' : div ? 'Nova dívida' : 'Novo bem', `
     <div style="display:grid;gap:12px;">
-      ${div ? '<input type="hidden" id="pat-tipo" value="divida" />' : _patCampo('Tipo', `<select id="pat-tipo">${opcoes.map(t => `<option value="${t.tipo}" ${t.tipo === tipo ? 'selected' : ''}>${t.icone} ${t.um}</option>`).join('')}</select>`)}
+      ${div ? '<input type="hidden" id="pat-tipo" value="divida" />' : _patCampo('Tipo', `<select id="pat-tipo" ${i ? '' : 'onchange="patTipoMudou()"'}>${opcoes.map(t => `<option value="${t.tipo}" ${t.tipo === tipo ? 'selected' : ''}>${t.icone} ${t.um}</option>`).join('')}</select>`)}
       ${_patCampo('Nome', `<input type="text" id="pat-nome" placeholder="${div ? 'Ex: Financiamento do carro' : 'Ex: Casa, Carro'}" value="${_cfEsc(i?.nome)}" />`)}
       ${div ? _patCampo('Para quem deve (opcional)', `<input type="text" id="pat-credor" value="${_cfEsc(i?.credor)}" />`) : ''}
       ${_patCampo('Observação (opcional)', `<input type="text" id="pat-obs" value="${_cfEsc(i?.observacao)}" />`)}
+      ${div ? '' : _patCampo('Desconto de negociação (%)', `<input type="text" inputmode="decimal" id="pat-desconto" data-percentual value="${String(i ? _patDesconto(i) : tipo === 'veiculo' ? _PAT_DESCONTO_VEICULO : 0).replace('.', ',')}" />`)}
       ${i ? '' : _patCamposValor(null, div)}
     </div>
     <button class="btn-primary" style="margin-top:18px;" onclick="patSalvar(${i ? `'${i.id}'` : 'null'})">Salvar</button>`);
 }
+
+// Bem novo: veículo já vem com o desconto padrão
+function patTipoMudou() { document.getElementById('pat-desconto').value = _patVal('pat-tipo') === 'veiculo' ? _PAT_DESCONTO_VEICULO : 0; }
 
 // Lê valor e data dos campos. null = inválido (já avisou)
 function _patLerValor(obrigatorio) {
@@ -12747,6 +12766,11 @@ async function patSalvar(id) {
   const nome = _patVal('pat-nome');
   if (!nome) { toast('Informe o nome', 'erro'); return; }
   const dados = { tipo: _patVal('pat-tipo'), nome, credor: _patVal('pat-credor') || null, observacao: _patVal('pat-obs') || null };
+  if (dados.tipo !== 'divida') {
+    const desc = _patVal('pat-desconto') ? _orcAParse(_patVal('pat-desconto')) : 0;
+    if (!(desc >= 0 && desc <= 100)) { toast('Informe um desconto de 0 a 100%', 'erro'); return; }
+    dados.desconto_pct = desc;
+  }
   if (id) {
     const { error } = await sb.from('patrimonio').update(dados).eq('id', id);
     if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
