@@ -1567,13 +1567,15 @@ _FUNCOES_GRAVACAO.forEach(n => { try { _protegerCliqueDuplo(n); } catch (e) {} }
 // ============================================================
 // CAMPOS DE VALOR COM CALCULADORA
 // Nos campos de dinheiro dá para digitar uma conta (ex.: 150+89,90*2, (1200-300)/3, 10%).
-// Ao sair do campo ou apertar Enter, a conta vira o resultado. Aceita vírgula ou ponto como decimal.
+// Ao sair do campo ou apertar Enter, a conta vira o resultado.
+// Na tela o campo fica no padrão brasileiro (65,89; 1.234 = mil duzentos e trinta e quatro). Para o código,
+// inp.value continua com ponto ("65.89"), tanto ao ler quanto ao preencher: ver _calcPadraoBR.
 // ============================================================
 function _calcNumero(txt) {
-  let t = String(txt).trim();
+  let t = String(txt).replace(/R\$|\s/g, '');
   if (!t) return NaN;
   if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');            // 1.234,56 → 1234.56
-  else if (/^\d{1,3}(\.\d{3})+$/.test(t) && (t.match(/\./g) || []).length > 1) t = t.replace(/\./g, '');   // 1.234.567
+  else if (/^-?[1-9]\d{0,2}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');   // 1.234 → 1234 (65.89 segue 65,89)
   return Number(t);
 }
 // Avalia + − × ÷ com parênteses e %, sem eval. Devolve NaN se a conta for inválida.
@@ -1628,26 +1630,50 @@ function _calcHint(inp) {
   }
   return h;
 }
+// O que está escrito no campo, como a pessoa vê
+const _calcValorNativo = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
+const _calcLerTela = inp => _calcValorNativo.get.call(inp);
+// 65.9 → "65,90"; percentual (data-percentual) fica sem completar: 10 → "10"
+function _calcTextoBR(n, inp) {
+  const t = String(n).replace('.', ',');
+  if (inp.hasAttribute('data-percentual')) return t;
+  const [int, dec = ''] = t.split(',');
+  return int + ',' + dec.padEnd(2, '0');
+}
+// Número escrito no campo (conta já resolvida); NaN se não der para entender
+function _calcLerNumero(inp) {
+  const v = _calcLerTela(inp);
+  return _calcTemConta(v) ? calcAvaliar(v) : _calcNumero(v);
+}
+// Separa o que aparece do que o código usa: a tela mostra vírgula, inp.value lê e recebe com ponto
+function _calcPadraoBR(inp) {
+  Object.defineProperty(inp, 'value', {
+    configurable: true,
+    get() { const n = _calcLerNumero(inp); return isNaN(n) ? _calcLerTela(inp) : String(n); },
+    set(v) {
+      const t = String(v ?? '').trim();
+      const n = /^-?\d*\.?\d+$/.test(t) ? Number(t) : _calcTemConta(t) ? NaN : _calcNumero(t);   // vindo do código, ponto é sempre decimal
+      _calcValorNativo.set.call(inp, isNaN(n) ? t : _calcTextoBR(n, inp));
+    }
+  });
+}
 function _calcMostrar(inp) {
-  if (!_calcTemConta(inp.value)) { if (inp._calcHint) inp._calcHint.textContent = ''; return; }
-  const r = calcAvaliar(inp.value);
+  const v = _calcLerTela(inp);
+  if (!_calcTemConta(v)) { if (inp._calcHint) inp._calcHint.textContent = ''; return; }
+  const r = calcAvaliar(v);
   const h = _calcHint(inp);
   h.style.color = isNaN(r) ? '#94a3b8' : '#4f46e5';
   h.textContent = isNaN(r) ? '= …' : '= ' + r.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
-// Troca a conta pelo resultado. Valor simples com vírgula vira ponto (o que o resto do app espera).
+// Troca a conta pelo resultado e deixa o valor no padrão brasileiro
 function calcResolver(inp) {
-  const v = String(inp.value || '').trim();
+  const v = _calcLerTela(inp).trim();
   if (!v) return;
-  let r;
-  if (_calcTemConta(v)) r = calcAvaliar(v);
-  else if (v.includes(',')) r = _calcNumero(v);
-  else return;
-  if (isNaN(r)) { if (_calcTemConta(v)) { const h = _calcHint(inp); h.style.color = '#dc2626'; h.textContent = 'Conta inválida'; } return; }
-  const novo = String(r);
+  const r = _calcLerNumero(inp);
+  if (isNaN(r)) { const h = _calcHint(inp); h.style.color = '#dc2626'; h.textContent = _calcTemConta(v) ? 'Conta inválida' : 'Valor inválido'; return; }
   if (inp._calcHint) inp._calcHint.textContent = '';
-  if (novo === v) return;
-  inp.value = novo;
+  if (_calcTextoBR(r, inp) === v) return;
+  inp.value = String(r);
   inp.dispatchEvent(new Event('input', { bubbles: true }));
   inp.dispatchEvent(new Event('change', { bubbles: true }));
 }
@@ -1655,6 +1681,9 @@ function calcPreparar(inp) {
   if (!inp || inp._calcOk) return;
   inp._calcOk = true;
   if (inp.type === 'number') { inp.type = 'text'; inp.setAttribute('inputmode', 'decimal'); }
+  const inicial = inp.value;
+  _calcPadraoBR(inp);
+  if (inicial) inp.value = inicial;
   inp.setAttribute('autocomplete', 'off');
   inp.addEventListener('input', () => _calcMostrar(inp));
   inp.addEventListener('blur', () => calcResolver(inp));
@@ -1686,9 +1715,8 @@ let _calcAlvo = null, _calcExpr = '', _calcNovo = true;   // _calcNovo: o próxi
 function _calcFmt(n) { return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 function calcAbrir(inp) {
   _calcAlvo = inp;
-  const v = String(inp.value || '').trim();
-  const n = _calcTemConta(v) ? calcAvaliar(v) : (v.includes(',') ? _calcNumero(v) : Number(v));
-  _calcExpr = v && isFinite(n) && n ? String(n).replace('.', ',') : '';
+  const n = _calcLerNumero(inp);
+  _calcExpr = n ? String(n).replace('.', ',') : '';
   _calcNovo = true;
   let ov = document.getElementById('calc-overlay');
   if (!ov) {
@@ -8244,7 +8272,7 @@ function orcAAbrirMontar() {
     </div>
     <label style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:14px;cursor:pointer;"><input type="checkbox" id="orcA-fixos" checked style="width:auto;margin:0;"> Incluir contas fixas (recorrências e parcelas)</label>
     <div style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:14px;">
-      <span>Reajuste</span><input type="text" inputmode="decimal" id="orcA-reajuste" placeholder="0" style="width:80px;margin:0;"><span>%</span>
+      <span>Reajuste</span><input type="text" inputmode="decimal" id="orcA-reajuste" data-percentual placeholder="0" style="width:80px;margin:0;"><span>%</span>
       <span style="font-size:12px;color:#94a3b8;">(sobre o ponto de partida)</span>
     </div>
     ${temValores ? `<div style="margin-top:12px;display:grid;gap:6px;font-size:13px;">
@@ -9240,7 +9268,7 @@ async function imprevEditarPct(ano, mes, sobraOrcada, sugerido = null) {
     <div style="font-size:12px;color:#64748b;margin-bottom:12px;">${meses[mes - 1]} de ${ano} · sobra orçada (receitas − despesas orçadas): <b style="color:${sobraOrcada >= 0 ? '#059669' : '#dc2626'};">${R$(sobraOrcada)}</b></div>
     <input type="hidden" id="imprev-ano" value="${ano}"><input type="hidden" id="imprev-mes" value="${mes}"><input type="hidden" id="imprev-sobra" value="${sobraOrcada}">
     <label style="font-size:13px;font-weight:600;color:#374151;">Percentual da sobra (%)</label>
-    <input type="text" inputmode="decimal" id="imprev-pct" value="${atual ? String(atual).replace('.', ',') : ''}" placeholder="Ex: 10" style="font-size:18px;font-weight:700;margin:4px 0 4px;" oninput="imprevPreviewPct()" onkeydown="if(event.key==='Enter')imprevSalvarPct()">
+    <input type="text" inputmode="decimal" id="imprev-pct" data-percentual value="${atual ? String(atual).replace('.', ',') : ''}" placeholder="Ex: 10" style="font-size:18px;font-weight:700;margin:4px 0 4px;" oninput="imprevPreviewPct()" onkeydown="if(event.key==='Enter')imprevSalvarPct()">
     <div id="imprev-pct-preview" style="font-size:13px;color:#1d4ed8;margin-bottom:12px;min-height:18px;"></div>
     ${sugerido != null ? `<button type="button" onclick="const i=document.getElementById('imprev-pct');i.value='${String(sugerido).replace('.', ',')}';imprevPreviewPct();i.focus();" style="display:block;width:100%;text-align:left;background:#f8fafc;border:1px dashed #cbd5e1;border-radius:10px;padding:8px 10px;margin:-4px 0 12px;font-size:13px;color:#475569;cursor:pointer;">💡 Sugestão: <b>${_imprevPctTxt(sugerido)}</b> da sobra (${_imprevPctTxt(IMPREV_SUG_BASE)} das despesas orçadas). Toque para usar.</button>` : ''}
     <div style="font-size:13px;font-weight:600;color:#374151;margin-bottom:6px;">Aplicar em</div>
@@ -11484,7 +11512,7 @@ async function definirColchao(contaId) {
   const atual = Number(conta?.colchao_minimo || 0);
   const resp = prompt('Saldo limite de segurança desta conta (saldo abaixo disso acende "Atenção"):', atual ? String(atual).replace('.', ',') : '');
   if (resp === null) return;
-  const valor = Number(String(resp).replace(/\./g, '').replace(',', '.')) || 0;
+  const valor = _calcNumero(resp) || 0;
   const { error } = await sb.from('contas').update({ colchao_minimo: valor }).eq('id', contaId);
   if (error) { toast('Não foi possível salvar o saldo limite de segurança. A coluna colchao_minimo já foi criada no banco?', 'erro'); return; }
   toast('Saldo limite de segurança salvo', 'ok');
