@@ -12592,6 +12592,7 @@ function _patFoto(dia) {
   f.cartaoAte = cartao.reduce((m, l) => l.data > m ? l.data : m, '');
   f.bens = f.imovel + f.veiculo + f.outro;
   f.dividas = f.divida + f.cartao;
+  f.livre = _patCent(f.totContas - f.dividas);   // dinheiro que sobraria quitando tudo, sem contar os bens
   f.liquido = _patCent(f.bens + f.totContas - f.dividas);
   return f;
 }
@@ -12620,6 +12621,10 @@ async function renderizarPatrimonio() {
       <div style="font-size:13px;color:#64748b;">Patrimônio líquido hoje${f.semValor ? ' (parcial)' : ''}</div>
       <div id="pat-liquido" style="font-size:26px;font-weight:700;color:${f.liquido < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(f.liquido)}</div>
       <div style="font-size:12px;color:#64748b;">${f.semValor ? `Falta informar o valor de ${f.semValor} ${f.semValor === 1 ? 'item' : 'itens'}` : 'Bens + saldo das contas − dívidas'}</div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;border-top:1px solid #f1f5f9;margin-top:12px;padding-top:12px;">
+        <div style="min-width:0;"><div style="font-size:14px;font-weight:600;">Contas e investimentos − dívidas</div><div style="font-size:12px;color:#64748b;">O que sobraria em dinheiro quitando tudo hoje, sem vender bens</div></div>
+        <div id="pat-livre" style="white-space:nowrap;font-size:17px;font-weight:700;color:${f.livre < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(f.livre)}</div>
+      </div>
     </div>`;
   for (const t of _PAT_TIPOS.filter(x => x.tipo !== 'divida')) {
     const lst = ativos.filter(i => i.tipo === t.tipo);
