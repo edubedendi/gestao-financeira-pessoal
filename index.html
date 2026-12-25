@@ -10334,21 +10334,23 @@ function _renderizarRelatorioResumo() {
   _renderizarDespesasPorCategoria(orcPorCat, realPorCat);
 }
 
-// Quadro "Despesas" do Resumo: por categoria (toque abre as subcategorias) ou por subcategoria, do maior gasto para o menor.
-let relDespVisao = 'cat';
-try { if (localStorage.getItem('relDespVisao') === 'sub') relDespVisao = 'sub'; } catch (e) {}
-const _relDespAbertas = new Set();   // categorias abertas na visão por categoria
+// Quadro "Despesas do mês" do Resumo: categorias do maior gasto para o menor, com as subcategorias embaixo.
+// O botão esconde ou mostra todas; tocar numa categoria muda só ela.
+let relDespSubs = true;
+try { relDespSubs = localStorage.getItem('relDespSubs') !== '0'; } catch (e) {}
+const _relDespExcecoes = new Set();   // categorias no estado contrário ao do botão
 const _REL_DESP_CORES = ['#4338ca', '#0891b2', '#d97706', '#8b5cf6', '#be185d', '#15803d'];
 const _REL_DESP_DEMAIS = '#94a3b8';
 
-function relDespTrocarVisao(v) {
-  relDespVisao = v;
-  try { localStorage.setItem('relDespVisao', v); } catch (e) {}
+function relDespAlternarSubs() {
+  relDespSubs = !relDespSubs;
+  _relDespExcecoes.clear();
+  try { localStorage.setItem('relDespSubs', relDespSubs ? '1' : '0'); } catch (e) {}
   _renderizarDespesasPorCategoria(window._relOrcPorCat || {}, window._relRealPorCat || {});
 }
 
-function relDespAbrirCategoria(id) {
-  if (!_relDespAbertas.delete(id)) _relDespAbertas.add(id);
+function relDespAlternarCategoria(id) {
+  if (!_relDespExcecoes.delete(id)) _relDespExcecoes.add(id);
   _renderizarDespesasPorCategoria(window._relOrcPorCat || {}, window._relRealPorCat || {});
 }
 
@@ -10363,10 +10365,9 @@ function _renderizarDespesasPorCategoria(orcPorCat, realPorCat) {
     const filhas = desp.filter(c => c.parent_id === pai.id);
     const orcPai = cent(orcPorCat[pai.id] || 0), realPai = cent(realPorCat[pai.id] || 0);
     const subs = filhas.map(s => ({ nome: s.nome, orc: cent(orcPorCat[s.id] || 0), real: cent(realPorCat[s.id] || 0), noPai: orcPai > 0 })).filter(temDado);
-    // Gasto lançado direto na categoria: entra como linha própria para as partes somarem o total
-    if (realPai !== 0) subs.push({ nome: filhas.length ? 'Sem subcategoria' : pai.nome, orc: filhas.length ? 0 : orcPai, real: realPai, noPai: orcPai > 0, direto: true });
-    else if (orcPai > 0 && !filhas.length) subs.push({ nome: pai.nome, orc: orcPai, real: 0, direto: true });
-    return { id: pai.id, nome: pai.nome, icone: pai.icone || '📁', temSubs: filhas.length > 0 && subs.length > 0, subs: subs.sort(porGasto),
+    // Gasto lançado direto na categoria: linha própria, para as partes somarem o total
+    if (realPai !== 0 && filhas.length) subs.push({ nome: 'Sem subcategoria', orc: 0, real: realPai, noPai: orcPai > 0 });
+    return { id: pai.id, nome: pai.nome, icone: pai.icone || '📁', temSubs: subs.length > 0, subs: subs.sort(porGasto),
       orc: cent(orcPai + filhas.reduce((t, s) => t + (orcPorCat[s.id] || 0), 0)),
       real: cent(realPai + filhas.reduce((t, s) => t + (realPorCat[s.id] || 0), 0)) };
   }).filter(g => temDado(g) || g.subs.length).sort(porGasto);
@@ -10375,7 +10376,7 @@ function _renderizarDespesasPorCategoria(orcPorCat, realPorCat) {
     el.innerHTML = `<div style="text-align:center;padding:16px;color:#94a3b8;font-size:14px;">Sem dados de despesa neste mês.</div>`;
     return;
   }
-  // A cor é da categoria e vale nas duas visões; só as maiores têm cor própria
+  // Só as maiores categorias têm cor própria
   grupos.forEach((g, i) => { g.cor = _REL_DESP_CORES[i] || _REL_DESP_DEMAIS; });
 
   const total = cent(grupos.reduce((t, g) => t + g.real, 0));
@@ -10401,21 +10402,15 @@ function _renderizarDespesasPorCategoria(orcPorCat, realPorCat) {
   const BASE = 'display:flex;align-items:flex-start;gap:8px;width:100%;text-align:left;padding:9px 0;';
 
   const linhaCat = g => {
-    const aberta = g.temSubs && _relDespAbertas.has(g.id);
+    const aberta = g.temSubs && relDespSubs !== _relDespExcecoes.has(g.id);
     const conteudo = quadrado(g.cor) + miolo(g, `${g.icone} ${_cfEsc(g.nome)}`, orcTxt(g), true) +
       `<span aria-hidden="true" style="flex:none;width:12px;text-align:center;color:#94a3b8;font-size:16px;line-height:21px;">${g.temSubs ? (aberta ? '▾' : '▸') : ''}</span>`;
     return `<div style="border-top:1px solid #f1f5f9;">
-      ${g.temSubs ? `<button type="button" aria-expanded="${aberta}" onclick="relDespAbrirCategoria('${g.id}')" style="${BASE}background:none;border:none;cursor:pointer;font-family:inherit;">${conteudo}</button>` : `<div style="${BASE}">${conteudo}</div>`}
+      ${g.temSubs ? `<button type="button" aria-expanded="${aberta}" onclick="relDespAlternarCategoria('${g.id}')" style="${BASE}background:none;border:none;cursor:pointer;font-family:inherit;">${conteudo}</button>` : `<div style="${BASE}">${conteudo}</div>`}
       ${aberta ? `<div style="margin:0 20px 10px 4px;padding-left:12px;border-left:2px solid ${g.cor};">${g.subs.map(s => `<div style="${BASE}padding:5px 0;">${miolo(s, _cfEsc(s.nome), orcTxt(s))}</div>`).join('')}</div>` : ''}
     </div>`;
   };
-  const linhaSub = s => `<div style="${BASE}border-top:1px solid #f1f5f9;">${quadrado(s.g.cor)}${miolo(s, _cfEsc(s.nome), `${s.direto && !s.g.temSubs ? '' : `${s.g.icone} ${_cfEsc(s.g.nome)} · `}${orcTxt(s)}`, true)}</div>`;
-
-  const porSub = relDespVisao === 'sub';
-  const itens = porSub ? grupos.flatMap(g => g.subs.map(s => ({ ...s, g }))).sort(porGasto) : grupos;
-  const linha = porSub ? linhaSub : linhaCat;
-  const parados = itens.filter(x => x.real === 0), comGasto = itens.filter(x => x.real !== 0);
-  const botao = (v, rot) => `<button type="button" aria-pressed="${relDespVisao === v}" onclick="relDespTrocarVisao('${v}')" style="flex:1;border:none;border-radius:8px;padding:8px 6px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;${relDespVisao === v ? 'background:#4f46e5;color:white;' : 'background:transparent;color:#64748b;'}">${rot}</button>`;
+  const parados = grupos.filter(g => g.real === 0 && !g.subs.some(x => x.real !== 0)), comGasto = grupos.filter(g => !parados.includes(g));
 
   el.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
@@ -10425,9 +10420,9 @@ function _renderizarDespesasPorCategoria(orcPorCat, realPorCat) {
     <div role="img" aria-label="Despesas por categoria: ${positivos.map(g => `${_cfEsc(g.nome)} ${R$(g.real)}`).join(', ')}" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:#fef2f2;margin:10px 0 12px;">
       ${positivos.map(g => `<span title="${_cfEsc(g.nome)}: ${R$(g.real)} (${Math.round(g.real / base * 100)}%)" style="width:${(g.real / base * 100).toFixed(2)}%;min-width:3px;background:${g.cor};"></span>`).join('')}
     </div>
-    <div style="display:flex;gap:4px;background:#f1f5f9;border-radius:10px;padding:4px;margin-bottom:8px;">${botao('cat', 'Por categoria')}${botao('sub', 'Por subcategoria')}</div>
-    ${comGasto.map(linha).join('') || '<div style="font-size:13px;color:#64748b;padding:8px 0;">Nenhum gasto neste mês ainda.</div>'}
-    ${parados.length ? `<details style="border-top:1px solid #f1f5f9;padding-top:9px;"><summary style="font-size:13px;color:#4f46e5;cursor:pointer;">Orçadas e sem gasto (${parados.length})</summary>${parados.map(linha).join('')}</details>` : ''}`;
+    ${grupos.some(g => g.temSubs) ? `<button type="button" onclick="relDespAlternarSubs()" style="display:block;width:100%;background:#eef2ff;color:#4f46e5;border:none;border-radius:8px;padding:9px;margin-bottom:10px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit;">${relDespSubs ? 'Esconder subcategorias' : 'Mostrar subcategorias'}</button>` : ''}
+    ${comGasto.map(linhaCat).join('') || '<div style="font-size:13px;color:#64748b;padding:8px 0;">Nenhum gasto neste mês ainda.</div>'}
+    ${parados.length ? `<details style="border-top:1px solid #f1f5f9;padding-top:9px;"><summary style="font-size:13px;color:#4f46e5;cursor:pointer;">Orçadas e sem gasto (${parados.length})</summary>${parados.map(linhaCat).join('')}</details>` : ''}`;
 }
 
 function _renderizarRelatorioConteudo() {
