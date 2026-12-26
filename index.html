@@ -1537,7 +1537,7 @@ function abrirModal(id) { document.getElementById(id).classList.remove('hidden')
 // e o botão fica desabilitado com "Salvando…".
 // ============================================================
 const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancamentoRateio','salvarFavorecido','salvarGrupo',
-  'salvarCartao','salvarConta','salvarHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','sonhoSalvar','sonhoConfirmarRealizado','sonhoReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
+  'salvarCartao','salvarConta','salvarHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','sonhoSalvar','sonhoSalvarGut','sonhoConfirmarRealizado','sonhoReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','desfazerRegraDoImport','aplicarMes','excluirSelecionados',
   'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento','salvarEditarRecorrencia','imprevSalvarPct'];
@@ -12665,7 +12665,7 @@ async function _patCarregar() {
   valores.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   itens.forEach(i => { i.valores = valores.filter(v => v.patrimonio_id === i.id); });
   itens.sort((a, b) => (_patConsiderado(b) ?? -1) - (_patConsiderado(a) ?? -1) || a.nome.localeCompare(b.nome));
-  sonhos.sort((a, b) => a.ordem - b.ordem);
+  sonhos.sort((a, b) => (_gutPontos(b) ?? 0) - (_gutPontos(a) ?? 0) || a.ordem - b.ordem);
   _pat = { itens, lancs, sonhos, hoje: _orcADataIso(new Date()) };
 }
 
@@ -12848,6 +12848,53 @@ const _sonhoCusto = s => Number(s.valor_ate ?? s.valor ?? 0);   // custo em faix
 const _sonhoPreco = s => s.valor == null ? '<span style="color:#4f46e5;font-weight:400;">informar valor</span>'
   : s.valor_ate == null ? R$(s.valor) : `${R$(s.valor)}<br>a ${R$(s.valor_ate)}`;
 
+// Matriz GUT: notas de 1 a 5; pontos = gravidade × urgência × tendência (1 a 125). Sem nota fica no fim da fila.
+const _GUT = [
+  { campo: 'gravidade', rot: 'Gravidade', perg: 'Faz falta?', notas: ['não faz falta', 'pouca falta', 'faz falta', 'muita falta', 'falta demais'] },
+  { campo: 'urgencia', rot: 'Urgência', perg: 'Tem pressa?', notas: ['pode esperar', 'pouca pressa', 'o quanto antes', 'muita pressa', 'precisa ser já'] },
+  { campo: 'tendencia', rot: 'Tendência', perg: 'Vai piorar?', notas: ['não muda', 'piora devagar', 'piora em meses', 'piora em semanas', 'piora rápido'] }
+];
+const _gutPontos = s => _GUT.every(g => s[g.campo]) ? s.gravidade * s.urgencia * s.tendencia : null;
+// Faixas: 64 = nota 4 em tudo; 27 = nota 3 em tudo
+const _gutNivel = p => p >= 64 ? { rot: 'Muito importante', cor: '#3730a3', fundo: '#e0e7ff' }
+  : p >= 27 ? { rot: 'Importante', cor: '#155e75', fundo: '#cffafe' } : { rot: 'Pode esperar', cor: '#475569', fundo: '#f1f5f9' };
+const _gutSelo = p => { const n = _gutNivel(p); return `<span style="display:inline-block;background:${n.fundo};color:${n.cor};border-radius:7px;padding:2px 8px;font-size:13px;font-weight:700;white-space:nowrap;">GUT ${p}</span>`; };
+
+// Tabela GUT: uma coluna por critério, uma linha por nota; toca-se na célula para classificar
+let _gutNotas = {};
+function _gutTabela() {
+  return `<table style="table-layout:fixed;border-collapse:separate;border-spacing:4px;margin:0 -4px;width:calc(100% + 8px);">
+    <colgroup><col style="width:24px"><col><col><col></colgroup>
+    <thead><tr><th></th>${_GUT.map(g => `<th scope="col" style="padding:0 0 4px;font-size:13px;font-weight:700;color:#1e293b;text-align:center;">${g.rot}<div style="font-size:11px;font-weight:400;color:#64748b;">${g.perg}</div></th>`).join('')}</tr></thead>
+    <tbody>${[5, 4, 3, 2, 1].map(n => `<tr><th scope="row" style="font-size:15px;font-weight:700;color:#475569;">${n}</th>${_GUT.map(g =>
+      `<td style="padding:0;"><button type="button" id="gut-${g.campo}-${n}" aria-label="${g.rot} ${n}: ${g.notas[n - 1]}" onclick="gutNota('${g.campo}',${n})" style="width:100%;height:42px;padding:2px 3px;border-radius:9px;font-size:12px;line-height:1.2;cursor:pointer;">${g.notas[n - 1]}</button></td>`).join('')}</tr>`).join('')}</tbody>
+  </table>
+  <div id="gut-total" aria-live="polite" style="background:#f8fafc;border-radius:10px;padding:10px 12px;font-size:14px;color:#475569;margin-top:8px;"></div>`;
+}
+// Tocar de novo na mesma nota limpa
+function gutNota(campo, n) {
+  _gutNotas[campo] = _gutNotas[campo] === n ? null : n;
+  _gutPintar();
+}
+function _gutPintar() {
+  const v = _gutNotas, p = _gutPontos(v);
+  for (const g of _GUT) for (let n = 1; n <= 5; n++) {
+    const b = document.getElementById(`gut-${g.campo}-${n}`), sel = v[g.campo] === n;
+    b.setAttribute('aria-pressed', sel);
+    b.style.background = sel ? '#4f46e5' : 'white'; b.style.color = sel ? 'white' : '#475569';
+    b.style.fontWeight = sel ? 600 : 400; b.style.border = `1px solid ${sel ? '#4f46e5' : '#e2e8f0'}`;
+  }
+  document.getElementById('gut-total').innerHTML = p
+    ? `<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;"><span>${v.gravidade} × ${v.urgencia} × ${v.tendencia} · <b>${_gutNivel(p).rot}</b></span>${_gutSelo(p)}</div>`
+    : 'Escolha uma nota em cada coluna.';
+}
+async function sonhoSalvarGut(id) {
+  const dadas = _GUT.filter(g => _gutNotas[g.campo]).length;
+  if (dadas && dadas < 3) { toast('Escolha uma nota em cada coluna', 'erro'); return; }
+  const { error } = await sb.from('sonhos').update(Object.fromEntries(_GUT.map(g => [g.campo, _gutNotas[g.campo] || null]))).eq('id', id);
+  _sonhoFim(error, 'Classificação salva!');
+}
+
 function _sonhosQuadro(f) {
   const fila = _sonhosFila(), feitos = _pat.sonhos.filter(s => s.realizado_em).sort((a, b) => a.realizado_em < b.realizado_em ? 1 : -1);
   const total = _patCent(fila.reduce((t, s) => t + _sonhoCusto(s), 0)), sobra = _patCent(f.livre - total);
@@ -12868,8 +12915,9 @@ function _sonhosQuadro(f) {
         <div role="button" onclick="sonhoAbrir('${s.id}')" style="display:flex;align-items:flex-start;gap:10px;padding:10px 0;cursor:pointer;${i ? 'border-top:1px solid #f1f5f9;' : ''}">
           <span style="flex:none;width:22px;height:22px;border-radius:7px;background:${cor(i)};color:white;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${i + 1}</span>
           <div style="flex:1;min-width:0;overflow-wrap:anywhere;"><div style="font-size:14px;color:#1e293b;">${_cfEsc(s.nome)}</div>
-            ${s.para_quem || s.motivo ? `<div style="font-size:12px;color:#64748b;">${[s.para_quem, s.motivo].filter(Boolean).map(_cfEsc).join(' · ')}</div>` : ''}</div>
-          <span style="white-space:nowrap;text-align:right;font-size:14px;line-height:1.4;font-weight:600;color:#1e293b;font-variant-numeric:tabular-nums;">${_sonhoPreco(s)}</span>
+            ${s.para_quem || s.motivo ? `<div style="font-size:12px;color:#64748b;">${[s.para_quem, s.motivo].filter(Boolean).map(_cfEsc).join(' · ')}</div>` : ''}
+            ${_gutPontos(s) ? `<div style="font-size:12px;font-weight:600;color:${_gutNivel(_gutPontos(s)).cor};">${_gutNivel(_gutPontos(s)).rot}</div>` : ''}</div>
+          <span style="white-space:nowrap;text-align:right;font-size:14px;line-height:1.4;font-weight:600;color:#1e293b;font-variant-numeric:tabular-nums;">${_sonhoPreco(s)}<br>${_gutPontos(s) ? _gutSelo(_gutPontos(s)) : '<span style="font-size:13px;font-weight:400;color:#4f46e5;">classificar</span>'}</span>
         </div>`).join('') || '<div style="font-size:13px;color:#64748b;margin-top:8px;">Nenhum sonho na lista. O que vocês querem realizar?</div>'}
         <button type="button" onclick="sonhoEditar(null)" style="margin-top:6px;background:none;border:none;padding:4px 0;color:#4f46e5;font-size:13px;cursor:pointer;">+ Sonho</button>
         ${feitos.length ? `<details style="margin-top:6px;border-top:1px solid #f1f5f9;padding-top:10px;"><summary style="font-size:13px;color:#64748b;cursor:pointer;">Sonhos realizados (${feitos.length})</summary>
@@ -12889,7 +12937,18 @@ function _sonhosQuadro(f) {
 function sonhoAbrir(id) {
   const s = _sonho(id);
   if (!s) return;
-  if (!s.realizado_em) { sonhoEditar(id); return; }
+  if (!s.realizado_em) {
+    _gutNotas = Object.fromEntries(_GUT.map(g => [g.campo, s[g.campo] || null]));
+    _patModal(`✨ ${_cfEsc(s.nome)}`, `${_gutTabela()}
+      <button class="btn-primary" style="margin:14px 0 10px;" onclick="sonhoSalvarGut('${s.id}')">Salvar classificação</button>
+      <button class="btn-secondary" style="width:100%;margin-bottom:10px;" onclick="sonhoRealizar('${s.id}')">🎉 Realizamos este sonho</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        <button class="btn-secondary" onclick="sonhoEditar('${s.id}')">✏️ Editar</button>
+        <button class="btn-danger" onclick="sonhoExcluir('${s.id}')">🗑 Excluir</button>
+      </div>`);
+    _gutPintar();
+    return;
+  }
   _patModal(`🎉 ${_cfEsc(s.nome)}`, `
     <div style="background:#f1f5f9;border-radius:10px;padding:12px;font-size:14px;margin-bottom:14px;">Realizado em <b>${_patDataBR(s.realizado_em)}</b>${s.valor_realizado == null ? '' : ` por <b>${R$(s.valor_realizado)}</b>`}.</div>
     <button class="btn-secondary" style="width:100%;margin-bottom:12px;" onclick="sonhoReabrir('${s.id}')">↩ Voltar para a lista de sonhos</button>
@@ -12898,9 +12957,8 @@ function sonhoAbrir(id) {
 
 function sonhoEditar(id) {
   if (!_pat) return;
-  const s = id ? _sonho(id) : null, fila = _sonhosFila();
-  const n = fila.length + (s ? 0 : 1), pos = s ? fila.indexOf(s) + 1 : n;
-  _patModal(s ? '✨ ' + _cfEsc(s.nome) : 'Novo sonho', `
+  const s = id ? _sonho(id) : null;
+  _patModal(s ? 'Editar sonho' : 'Novo sonho', `
     <div style="display:grid;gap:12px;">
       ${_patCampo('Qual é o sonho', `<input type="text" id="sonho-nome" placeholder="Ex: Viagem em família" value="${_cfEsc(s?.nome)}" />`)}
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
@@ -12909,20 +12967,8 @@ function sonhoEditar(id) {
       </div>
       ${_patCampo('Para quem (opcional)', `<input type="text" id="sonho-quem" value="${_cfEsc(s?.para_quem)}" />`)}
       ${_patCampo('Por que queremos (opcional)', `<input type="text" id="sonho-motivo" value="${_cfEsc(s?.motivo)}" />`)}
-      ${_patCampo('Prioridade', `<select id="sonho-pos">${Array.from({ length: n }, (_, k) => `<option value="${k + 1}" ${k + 1 === pos ? 'selected' : ''}>${k + 1}º da fila</option>`).join('')}</select>`)}
     </div>
-    <button class="btn-primary" style="margin:18px 0 10px;" onclick="sonhoSalvar(${s ? `'${s.id}'` : 'null'})">Salvar</button>
-    ${s ? `<button class="btn-secondary" style="width:100%;margin-bottom:12px;" onclick="sonhoRealizar('${s.id}')">🎉 Realizamos este sonho</button>
-    <button class="btn-danger" style="width:100%;" onclick="sonhoExcluir('${s.id}')">🗑 Excluir</button>` : ''}`);
-}
-
-// Ordem que coloca o sonho na posição pedida sem precisar regravar os outros
-function _sonhoOrdem(outros, pos) {
-  const antes = outros[pos - 2], depois = outros[pos - 1];
-  if (!antes && !depois) return 1;
-  if (!antes) return Number(depois.ordem) - 1;
-  if (!depois) return Number(antes.ordem) + 1;
-  return (Number(antes.ordem) + Number(depois.ordem)) / 2;
+    <button class="btn-primary" style="margin-top:18px;" onclick="sonhoSalvar(${s ? `'${s.id}'` : 'null'})">Salvar</button>`);
 }
 
 function _sonhoFim(error, ok) {
@@ -12941,8 +12987,7 @@ async function sonhoSalvar(id) {
   if (ate !== null && ate < valor) { toast('O valor "até" precisa ser maior que o primeiro', 'erro'); return; }
   if (ate === valor) ate = null;
   const dados = { nome, valor, valor_ate: ate, para_quem: _patVal('sonho-quem') || null, motivo: _patVal('sonho-motivo') || null };
-  const fila = _sonhosFila(), pos = Number(_patVal('sonho-pos'));
-  if (!id || fila.findIndex(s => s.id === id) + 1 !== pos) dados.ordem = _sonhoOrdem(fila.filter(s => s.id !== id), pos);
+  if (!id) dados.ordem = Math.max(0, ..._pat.sonhos.map(x => Number(x.ordem))) + 1;   // desempate: ordem de cadastro
   const { error } = id ? await sb.from('sonhos').update(dados).eq('id', id)
     : await sb.from('sonhos').insert({ user_id: await _patUid(), ...dados });
   _sonhoFim(error, 'Salvo!');
