@@ -11,7 +11,7 @@
     body { font-family: 'Segoe UI', sans-serif; background: #f1f5f9; }
     .nav-item.active { background: #4f46e5; color: white; }
     .nav-item { color: #64748b; }
-    .card { background: white; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
+    .card { background: white; border-radius: 16px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); }
     .btn-primary { background: #4f46e5; color: white; border-radius: 8px; padding: 10px 20px; border: none; cursor: pointer; font-size: 15px; width: 100%; }
     .btn-primary:hover { background: #4338ca; }
     .btn-secondary { background: #f1f5f9; color: #374151; border-radius: 8px; padding: 10px 20px; border: none; cursor: pointer; font-size: 15px; }
@@ -81,6 +81,30 @@
     .quadro-tit { font-size: 14px; font-weight: 600; color: #475569; }
     .quadro-roxo { background: linear-gradient(135deg,#312e81,#4f46e5); color: white; }
     .quadro-vidro { background: rgba(255,255,255,0.12); border-radius: 12px; padding: 12px 14px; }
+    .quadro-val { font-size: clamp(17px,5.2vw,20px); font-weight: 700; letter-spacing: -0.3px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .quadro-num { font-size: clamp(28px,8.6vw,38px); line-height: 1.15; font-weight: 700; letter-spacing: -0.8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .barra { display: flex; gap: 2px; height: 10px; border-radius: 5px; overflow: hidden; margin: 10px 0 8px; }
+    .barra-fina { height: 6px; border-radius: 3px; margin: 6px 0; }
+    /* Topo das abas: título e botões numa linha só */
+    .topo-aba { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 14px; }
+    .topo-aba h2 { font-size: 18px; font-weight: 700; margin: 0; }
+    .topo-acoes { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .btn-cheio, .btn-leve { border: none; border-radius: 10px; padding: 8px 12px; font-size: 13px; font-weight: 600; line-height: 1.4; white-space: nowrap; cursor: pointer; }
+    @media (max-width: 379px) { .topo-acoes { gap: 5px; } .topo-acoes .btn-cheio, .topo-acoes .btn-leve { padding: 8px 8px; font-size: 12px; } }
+    .btn-cheio { background: #4f46e5; color: white; }
+    .btn-cheio:hover { background: #4338ca; }
+    .btn-leve { background: #e0e7ff; color: #4338ca; }
+    .card .btn-leve { background: #eef2ff; }
+    /* Abas internas: faixa branca com a escolhida em roxo */
+    .segm { display: grid; gap: 4px; background: white; padding: 4px; border-radius: 12px; box-shadow: 0 1px 4px rgba(0,0,0,0.08); margin-bottom: 14px; }
+    .segm button { border: none; border-radius: 9px; padding: 8px 4px; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; background: transparent; color: #64748b; }
+    .segm button.active { background: #4f46e5; color: white; }
+    .faixa-rolavel { display: flex; gap: 6px; overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none; margin: 0 -16px 12px; padding: 1px 16px; }
+    .faixa-rolavel::-webkit-scrollbar { display: none; }
+    .faixa-rolavel > * { flex-shrink: 0; }
+    /* Listas por dia: a data é o cabeçalho do quadro */
+    .dia-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 16px; background: #f8fafc; border-bottom: 1px solid #f1f5f9; font-size: 12px; font-weight: 600; color: #64748b; }
+    .ico { flex: none; width: 36px; height: 36px; border-radius: 11px; background: #f1f5f9; display: flex; align-items: center; justify-content: center; font-size: 18px; }
     .tnum { font-variant-numeric: tabular-nums; white-space: nowrap; }
     .pend-bloco { border: 1px solid transparent; border-radius: 12px; padding: 11px 12px; text-align: left; cursor: pointer; font: inherit; }
     .pend-bloco.aberto { border-color: currentColor; }
@@ -186,10 +210,10 @@
   <div id="page-lancamentos" class="page">
     <div class="lanc-topo" id="lanc-topo">
       <h2 style="font-size:18px;font-weight:700;margin:0;">Lançamentos</h2>
-      <div style="display:flex;gap:8px;">
-        <button class="btn-secondary btn-sm" onclick="alternarSelecaoLanc()" id="btn-selecionar">☑ Selecionar</button>
-        <button class="btn-secondary btn-sm" onclick="toggleFiltros()" id="btn-filtros">🔍 Filtros</button>
-        <button class="btn-primary" style="width:auto;padding:8px 16px;" onclick="abrirModalLancamento()">+ Novo</button>
+      <div class="topo-acoes">
+        <button class="btn-leve" onclick="alternarSelecaoLanc()" id="btn-selecionar">Selecionar</button>
+        <button class="btn-leve" onclick="toggleFiltros()" id="btn-filtros">Filtros</button>
+        <button class="btn-cheio" onclick="abrirModalLancamento()">+ Novo</button>
       </div>
     </div>
     <div id="barra-selecao" class="hidden" style="position:fixed;left:50%;transform:translateX(-50%);bottom:16px;z-index:45;width:calc(100% - 32px);max-width:560px;background:#1e293b;color:white;border-radius:14px;padding:10px 14px;box-shadow:0 8px 24px rgba(0,0,0,.25);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
@@ -199,7 +223,7 @@
       <button type="button" onclick="alternarSelecaoLanc(false)" style="background:none;border:none;color:#cbd5e1;font-size:13px;cursor:pointer;">Cancelar</button>
     </div>
     <!-- Painel de filtros -->
-    <div id="painel-filtros" class="hidden card" style="padding:14px;margin-bottom:12px;">
+    <div id="painel-filtros" class="hidden card" style="padding:16px;margin-bottom:14px;">
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:10px;">
         <div>
           <label>Período</label>
@@ -298,21 +322,21 @@
   </div>
 
   <div id="page-orcamento" class="page">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-      <h2 style="font-size:18px;font-weight:700;margin:0;">Orçamento</h2>
-      <button id="orc-btn-definir" class="btn-primary" style="width:auto;padding:8px 16px;" onclick="abrirModalOrcamento()">+ Definir</button>
+    <div class="topo-aba">
+      <h2>Orçamento</h2>
+      <button id="orc-btn-definir" class="btn-cheio" onclick="abrirModalOrcamento()">+ Definir</button>
     </div>
     <div id="orc-abas"></div>
     <div id="orcamento-content"><div class="spinner"></div></div>
   </div>
 
   <div id="page-cartoes" class="page">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-      <h2 style="font-size:18px;font-weight:700;margin:0;">Cartões</h2>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button style="width:auto;padding:8px 14px;background:#ede9fe;color:#4f46e5;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600;" onclick="abrirConsolidadoCartoes()">📋 Consolidado</button>
-        <button style="width:auto;padding:8px 14px;background:#ede9fe;color:#4f46e5;border:none;border-radius:8px;font-size:13px;cursor:pointer;font-weight:600;" onclick="abrirEvolucaoAnual()">📊 Evolução</button>
-        <button class="btn-primary" style="width:auto;padding:8px 16px;" onclick="abrirModalCartao()">+ Cartão</button>
+    <div class="topo-aba">
+      <h2>Cartões</h2>
+      <div class="topo-acoes">
+        <button class="btn-leve" onclick="abrirConsolidadoCartoes()">Consolidado</button>
+        <button class="btn-leve" onclick="abrirEvolucaoAnual()">Evolução</button>
+        <button class="btn-cheio" onclick="abrirModalCartao()">+ Cartão</button>
       </div>
     </div>
     <div id="cartoes-content"><div class="spinner"></div></div>
@@ -340,30 +364,28 @@
   </div>
 
   <div id="page-extrato" class="page">
-    <div style="background:#f1f5f9;padding-top:4px;padding-bottom:10px;margin-bottom:4px;">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <h2 style="font-size:18px;font-weight:700;margin:0;">Extrato</h2>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;">
-          <button class="btn-secondary" style="width:auto;padding:8px 12px;" onclick="abrirBuscaExtrato()">🔍 Buscar</button>
-          <button class="btn-secondary" style="width:auto;padding:8px 12px;" onclick="abrirModalConta()">+ Conta</button>
-          <button class="btn-primary" style="width:auto;padding:8px 14px;" onclick="abrirModalLancamentoExtrato()">+ Lançamento</button>
-        </div>
+    <div class="topo-aba">
+      <h2>Extrato</h2>
+      <div class="topo-acoes">
+        <button class="btn-leve" onclick="abrirBuscaExtrato()">Buscar</button>
+        <button class="btn-leve" onclick="abrirModalConta()">+ Conta</button>
+        <button class="btn-cheio" onclick="abrirModalLancamentoExtrato()">+ Lançamento</button>
       </div>
     </div>
     <div id="extrato-busca" class="hidden"></div>
     <div id="extrato-anotacoes"></div>
-    <div style="margin-bottom:14px;" id="extrato-sel-conta-wrap"></div>
+    <div id="extrato-sel-conta-wrap"></div>
     <div id="extrato-conta-content"><div class="spinner"></div></div>
   </div>
 
   <!-- CONTAS A PAGAR -->
   <div id="page-contas" class="page">
-    <div style="position:sticky;top:0;z-index:30;background:#f1f5f9;padding-top:4px;padding-bottom:10px;">
+    <div style="position:sticky;top:var(--topo-app, 0px);z-index:29;background:#f1f5f9;margin:-16px -16px 0;padding:14px 16px 10px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
         <h2 style="font-size:18px;font-weight:700;margin:0;">Contas a pagar</h2>
         <select id="cf-conta" onchange="cfMudarConta(this.value)" style="width:auto;max-width:55%;padding:6px 10px;font-size:13px;"></select>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+      <div class="faixa-rolavel" style="margin-bottom:0;">
         <button type="button" class="cf-chip" data-cf-periodo="anterior" onclick="cfMudarPeriodo('anterior')">Mês anterior</button>
         <button type="button" class="cf-chip cf-chip-on" data-cf-periodo="atual" onclick="cfMudarPeriodo('atual')">Mês atual</button>
         <button type="button" class="cf-chip" data-cf-periodo="proximo" onclick="cfMudarPeriodo('proximo')">Próximo mês</button>
@@ -380,28 +402,27 @@
   </div>
 
   <div id="page-relatorio" class="page">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
+    <div class="topo-aba">
       <div>
-        <h2 style="font-size:18px;font-weight:700;margin:0;">Orçado vs Realizado</h2>
-        <p style="font-size:13px;color:#94a3b8;margin:2px 0 0;">Comparativo mensal por categoria</p>
+        <h2>Orçado vs Realizado</h2>
+        <p style="font-size:12px;color:#64748b;margin:2px 0 0;">Comparativo mensal por categoria</p>
+      </div>
+      <div style="display:flex;align-items:center;gap:4px;">
+        <button type="button" aria-label="Ano anterior" onclick="relatorioAnoAnterior()" class="btn-leve" style="font-size:16px;padding:5px 11px;">‹</button>
+        <span id="rel-ano-label" style="font-weight:700;font-size:15px;color:#1e293b;min-width:42px;text-align:center;"></span>
+        <button type="button" aria-label="Próximo ano" onclick="relatorioAnoProximo()" class="btn-leve" style="font-size:16px;padding:5px 11px;">›</button>
       </div>
     </div>
-    <!-- Seletor de ano -->
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
-      <button onclick="relatorioAnoAnterior()" style="background:#f1f5f9;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">‹</button>
-      <span id="rel-ano-label" style="font-weight:700;font-size:15px;color:#1e293b;flex:1;text-align:center;"></span>
-      <button onclick="relatorioAnoProximo()" style="background:#f1f5f9;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:16px;">›</button>
-    </div>
-    <!-- Scroll de meses -->
-    <div style="overflow-x:auto;-webkit-overflow-scrolling:touch;display:flex;gap:8px;padding-bottom:8px;margin-bottom:14px;" id="rel-meses-scroll"></div>
+    <!-- Meses -->
+    <div class="faixa-rolavel" id="rel-meses-scroll"></div>
     <!-- Tabs -->
-    <div style="display:flex;gap:6px;margin-bottom:14px;background:white;padding:4px;border-radius:10px;box-shadow:0 1px 4px rgba(0,0,0,0.08);">
-      <button class="tab-btn active" style="flex:1;" id="rel-tab-resumo"    onclick="relatorioTrocarAba('resumo')">Resumo</button>
-      <button class="tab-btn"        style="flex:1;" id="rel-tab-despesas"  onclick="relatorioTrocarAba('despesa')">Despesas</button>
-      <button class="tab-btn"        style="flex:1;" id="rel-tab-receitas"  onclick="relatorioTrocarAba('receita')">Receitas</button>
-      <button class="tab-btn"        style="flex:1;" id="rel-tab-grupos"    onclick="relatorioTrocarAba('grupos')">Grupos</button>
-      <button class="tab-btn"        style="flex:1;" id="rel-tab-terceiros" onclick="relatorioTrocarAba('terceiros')">Terceiros</button>
-      <button class="tab-btn"        style="flex:1;" id="rel-tab-evolucao"  onclick="relatorioTrocarAba('evolucao')">📊 Evolução</button>
+    <div class="segm" style="grid-template-columns:repeat(3,1fr);">
+      <button type="button" class="active" id="rel-tab-resumo"    onclick="relatorioTrocarAba('resumo')">Resumo</button>
+      <button type="button" id="rel-tab-despesas"  onclick="relatorioTrocarAba('despesa')">Despesas</button>
+      <button type="button" id="rel-tab-receitas"  onclick="relatorioTrocarAba('receita')">Receitas</button>
+      <button type="button" id="rel-tab-grupos"    onclick="relatorioTrocarAba('grupos')">Grupos</button>
+      <button type="button" id="rel-tab-terceiros" onclick="relatorioTrocarAba('terceiros')">Terceiros</button>
+      <button type="button" id="rel-tab-evolucao"  onclick="relatorioTrocarAba('evolucao')">Evolução</button>
     </div>
 
     <!-- ABA EVOLUÇÃO -->
@@ -409,9 +430,7 @@
 
     <!-- ABA RESUMO -->
     <div id="rel-aba-resumo">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;" id="rel-resumo-cards"></div>
-      <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-resultado"></div>
-      <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-barras"></div>
+      <div id="rel-resumo-quadro"></div>
       <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-desempenho"></div>
       <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-naoorcado"></div>
       <div class="card" style="padding:16px;margin-bottom:14px;" id="rel-resumo-top"></div>
@@ -420,13 +439,10 @@
 
     <!-- ABA DESPESAS / RECEITAS -->
     <div id="rel-aba-detalhe" style="display:none;">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;" id="rel-cards"></div>
-      <div class="card" style="overflow:hidden;margin-bottom:14px;">
-        <div style="overflow-x:auto;">
-          <table id="rel-tabela" style="border-collapse:collapse;width:100%;"></table>
-        </div>
+      <div class="card quadro">
+        <div id="rel-total"></div>
+        <table id="rel-tabela" style="border-collapse:collapse;width:100%;table-layout:fixed;"></table>
       </div>
-      <div class="card" style="padding:16px;" id="rel-progresso"></div>
     </div>
 
     <!-- ABA GRUPOS -->
@@ -2205,15 +2221,9 @@ async function renderizarContasFuturas() {
   }
   if (cfSoFalta && cfMesCal < v.de.slice(0, 7)) cfMesCal = v.de.slice(0, 7);
   const nFalta = v.dias.reduce((t, p) => t + p.eventos.length, 0);
-  const chipVisao = (on, rot, val) => `<button onclick="cfMudarVisao(${val})" style="padding:4px 10px;border-radius:999px;font-size:12px;cursor:pointer;font-weight:600;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
-  const htmlVisao = `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;">
-      ${chipVisao(cfSoFalta, '⏳ Só o que falta', 'true')}${chipVisao(!cfSoFalta, '📋 Tudo, com o realizado', 'false')}
-    </div>`;
+  const chipVisao = (on, rot, val) => `<button type="button" onclick="cfMudarVisao(${val})" class="${on ? 'active' : ''}">${rot}</button>`;
+  const htmlVisao = `<div class="segm" style="grid-template-columns:1fr 1fr;">${chipVisao(cfSoFalta, 'Só o que falta', 'true')}${chipVisao(!cfSoFalta, 'Tudo, com o realizado', 'false')}</div>`;
 
-  const cor = v => v < 0 ? '#dc2626' : (d.colchao > 0 && v < d.colchao ? '#b45309' : '#0f766e');
-  const rotIni = d.de === d.hoje ? 'Saldo hoje' : `Saldo em ${_cfBR(_cfAddDias(d.de, -1))}`;
-  const rotFim = d.soPassado ? `Saldo em ${_cfBR(d.ate)}` : `Projeção de saldo em ${_cfBR(d.ate)}`;
-  const prev = (v) => (!d.soPassado && !d.soFuturo && v > 0) ? `<div style="font-size:11px;color:#94a3b8;">${R$(v)} ainda previsto</div>` : '';
   let alerta = '';
   if (d.soPassado) alerta = `<div class="cf-alerta" style="background:#f1f5f9;color:#475569;">Período encerrado — tudo aqui já aconteceu.</div>`;
   else if (v.primeiroNegativo) alerta = `<div class="cf-alerta" style="background:#fee2e2;color:#991b1b;">🔴 Em <b>${_cfBR(v.primeiroNegativo.data)}</b> o saldo fica <b>negativo</b> (${R$(v.primeiroNegativo.saldo)}).</div>`;
@@ -2221,50 +2231,59 @@ async function renderizarContasFuturas() {
   else alerta = `<div class="cf-alerta" style="background:#d1fae5;color:#065f46;">🟢 O saldo fica ${d.colchao > 0 ? 'acima do saldo limite de segurança' : 'positivo'} até ${_cfBR(d.ate)}.</div>`;
   if (d.temVencida) alerta += `<div class="cf-alerta" style="background:#fff7ed;color:#9a3412;">⚠️ Há fatura com vencimento passado sem pagamento registrado — ela foi colocada em hoje.</div>`;
   if (d.recAtrasadas) alerta += `<div class="cf-alerta" style="background:#fff7ed;color:#9a3412;">⚠️ ${d.recAtrasadas} recorrência${d.recAtrasadas > 1 ? 's' : ''} do mês ainda não lançada${d.recAtrasadas > 1 ? 's' : ''} — colocada${d.recAtrasadas > 1 ? 's' : ''} em hoje. Toque para lançar.</div>`;
-  const linhaHoje = (d.saldoHoje !== null && d.de < d.hoje && !d.soPassado)
-    ? `<div style="margin-top:8px;font-size:12px;color:#64748b;">Hoje (${_cfBR(d.hoje)}): <b style="color:${cor(d.saldoHoje)};">${R$(d.saldoHoje)}</b></div>` : '';
-
-  const cardFalta = `
-    <div class="card" style="padding:16px;margin-bottom:12px;">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div><div class="cf-rot">${d.soFuturo ? `Saldo em ${_cfBR(_cfAddDias(d.de, -1))}` : 'Saldo hoje'}</div><div class="cf-val" style="color:${cor(v.saldoInicio)};">${R$(v.saldoInicio)}</div></div>
-        <div><div class="cf-rot">Projeção de saldo em ${_cfBR(d.ate)}</div><div class="cf-val" style="color:${cor(v.saldoFinal)};">${R$(v.saldoFinal)}</div></div>
-        <div><div class="cf-rot">↓ Falta pagar</div><div class="cf-val" style="font-size:15px;color:#dc2626;">${R$(v.saidasPrev)}</div></div>
-        <div><div class="cf-rot">↑ Falta receber</div><div class="cf-val" style="font-size:15px;color:#059669;">${R$(v.entradasPrev)}</div></div>
-      </div>
-      <div style="margin-top:8px;font-size:12px;color:#64748b;">${nFalta} ${nFalta === 1 ? 'item pendente' : 'itens pendentes'} até ${_cfBR(d.ate)}</div>
-      <div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo projetado: <b style="color:${cor(v.menor.saldo)};">${R$(v.menor.saldo)}</b> em ${_cfBR(v.menor.data)}${d.colchao > 0 ? ` · limite de segurança ${R$(d.colchao)}` : ''}</div>
-      ${alerta}
-    </div>`;
   if (cfSoFalta && d.soPassado) {
-    el.innerHTML = htmlVisao + `<div class="card" style="padding:16px;font-size:13px;color:#64748b;">Esse período já terminou — não falta nada. Toque em <b>📋 Tudo, com o realizado</b> para ver o que aconteceu.</div>`;
+    el.innerHTML = htmlVisao + `<div class="card quadro" style="padding:16px;font-size:13px;color:#64748b;">Esse período já terminou, não falta nada. Toque em <b>Tudo, com o realizado</b> para ver o que aconteceu.</div>`;
     return;
   }
-  el.innerHTML = htmlVisao + (cfSoFalta ? cardFalta : `
-    <div class="card" style="padding:16px;margin-bottom:12px;">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
-        <div><div class="cf-rot">${rotIni}</div><div class="cf-val" style="color:${cor(d.saldoInicio)};">${R$(d.saldoInicio)}</div></div>
-        <div><div class="cf-rot">${rotFim}</div><div class="cf-val" style="color:${cor(d.saldoFinal)};">${R$(d.saldoFinal)}</div></div>
-        <div><div class="cf-rot">↑ Entradas</div><div class="cf-val" style="font-size:15px;color:#059669;">${R$(d.entradas)}</div>${prev(d.entradasPrev)}</div>
-        <div><div class="cf-rot">↓ Saídas</div><div class="cf-val" style="font-size:15px;color:#dc2626;">${R$(d.saidas)}</div>${prev(d.saidasPrev)}</div>
-      </div>
-      ${linhaHoje}
-      ${d.soPassado ? '' : `<div style="margin-top:6px;font-size:12px;color:#64748b;">Menor saldo projetado: <b style="color:${cor(d.menor.saldo)};">${R$(d.menor.saldo)}</b> em ${_cfBR(d.menor.data)}${d.colchao > 0 ? ` · limite de segurança ${R$(d.colchao)}` : ''}</div>`}
-      ${alerta}
-    </div>`) + `
+  el.innerHTML = htmlVisao + _cfHtmlQuadro(d, v, nFalta) + `<div style="margin:-6px 0 14px;">${alerta}</div>` + `
     <div id="cf-sugestoes"></div>
-    <div class="card" style="padding:12px 12px 6px;margin-bottom:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin:2px 4px 6px;">
-        <span style="font-size:13px;font-weight:700;color:#374151;">📉 Saldo dia a dia</span>
+    <div class="card quadro" style="padding:14px 12px 8px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin:0 4px 6px;">
+        <span class="quadro-tit">Saldo dia a dia</span>
         ${v.soPassado || v.soFuturo ? '' : `<span style="font-size:10px;color:#94a3b8;">━ realizado &nbsp; ┅ previsto</span>`}
       </div>
       <div id="cf-grafico">${v.dias.length ? _cfSvgGrafico(v) : ''}</div>
     </div>
-    <div class="card" style="padding:12px;margin-bottom:12px;" id="cf-calendario">${_cfHtmlCalendario(v)}</div>
+    <div class="card quadro" style="padding:14px 12px;" id="cf-calendario">${_cfHtmlCalendario(v)}</div>
     <div id="cf-lista">${_cfHtmlLista(v)}</div>
     <p style="font-size:11px;color:#94a3b8;margin:8px 4px 0;">${cfSoFalta ? 'Mostrando só o que ainda vai acontecer (de hoje em diante, sem o que já foi lançado na conta). ' : ''}Até hoje: lançamentos reais da conta. Depois de hoje: agendados, recorrências e faturas dos cartões pagos por esta conta. Também entra o que falta do orçamento das categorias desta conta: as saídas no início (hoje ou dia 1º), as entradas no fim do mês — uma conta conservadora.</p>`;
   _cfLigarGrafico();
   if (!d.soPassado) _cfRenderSugestoes();
+}
+
+// Quadro do topo: o que falta pagar e receber (ou tudo o que entra e sai) e até onde vai o saldo.
+// d = período inteiro; v = a visão da tela (só o que falta, ou tudo)
+function _cfHtmlQuadro(d, v, nFalta) {
+  const sai = cfSoFalta ? v.saidasPrev : d.saidas, entra = cfSoFalta ? v.entradasPrev : d.entradas;
+  const escala = Math.max(sai, entra) || 1, larg = x => (x / escala * 100).toFixed(2) + '%';
+  const misto = !cfSoFalta && !d.soPassado && !d.soFuturo;   // parte já aconteceu e parte é previsão
+  const bloco = (rot, total, prev, saida) => {
+    const cor = saida ? '#dc2626' : '#1d4ed8', feito = misto ? total - prev : total;
+    return `<div style="padding:14px 16px 12px;${saida ? '' : 'border-top:1px solid #f1f5f9;'}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;"><span class="quadro-tit">${rot}</span>
+        <span class="quadro-val" style="color:${total ? cor : '#1e293b'};">${total && saida ? '− ' : ''}${R$(total)}</span></div>
+      <div class="barra" style="background:${saida ? '#fef2f2' : '#eef2ff'};margin-bottom:${misto && prev > 0 ? 6 : 2}px;"><span style="width:${larg(feito)};background:${cor};"></span>${misto && prev > 0 ? `<span title="Ainda previsto" style="width:${larg(prev)};background:${saida ? '#fecaca' : '#bfdbfe'};"></span>` : ''}</div>
+      ${misto && prev > 0 ? `<div style="font-size:12px;color:#64748b;">${R$(prev)} ainda previsto</div>` : ''}
+    </div>`;
+  };
+  // Sobre o roxo: vermelho claro = negativo; amarelo claro = abaixo do limite de segurança
+  const cor = x => x < 0 ? '#fecaca' : d.colchao > 0 && x < d.colchao ? '#fde68a' : 'white';
+  const inicio = cfSoFalta ? v.saldoInicio : d.saldoInicio;
+  const rotIni = (cfSoFalta && !d.soFuturo) || d.de === d.hoje ? 'Saldo hoje' : `Saldo em ${_cfBR(_cfAddDias(d.de, -1))}`;
+  const caixas = [[rotIni, inicio]];
+  if (!cfSoFalta && d.saldoHoje !== null && d.de < d.hoje && !d.soPassado) caixas.push([`Hoje, ${_cfBR(d.hoje)}`, d.saldoHoje]);
+  if (!d.soPassado) caixas.push([`Menor saldo, em ${_cfBR(v.menor.data)}`, v.menor.saldo]);
+  const notas = [cfSoFalta ? `${nFalta} ${nFalta === 1 ? 'item pendente' : 'itens pendentes'} até ${_cfBR(d.ate)}` : '', !d.soPassado && d.colchao > 0 ? `limite de segurança ${R$(d.colchao)}` : ''].filter(Boolean);
+  return `<div class="card quadro" id="cf-quadro">
+    ${bloco(cfSoFalta ? 'Falta pagar' : 'Saídas', sai, d.saidasPrev, true)}
+    ${bloco(cfSoFalta ? 'Falta receber' : 'Entradas', entra, d.entradasPrev, false)}
+    <div class="quadro-roxo" style="padding:16px;">
+      <div style="font-size:13px;color:#e0e7ff;">${d.soPassado ? 'Saldo' : 'Projeção de saldo'} em ${_cfBR(d.ate)}</div>
+      <div class="quadro-num" style="color:${cor(v.saldoFinal)};">${_comSinal(v.saldoFinal)}</div>
+      ${notas.length ? `<div style="font-size:12px;color:#c7d2fe;margin-top:3px;">${notas.join(' · ')}</div>` : ''}
+      <div class="quadro-vidro" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">${caixas.map(([rot, x]) => _htmlValorVidro(rot, _comSinal(x), cor(x))).join('')}</div>
+    </div>
+  </div>`;
 }
 
 // ---------- Gráfico (SVG) ----------
@@ -2407,12 +2426,12 @@ function _cfHtmlCalendario(d) {
     cel += `<div class="cf-dia" onclick="cfSelecionarDia('${iso}')" style="background:${fundo};${borda}${sel}cursor:pointer;">
       <div style="${numero}">${dia}</div>
       ${p.saidas > 0 ? `<div style="font-size:9px;color:#dc2626;line-height:1.1;${op}">−${_cfCompacto(p.saidas)}</div>` : ''}
-      ${p.entradas > 0 ? `<div style="font-size:9px;color:#059669;line-height:1.1;${op}">+${_cfCompacto(p.entradas)}</div>` : ''}
+      ${p.entradas > 0 ? `<div style="font-size:9px;color:#1d4ed8;line-height:1.1;${op}">+${_cfCompacto(p.entradas)}</div>` : ''}
     </div>`;
   }
   return `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
       <button type="button" onclick="cfMesCalendario(-1)" class="cf-nav" ${podeAnt ? '' : 'disabled'}>‹</button>
-      <div style="font-weight:700;font-size:14px;">📅 ${meses[m - 1]} ${y}</div>
+      <div class="quadro-tit">${meses[m - 1]} ${y}</div>
       <button type="button" onclick="cfMesCalendario(1)" class="cf-nav" ${podeProx ? '' : 'disabled'}>›</button>
     </div>
     <div style="display:grid;grid-template-columns:repeat(7,1fr);gap:3px;">${cel}</div>
@@ -2451,12 +2470,11 @@ function _cfHtmlLista(d) {
   if (!comEventos.length) return `<div class="card" style="padding:16px;font-size:13px;color:#94a3b8;">${cfSoFalta ? '✅ Nada pendente neste período.' : 'Nada neste período.'}</div>`;
   let idxFat = 0;
   return comEventos.map(p => {
-    const dt = _cfData(p.data);
-    const corS = p.passado ? '#94a3b8' : (p.saldo < 0 ? '#dc2626' : (d.colchao > 0 && p.saldo < d.colchao ? '#b45309' : '#64748b'));
+    const corS = p.passado ? '#64748b' : (p.saldo < 0 ? '#dc2626' : (d.colchao > 0 && p.saldo < d.colchao ? '#b45309' : '#64748b'));
     const itens = p.eventos.map(e => {
       const t0 = _CF_TIPOS[e.tipoEv] || _CF_TIPOS.agendado;
       const t = (e.realizado && e.tipoEv === 'agendado') ? { ic: e.valor >= 0 ? '💰' : '💸', rot: '' } : t0;
-      const cor = e.valor >= 0 ? '#059669' : '#dc2626';
+      const cor = e.valor >= 0 ? '#1d4ed8' : '#dc2626';
       const rotulo = e.realizado ? '✓ realizado' : (e.vencida ? `⚠️ venceu em ${_cfBR(e.vencOriginal)}` : t.rot);
       const sub = [rotulo, e.sub, e.terceiros ? '🤝 terceiros' : ''].filter(Boolean).join(' • ');
       let clique = '', extra = '';
@@ -2474,27 +2492,25 @@ function _cfHtmlLista(d) {
       } else if (e.id) {
         clique = `onclick="editarLancamento('${e.id}')"`;
       }
-      return `<div style="padding:10px 14px;border-bottom:1px solid #f1f5f9;${clique ? 'cursor:pointer;' : ''}${e.realizado ? 'background:#fcfcfd;' : ''}" ${clique}>
+      return `<div style="padding:10px 16px;border-bottom:1px solid #f1f5f9;${clique ? 'cursor:pointer;' : ''}${e.realizado ? 'background:#fcfcfd;' : ''}" ${clique}>
         <div style="display:flex;align-items:center;gap:10px;${e.realizado ? 'opacity:.8;' : ''}">
-          <div style="font-size:20px;">${t.ic}</div>
+          <div class="ico">${t.ic}</div>
           <div style="flex:1;min-width:0;">
             <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_cfEsc(e.nome)}${e.itens ? ' <span style="font-size:11px;color:#94a3b8;">▾</span>' : ''}</div>
             <div style="font-size:11px;color:${e.realizado ? '#059669' : '#94a3b8'};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_cfEsc(sub)}</div>
           </div>
           <div style="text-align:right;white-space:nowrap;">
             <div style="font-size:14px;font-weight:700;color:${cor};">${e.valor >= 0 ? '+' : '−'} ${R$(Math.abs(e.valor))}</div>
-            <div style="font-size:10px;color:#94a3b8;">saldo ${R$(e.saldoApos)}</div>
+            <div style="font-size:10px;color:#94a3b8;">saldo ${_comSinal(e.saldoApos)}</div>
           </div>
         </div>${extra}
       </div>`;
     }).join('');
-    return `<div id="cf-dia-${p.data}" style="scroll-margin-top:120px;">
-      <div style="display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:600;margin:14px 2px 6px;color:${cfDiaSel === p.data ? '#4f46e5' : '#94a3b8'};">
-        <span>${_DIAS_SEM[dt.getDay()].toUpperCase()}, ${_cfBR(p.data)}${p.data === d.hoje ? ' · HOJE' : ''}</span>
-        <span style="color:${corS};">saldo ${R$(p.saldo)}</span>
-      </div>
-      <div class="card" style="${cfDiaSel === p.data ? 'box-shadow:0 0 0 2px #4f46e5;' : ''}">${itens}</div>
-    </div>`;
+    return `<div id="cf-dia-${p.data}" class="card quadro" style="scroll-margin-top:200px;${cfDiaSel === p.data ? 'box-shadow:0 0 0 2px #4f46e5;' : ''}">
+      <div class="dia-cab" style="${cfDiaSel === p.data ? 'color:#4338ca;' : ''}">
+        <span>${_diaExtenso(p.data)}${p.data === d.hoje ? ' · hoje' : ''}</span>
+        <span class="tnum" style="color:${corS};">Saldo ${_comSinal(p.saldo)}</span>
+      </div>${itens}</div>`;
   }).join('');
 }
 
@@ -2625,10 +2641,10 @@ async function _cfRenderSugestoes() {
   const nomeCat = id => { const c = categorias.find(x => x.id === id); if (!c) return ''; const p = c.parent_id ? categorias.find(x => x.id === c.parent_id) : null; return (p ? p.nome + ' › ' : '') + c.nome; };
   const origem = s => s.cartao_id ? (cartoes.find(c => c.id === s.cartao_id)?.nome || 'cartão') : (contas.find(c => c.id === s.conta_id)?.nome || '');
   box.innerHTML = `
-    <div class="card" style="padding:14px 14px 6px;margin-bottom:12px;border-left:4px solid #f59e0b;">
-      <div style="font-size:13px;font-weight:700;color:#92400e;margin-bottom:2px;">💡 Contas que se repetem e não estão cadastradas</div>
+    <div class="card quadro" style="padding:14px 16px 6px;">
+      <div class="quadro-tit" style="margin-bottom:2px;">💡 Contas que se repetem e não estão cadastradas</div>
       <div style="font-size:12px;color:#64748b;margin-bottom:8px;">Encontradas nos últimos meses. <b>Manter</b> transforma em recorrência: passa a entrar sozinha na previsão e no orçamento.</div>
-      ${lista.map((s, i) => `
+      ${lista.map((s, i) => `${i === 3 ? `<details><summary style="border-top:1px solid #f1f5f9;padding:10px 0;font-size:13px;color:#4f46e5;cursor:pointer;">Ver mais ${lista.length - 3}</summary>` : ''}
       <div style="border-top:1px solid #f1f5f9;padding:10px 0;" id="cf-sug-${i}">
         <div style="display:flex;align-items:center;gap:8px;">
           <div style="flex:1;min-width:0;">
@@ -2636,7 +2652,7 @@ async function _cfRenderSugestoes() {
             <div style="font-size:11px;color:#94a3b8;">${s.tipo === 'receita' ? 'entrada' : 'saída'} • todo dia ${s.dia}${origem(s) ? ' • ' + _cfEsc(origem(s)) : ''}${nomeCat(s.categoria_id) ? ' • ' + _cfEsc(nomeCat(s.categoria_id)) : ''}</div>
             <div style="font-size:11px;color:#94a3b8;">apareceu em ${s.meses.map(ym => _MESES_ABREV[Number(ym.slice(5)) - 1]).join(', ')}${s.variacao > 0.05 ? ' • valor varia' : ''}</div>
           </div>
-          <div style="font-weight:700;font-size:14px;color:${s.tipo === 'receita' ? '#059669' : '#dc2626'};white-space:nowrap;">${s.variacao > 0.05 ? '~ ' : ''}${R$(s.valor)}</div>
+          <div style="font-weight:700;font-size:14px;color:${s.tipo === 'receita' ? '#1d4ed8' : '#dc2626'};white-space:nowrap;">${s.variacao > 0.05 ? '~ ' : ''}${R$(s.valor)}</div>
         </div>
         <div style="display:flex;gap:8px;margin-top:8px;" id="cf-sug-bt-${i}">
           <button type="button" class="btn-primary" style="width:auto;padding:6px 14px;font-size:13px;" onclick="cfAbrirManter(${i})">Manter</button>
@@ -2654,7 +2670,7 @@ async function _cfRenderSugestoes() {
             <button type="button" class="btn-secondary btn-sm" onclick="cfAbrirManter(${i}, false)">Voltar</button>
           </div>
         </div>
-      </div>`).join('')}
+      </div>`).join('')}${lista.length > 3 ? '</details>' : ''}
     </div>`;
 }
 
@@ -3945,56 +3961,77 @@ function togglePendencia(id) {
   });
 }
 
-// Quadro do topo do Início: o que entra, o que sai e o que sobra no mês da tela.
-// f = situação da conta principal (calcularFluxoMes), a mesma do Relatório.
-function _htmlQuadroMes({ receitas, despesas, orcRec, orcDesp, f }) {
-  const saldo = receitas - despesas;
-  const escala = Math.max(receitas, despesas, orcRec, orcDesp) || 1;   // as duas barras na mesma escala
-  const larg = v => (Math.max(0, v) / escala * 100).toFixed(2) + '%';
-  const bloco = (id, rot, real, orc, cor, corClara, fundo, sinal, nota) => `
-    <div style="padding:16px 16px 14px;cursor:pointer;${sinal ? 'border-top:1px solid #f1f5f9;' : ''}" onclick="navegarPara('orcamento')">
+// Barra do orçado: o realizado cheio, o que passou do orçado em tom escuro e o que ainda cabe em tom claro
+function _htmlBarraOrcado({ real, orc, escala, cor, corClara = '#e2e8f0', corAcima = '#7f1d1d', fundo = '#f1f5f9', rot, fina }) {
+  const larg = v => (Math.max(0, v) / (escala || Math.max(real, orc) || 1) * 100).toFixed(2) + '%';
+  return `<div role="img" aria-label="${rot}: ${R$(real)} lançado, ${R$(orc)} orçado" class="barra${fina ? ' barra-fina' : ''}" style="background:${fundo};">
+        <span style="width:${larg(orc > 0 ? Math.min(real, orc) : real)};background:${cor};"></span>
+        ${orc > 0 && real > orc + 0.004 ? `<span title="Acima do orçado" style="width:${larg(real - orc)};min-width:3px;background:${corAcima};"></span>` : ''}
+        ${orc > real + 0.004 ? `<span title="Ainda no orçado" style="width:${larg(orc - real)};background:${corClara};"></span>` : ''}
+      </div>`;
+}
+// Parte branca do quadro: rótulo, valor, barra e o orçado
+function _htmlBlocoOrcado({ id, rot, real, orc, saida, escala, passado, clique, pct }) {
+  const [falta, passou] = saida ? [passado ? 'sobraram' : 'ainda cabem', 'acima'] : [passado ? 'faltaram' : 'faltam', 'a mais'];
+  const nota = Math.abs(real - orc) <= 0.004 ? 'no valor orçado' : real < orc ? `${falta} ${R$(orc - real)}` : `<b style="color:#1e293b;">${R$(real - orc)} ${passou}</b>`;
+  return `
+    <div style="padding:16px 16px 14px;${clique ? 'cursor:pointer;' : ''}${saida ? 'border-top:1px solid #f1f5f9;' : ''}" ${clique ? `onclick="${clique}"` : ''}>
       <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
         <span class="quadro-tit">${rot}</span>
-        <span id="${id}" class="tnum" style="font-size:clamp(17px,5.2vw,20px);font-weight:700;letter-spacing:-0.3px;color:${real ? cor : '#1e293b'};">${real ? sinal : ''}${R$(real)}</span>
+        <span id="${id}" class="quadro-val" style="color:${real ? (saida ? '#dc2626' : '#1d4ed8') : '#1e293b'};">${real && saida ? '− ' : ''}${R$(real)}</span>
       </div>
-      <div role="img" aria-label="${rot}: ${R$(real)} lançado, ${R$(orc)} orçado" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:${fundo};margin:10px 0 8px;">
-        <span style="width:${larg(orc > 0 ? Math.min(real, orc) : real)};background:${cor};"></span>
-        ${orc > 0 && real > orc + 0.004 ? `<span title="Acima do orçado" style="width:${larg(real - orc)};min-width:3px;background:${sinal ? '#7f1d1d' : '#0891b2'};"></span>` : ''}
-        ${orc > real + 0.004 ? `<span title="Ainda no orçado" style="width:${larg(orc - real)};background:${corClara};"></span>` : ''}
-      </div>
+      ${_htmlBarraOrcado({ real, orc, escala, rot, cor: saida ? '#dc2626' : '#1d4ed8', corClara: saida ? '#fecaca' : '#bfdbfe', corAcima: saida ? '#7f1d1d' : '#0891b2', fundo: saida ? '#fef2f2' : '#eef2ff' })}
       <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#64748b;">
-        <span>${orc > 0 ? `Orçado ${R$(orc)}` : 'Sem orçamento definido'}</span><span style="text-align:right;">${orc > 0 ? nota : ''}</span>
+        <span>${orc > 0 ? `Orçado ${R$(orc)}${pct ? ` · ${Math.round(real / orc * 100)}%` : ''}` : 'Sem orçamento definido'}</span><span style="text-align:right;">${orc > 0 ? nota : ''}</span>
       </div>
     </div>`;
-  const dif = (real, orc, falta, passou) => Math.abs(real - orc) <= 0.004 ? 'no valor orçado' : real < orc ? `${falta} ${R$(orc - real)}` : `<b style="color:#1e293b;">${R$(real - orc)} ${passou}</b>`;
+}
+const _corNoRoxo = v => v < 0 ? '#fecaca' : 'white';   // valor negativo sobre o fundo roxo
+const _comSinal = v => (v < 0 ? '− ' : '') + R$(Math.abs(v));
+
+// O que entra, o que sai e o que sobra no mês. prefixo = início dos ids; extra = html no fim da parte roxa
+function _htmlQuadroOrcado({ prefixo, receitas, despesas, orcRec, orcDesp, passado, rotulo, clique, cliqueSobra, extra = '' }) {
+  const saldo = receitas - despesas;
+  const escala = Math.max(receitas, despesas, orcRec, orcDesp) || 1;   // as duas barras na mesma escala
   const pct = receitas > 0 ? Math.round(despesas / receitas * 100) : null;
-  const corSobra = v => v < 0 ? '#fecaca' : 'white';
-  const sinalV = v => (v < 0 ? '− ' : '') + R$(Math.abs(v));
   return `
-    <div class="card quadro" id="quadro-mes">
-      ${bloco('mes-entra', 'O que entra', receitas, orcRec, '#1d4ed8', '#bfdbfe', '#eef2ff', '', dif(receitas, orcRec, f?.mesPassado ? 'faltaram' : 'faltam', 'a mais'))}
-      ${bloco('mes-sai', 'O que sai', despesas, orcDesp, '#dc2626', '#fecaca', '#fef2f2', '− ', dif(despesas, orcDesp, f?.mesPassado ? 'sobraram' : 'ainda cabem', 'acima'))}
+    <div class="card quadro" id="quadro-${prefixo}">
+      ${_htmlBlocoOrcado({ id: `${prefixo}-entra`, rot: 'O que entra', real: receitas, orc: orcRec, escala, passado, clique })}
+      ${_htmlBlocoOrcado({ id: `${prefixo}-sai`, rot: 'O que sai', real: despesas, orc: orcDesp, saida: true, escala, passado, clique })}
       <div class="quadro-roxo" style="padding:18px 16px 16px;">
-        <div style="cursor:pointer;" onclick="navegarPara('relatorio');relatorioTrocarAba('evolucao')">
+        <div ${cliqueSobra ? `style="cursor:pointer;" onclick="${cliqueSobra}"` : ''}>
           <div style="font-size:14px;font-weight:600;color:#c7d2fe;">O que sobra</div>
-          <div style="font-size:13px;color:#e0e7ff;margin-top:10px;">${meses[mesAtual - 1]}, com o que já foi lançado</div>
-          <div id="mes-sobra" class="tnum" style="font-size:clamp(28px,8.6vw,38px);line-height:1.15;font-weight:700;letter-spacing:-0.8px;color:${corSobra(saldo)};">${sinalV(saldo)}</div>
-          <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">${[orcRec || orcDesp ? `Orçado ${sinalV(orcRec - orcDesp)}` : '', pct === null ? '' : `gastos são ${pct}% do que entrou`].filter(Boolean).join(' · ')}</div>
+          <div style="font-size:13px;color:#e0e7ff;margin-top:10px;">${rotulo}</div>
+          <div id="${prefixo}-sobra" class="quadro-num" style="color:${_corNoRoxo(saldo)};">${_comSinal(saldo)}</div>
+          <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">${[orcRec || orcDesp ? `Orçado ${_comSinal(orcRec - orcDesp)}` : '', pct === null ? '' : `gastos são ${pct}% do que entrou`].filter(Boolean).join(' · ')}</div>
         </div>
-        ${f ? `<div class="quadro-vidro" style="margin-top:14px;cursor:pointer;" onclick="abrirResultadoNoRelatorio('${f.conta.id}')">
+        ${extra}
+      </div>
+    </div>`;
+}
+
+// Quadro do topo do Início. f = situação da conta principal (calcularFluxoMes), a mesma do Relatório.
+function _htmlQuadroMes({ receitas, despesas, orcRec, orcDesp, f }) {
+  const extra = f ? `<div class="quadro-vidro" style="margin-top:14px;cursor:pointer;" onclick="abrirResultadoNoRelatorio('${f.conta.id}')">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
             <span style="font-size:13px;color:#e0e7ff;">${_cfEsc(f.conta.nome)}</span>${_pillSelo(f.selo)}
           </div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
-            <div><div style="font-size:12px;color:#c7d2fe;">${f.mesPassado ? 'Resultado do mês' : 'Resultado previsto'}</div>
-              <div class="tnum" style="font-size:clamp(15px,4.8vw,20px);font-weight:700;color:${corSobra(f.resultado)};">${sinalV(f.resultado)}</div></div>
-            <div><div style="font-size:12px;color:#c7d2fe;">${f.mesPassado ? 'Saldo final' : `Saldo em ${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`}</div>
-              <div class="tnum" style="font-size:clamp(15px,4.8vw,20px);font-weight:700;color:${corSobra(f.mesFuturo ? 0 : f.saldoPrevisto)};">${f.mesFuturo ? '—' : sinalV(f.saldoPrevisto)}</div></div>
+            ${_htmlValorVidro(f.mesPassado ? 'Resultado do mês' : 'Resultado previsto', _comSinal(f.resultado), _corNoRoxo(f.resultado))}
+            ${_htmlValorVidro(f.mesPassado ? 'Saldo final' : `Saldo em ${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`, f.mesFuturo ? '—' : _comSinal(f.saldoPrevisto), _corNoRoxo(f.mesFuturo ? 0 : f.saldoPrevisto))}
           </div>
           <div style="font-size:12px;color:#c7d2fe;margin-top:8px;">${f.selo.motivo}</div>
-        </div>` : ''}
-      </div>
-    </div>`;
+        </div>` : '';
+  return _htmlQuadroOrcado({ prefixo: 'mes', receitas, despesas, orcRec, orcDesp, passado: f?.mesPassado, extra,
+    rotulo: `${meses[mesAtual - 1]}, com o que já foi lançado`, clique: "navegarPara('orcamento')", cliqueSobra: "navegarPara('relatorio');relatorioTrocarAba('evolucao')" });
+}
+// Rótulo e valor dentro da caixa clara da parte roxa
+const _htmlValorVidro = (rot, val, cor = 'white') => `<div style="min-width:0;"><div style="font-size:12px;color:#c7d2fe;">${rot}</div>
+              <div class="tnum" style="font-size:clamp(15px,4.8vw,20px);font-weight:700;color:${cor};">${val}</div></div>`;
+// "Ter, 29 de dezembro"
+function _diaExtenso(iso) {
+  const d = _cfData(iso);
+  return `${d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '').replace(/^./, c => c.toUpperCase())}, ${d.getDate()} de ${meses[d.getMonth()].toLowerCase()}`;
 }
 
 // Convite para a reunião: o próximo domingo (ou hoje, se for domingo)
@@ -4265,18 +4302,18 @@ function htmlGrupoRateioLista(membros) {
   if (!membros || membros.length === 0) return '';
   const tipo = membros[0].tipo;
   const total = membros.reduce((s, m) => s + Number(m.valor), 0);
-  const corValor = tipo === 'receita' ? '#059669' : '#dc2626';
-  const prefixo = tipo === 'receita' ? '+' : '-';
+  const corValor = tipo === 'receita' ? '#1d4ed8' : '#dc2626';
+  const prefixo = tipo === 'receita' ? '+' : '−';
   const titulo = membros[0].favorecidos?.nome || membros[0].descricao || 'Rateio';
   let h = `
     <div style="padding:12px 16px;border-bottom:1px solid #f1f5f9;">
       <div style="display:flex;align-items:center;gap:12px;">
-        <div style="font-size:22px;">🧾</div>
+        <div class="ico">🧾</div>
         <div style="flex:1;min-width:0;">
           <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${titulo}</div>
-          <div style="font-size:12px;color:#94a3b8;">Rateio • ${membros.length} categorias</div>
+          <div style="font-size:12px;color:#64748b;">Rateio • ${membros.length} categorias</div>
         </div>
-        <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:700;color:${corValor};">${prefixo} ${R$(total)}</div>
+        <div style="font-size:14px;white-space:nowrap;margin-left:8px;font-variant-numeric:tabular-nums;font-weight:700;color:${corValor};">${prefixo} ${R$(total)}</div>
       </div>`;
   membros.forEach(m => {
     const icone = m.categorias?.icone || (tipo === 'receita' ? '💰' : '💸');
@@ -4416,13 +4453,15 @@ async function _renderizarLancamentosBase() {
       const liqTerceiros = terceiros.reduce((s, l) => s + (l.tipo === 'receita' ? 1 : -1) * Number(l.valor), 0);
       const totalTransf = lancamentos.filter(l => l.tipo === 'transferencia').reduce((s, l) => s + Number(l.valor), 0);
       resumoEl.style.display = 'block';
-      resumoEl.innerHTML = `<div class="card" style="padding:12px 16px;display:flex;justify-content:space-between;font-size:13px;flex-wrap:wrap;gap:6px;">
-        <span style="color:#059669;font-weight:600;">↑ ${R$(totalReceitas)}</span>
-        <span style="color:#64748b;">${lancamentos.length} lançamentos</span>
-        <span style="color:#dc2626;font-weight:600;">↓ ${R$(totalDespesas)}</span>
-        ${totalTransf > 0 ? `<span style="color:#7c3aed;font-weight:600;">🔄 ${R$(totalTransf)}</span>` : ''}
-        ${vendaBens ? `<span style="color:#1d4ed8;font-weight:600;width:100%;font-size:12px;">🏛️ Venda de bens (fora do resultado): ${vendaBens >= 0 ? '+' : '−'} ${R$(Math.abs(vendaBens))}</span>` : ''}
-        ${terceiros.length ? `<span style="color:#0369a1;font-weight:600;width:100%;font-size:12px;">🤝 Terceiros (fora do controle): ${liqTerceiros >= 0 ? '+' : '−'} ${R$(Math.abs(liqTerceiros))}</span>` : ''}
+      const lado = (rot, v, cor) => `<div><div style="font-size:12px;color:#64748b;">${rot}</div><div class="quadro-val" style="color:${v ? cor : '#1e293b'};">${R$(v)}</div></div>`;
+      const linha = (rot, v, cor) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#64748b;padding-top:6px;"><span>${rot}</span><b class="tnum" style="color:${cor};">${v}</b></div>`;
+      const comMais = v => (v >= 0 ? '+ ' : '− ') + R$(Math.abs(v));
+      resumoEl.innerHTML = `<div class="card quadro" style="padding:14px 16px;">
+        <div class="quadro-tit" style="margin-bottom:8px;">${lancamentos.length} ${lancamentos.length === 1 ? 'lançamento' : 'lançamentos'}</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:4px;">${lado('Entrou', totalReceitas, '#1d4ed8')}${lado('Saiu', totalDespesas, '#dc2626')}</div>
+        ${totalTransf > 0 ? linha('Transferências', R$(totalTransf), '#7c3aed') : ''}
+        ${vendaBens ? linha('Venda de bens (fora do resultado)', comMais(vendaBens), '#1d4ed8') : ''}
+        ${terceiros.length ? linha('Terceiros (fora do controle)', comMais(liqTerceiros), '#0369a1') : ''}
       </div>`;
     } else {
       resumoEl.style.display = 'none';
@@ -4444,8 +4483,7 @@ async function _renderizarLancamentosBase() {
   lancamentos.forEach(l => {
     if (l.data !== dataAnterior) {
       if (dataAnterior) html += '</div>';
-      const dt = new Date(l.data + 'T12:00:00');
-      html += `<div style="font-size:12px;color:#94a3b8;font-weight:600;margin:16px 0 8px;">${dt.toLocaleDateString('pt-BR',{weekday:'long',day:'2-digit',month:'long'}).toUpperCase()}</div><div class="card">`;
+      html += `<div class="card quadro"><div class="dia-cab">${_diaExtenso(l.data)}</div>`;
       dataAnterior = l.data;
     }
     // Rateio: renderiza o grupo inteiro de uma vez (cabeçalho + itens)
@@ -4458,21 +4496,21 @@ async function _renderizarLancamentosBase() {
     const isTransf = l.tipo === 'transferencia';
     const transfConta = ehTransfConta(l);
     const icone = transfConta ? '↔️' : isTransf ? '🔄' : (l.categorias?.icone || (l.tipo === 'receita' ? '💰' : '💸'));
-    const corValor = isTransf ? '#7c3aed' : (efeitoSaldo(l) >= 0 ? '#059669' : '#dc2626');
-    const prefixoValor = transfConta ? (Number(l.valor) < 0 ? '+' : '−') : isTransf ? '' : (efeitoSaldo(l) >= 0 ? '+' : '-');
+    const corValor = isTransf ? '#7c3aed' : (efeitoSaldo(l) >= 0 ? '#1d4ed8' : '#dc2626');
+    const prefixoValor = transfConta ? (Number(l.valor) < 0 ? '+' : '−') : isTransf ? '' : (efeitoSaldo(l) >= 0 ? '+' : '−');
     const subInfo = isTransf
       ? (transfConta ? `Transferência entre contas${l.contas?.nome ? ' • ' + l.contas.nome : ''}` : l.observacao === '__pgtofatura__' ? 'Pagamento de fatura' : 'Transferência / Poupança')
       : `${l.categorias?.nome || 'Sem categoria'}${l.favorecidos ? ' • ' + l.favorecidos.nome : ''}${l.cartoes ? ' • ' + l.cartoes.nome : ''}${l.total_parcelas > 1 ? ' ('+l.parcela_atual+'/'+l.total_parcelas+')' : ''}${l.recorrencia_id ? ' • 🔁' : ''}`;
     html += `
-      <div class="item-row" data-lanc-id="${isTransf ? '' : l.id}" onclick="${transfConta ? `editarTransferencia('${l.transf_grupo_id}')` : isTransf ? '' : `cliqueLancamento('${l.id}')`}" style="cursor:${isTransf && !transfConta ? 'default' : 'pointer'};padding:12px 16px;${isTransf ? 'background:#faf5ff;' : ''}">
+      <div class="item-row" data-lanc-id="${isTransf ? '' : l.id}" onclick="${transfConta ? `editarTransferencia('${l.transf_grupo_id}')` : isTransf ? '' : `cliqueLancamento('${l.id}')`}" style="cursor:${isTransf && !transfConta ? 'default' : 'pointer'};padding:12px 16px;">
         <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
-          <div style="font-size:22px;">${icone}</div>
+          <div class="ico">${icone}</div>
           <div style="flex:1;min-width:0;">
             <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.descricao}</div>
-            <div style="font-size:12px;color:#94a3b8;">${subInfo}</div>
+            <div style="font-size:12px;color:#64748b;">${subInfo}</div>
           </div>
         </div>
-        <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:600;color:${corValor};">
+        <div style="font-size:14px;white-space:nowrap;margin-left:8px;font-variant-numeric:tabular-nums;font-weight:600;color:${corValor};">
           ${prefixoValor} ${R$(Math.abs(Number(l.valor)))}
         </div>
       </div>`;
@@ -4497,7 +4535,7 @@ function alternarSelecaoLanc(ligar) {
   const on = typeof ligar === 'boolean' ? ligar : !_selLanc;
   _selLanc = on ? new Set() : null;
   const btn = document.getElementById('btn-selecionar');
-  if (btn) btn.textContent = on ? '✕ Sair da seleção' : '☑ Selecionar';
+  if (btn) btn.textContent = on ? '✕ Sair' : 'Selecionar';
   _pintarSelecaoLanc();
 }
 
@@ -7022,21 +7060,22 @@ async function _orcRenderFixos() {
     </div>`;
   };
   const html = `
-    <div class="card" id="orc-fixos" style="padding:14px 14px 6px;margin-bottom:14px;border-left:4px solid ${pend ? '#6366f1' : '#10b981'};">
+    <div class="card quadro" id="orc-fixos" style="padding:14px 16px 6px;">
       <details ${pend ? 'open' : ''}>
         <summary style="cursor:pointer;list-style:none;">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <span style="font-size:14px;font-weight:700;color:#374151;">📌 Contas fixas de ${meses[mesAtual - 1]}</span>
+            <span class="quadro-tit">📌 Contas fixas de ${meses[mesAtual - 1].toLowerCase()}</span>
             <span style="font-size:12px;font-weight:600;color:${pend ? '#4338ca' : '#059669'};">${pend ? `${pend} a revisar ▾` : 'tudo coberto ✓'}</span>
           </div>
-          <div style="font-size:12px;color:#64748b;margin:4px 0 8px;">Recorrências e parcelas do mês: saídas <b style="color:#dc2626;">${R$(totD)}</b>${totR ? ` · entradas <b style="color:#059669;">${R$(totR)}</b>` : ''}</div>
+          <div style="font-size:12px;color:#64748b;margin:4px 0 8px;">Recorrências e parcelas do mês: saídas <b style="color:#dc2626;">${R$(totD)}</b>${totR ? ` · entradas <b style="color:#1d4ed8;">${R$(totR)}</b>` : ''}</div>
         </summary>
         ${analise.map(linha).join('')}
         ${faltam > 1 ? `<div style="padding:8px 0;"><button type="button" class="btn-secondary btn-sm" onclick="orcIncluirTodosFixos()">+ Incluir as ${faltam} sem orçamento</button></div>` : ''}
       </details>
     </div>`;
   document.getElementById('orc-fixos')?.remove();
-  el.insertAdjacentHTML('afterbegin', html);
+  const quadro = document.getElementById('quadro-orc');   // vem logo depois do resumo do mês
+  if (quadro) quadro.insertAdjacentHTML('afterend', html); else el.insertAdjacentHTML('afterbegin', html);
 }
 
 async function _orcGravarFixos(baldes) {
@@ -7075,8 +7114,8 @@ function orcTrocarVisao(v) {
   renderizarOrcamento();
 }
 function _orcHtmlAbas() {
-  const b = (v, rot) => `<button type="button" onclick="orcTrocarVisao('${v}')" style="flex:1;padding:8px 0;border:none;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;background:${orcVisao === v ? 'white' : 'transparent'};color:${orcVisao === v ? '#4338ca' : '#64748b'};${orcVisao === v ? 'box-shadow:0 1px 3px rgba(0,0,0,.12);' : ''}">${rot}</button>`;
-  return `<div style="display:flex;gap:4px;background:#f1f5f9;border-radius:10px;padding:4px;margin-bottom:14px;">${b('mensal', '📅 Mensal')}${b('anual', '🗓️ Anual')}</div>`;
+  const b = (v, rot) => `<button type="button" onclick="orcTrocarVisao('${v}')" class="${orcVisao === v ? 'active' : ''}">${rot}</button>`;
+  return `<div class="segm" style="grid-template-columns:1fr 1fr;">${b('mensal', 'Mensal')}${b('anual', 'Anual')}</div>`;
 }
 
 // Número curto para a célula: centavos só quando existem e o valor é pequeno
@@ -7670,13 +7709,14 @@ function _orcADesenhar() {
   const cabResumo = resumoOculto ? '' : _orcAHtmlResumo(totaisTipo, planCel, realCel, mesHoje);
 
   const chip = (on, rot, onclick) => `<button type="button" onclick="${onclick}" style="padding:5px 11px;border-radius:999px;font-size:12px;font-weight:600;cursor:pointer;border:1.5px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};color:${on ? '#4338ca' : '#64748b'};">${rot}</button>`;
+  const linkGrade = (onclick, rot) => `<button type="button" onclick="${onclick}" style="background:none;border:none;padding:2px 0;color:#4f46e5;font-size:13px;font-weight:600;cursor:pointer;">${rot}</button>`;
   const vazio = !Object.keys(plan).length;
   const contasUsadas = [...new Set([principalId, ...Object.values(planConta).flatMap(a => a.filter(Boolean))])]
     .filter(id => contas.some(c => c.id === id));
   window._orcAPaisIds = _orcAPais;
   el.innerHTML = `
     <style>
-      .orcA-wrap { overflow:auto; max-height:70vh; border:1px solid #e2e8f0; border-radius:12px; background:white; }
+      .orcA-wrap { overflow:auto; max-height:70vh; border:1px solid #e2e8f0; border-radius:16px; background:white; }
       .orcA { border-collapse:separate; border-spacing:0; font-size:12px; min-width:100%; }
       .orcA th, .orcA td { padding:7px 8px; text-align:right; white-space:nowrap; border-bottom:1px solid #f1f5f9; min-width:62px; }
       .orcA thead { position:sticky; top:0; z-index:3; }
@@ -7732,38 +7772,44 @@ function _orcADesenhar() {
       .orcA.orcA-cmp tbody tr.orcA-cat td { border-top:2px solid #94a3b8; }
       .orcA.orcA-cmp tbody tr.orcA-bloco-despesa td { border-top:4px solid #334155; }
     </style>
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-      <div style="display:flex;align-items:center;gap:6px;">
-        <button type="button" class="cf-nav" onclick="orcAMudarAno(-1)">‹</button>
-        <div style="font-weight:800;font-size:17px;min-width:52px;text-align:center;">${ano}</div>
-        <button type="button" class="cf-nav" onclick="orcAMudarAno(1)">›</button>
+    <div class="card quadro" style="padding:14px 16px;">
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:2px;">
+          <button type="button" aria-label="Ano anterior" class="cf-nav" onclick="orcAMudarAno(-1)">‹</button>
+          <div style="font-weight:700;font-size:17px;min-width:46px;text-align:center;">${ano}</div>
+          <button type="button" aria-label="Próximo ano" class="cf-nav" onclick="orcAMudarAno(1)">›</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" onclick="orcAAbrirIncluir()" class="btn-leve" style="padding:8px 10px;">+ Categoria</button>
+          <button type="button" onclick="orcAAbrirMontar()" class="btn-cheio" style="padding:8px 10px;">Montar ${ano}</button>
+        </div>
       </div>
-      <div style="display:flex;gap:6px;flex-wrap:wrap;">
-        <button type="button" onclick="orcAAbrirMontar()" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;">✨ Montar ${ano}</button>
-        <button type="button" onclick="orcAAbrirIncluir()" style="background:#ede9fe;color:#4f46e5;border:none;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:600;cursor:pointer;">+ Categoria</button>
+      <div class="segm" style="grid-template-columns:repeat(4,1fr);background:#f1f5f9;box-shadow:none;margin-bottom:12px;">
+        ${[['plan', 'Planejado'], ['real', 'Realizado'], ['dif', 'Diferença'], ['cmp', 'Comparar']].map(([v, rot]) => `<button type="button" onclick="orcAModoSet('${v}')" class="${orcAModo === v ? 'active' : ''}" style="font-size:12px;">${rot}</button>`).join('')}
+      </div>
+      <div style="display:flex;gap:6px 14px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:12px;color:#64748b;">De quem</span>
+          ${chip(!orcAPessoa, 'Tudo', "orcAPessoaSet('')")}${chip(orcAPessoa === 'andrea', 'Andrea', "orcAPessoaSet('andrea')")}${chip(orcAPessoa === 'eduardo', 'Eduardo', "orcAPessoaSet('eduardo')")}
+          ${orcAPessoa ? `<span style="font-size:11px;color:#64748b;">${orcAPessoa === 'andrea' ? 'Categorias do fundo Andrea' : 'Tudo o que não é do fundo Andrea'} · sem a reserva de imprevistos</span>` : ''}
+        </div>
+        ${contasUsadas.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+          <span style="font-size:12px;color:#64748b;">Conta</span>
+          ${chip(!orcAConta, 'Todas', "orcAContaSet('')")}${contasUsadas.map(id => chip(orcAConta === id, nomeContaCurto(id), `orcAContaSet('${id}')`)).join('')}
+        </div>` : ''}
+      </div>
+      <div style="display:flex;gap:10px;align-items:center;margin-top:12px;">
+        <input id="orcA-busca" type="search" placeholder="🔍 Procurar categoria" value="${orcABusca.replace(/"/g, '&quot;')}" oninput="orcABuscar(this)" style="flex:1;min-width:0;max-width:320px;margin:0;padding:7px 12px;font-size:13px;border-color:${orcABusca ? '#4f46e5' : '#e2e8f0'};border-radius:10px;">
+        <label style="display:flex;align-items:center;gap:5px;margin:0;font-size:12px;color:#64748b;white-space:nowrap;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
       </div>
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
-      ${chip(orcAModo === 'plan', '📝 Planejado', "orcAModoSet('plan')")}${chip(orcAModo === 'real', '✅ Realizado', "orcAModoSet('real')")}${chip(orcAModo === 'dif', '± Diferença', "orcAModoSet('dif')")}${chip(cmp, '📊 Comparar', "orcAModoSet('cmp')")}
-      <button type="button" onclick="orcAAlternarResumo()" title="Mostra ou esconde as linhas de resumo no topo da grade" style="background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;">${resumoOculto ? '⊞ Mostrar resumo' : '⊟ Esconder resumo'}</button>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin:0 4px 10px;">
+      ${linkGrade('orcAAlternarResumo()', resumoOculto ? 'Mostrar resumo' : 'Esconder resumo')}
       ${_orcAPais.length ? (() => { const todasFechadas = _orcAPais.every(id => orcAFechadas.has(id));
-        return `<button type="button" onclick="orcAAlternarTodas(${todasFechadas ? 'false' : 'true'})" style="background:#f1f5f9;color:#334155;border:1px solid #e2e8f0;border-radius:999px;padding:5px 11px;font-size:12px;font-weight:600;cursor:pointer;">${todasFechadas ? '⊞ Mostrar subcategorias' : '⊟ Recolher subcategorias'}</button>`; })() : ''}
-      <div style="position:relative;margin-left:auto;display:flex;align-items:center;">
-        <input id="orcA-busca" type="search" placeholder="🔍 Procurar categoria" value="${orcABusca.replace(/"/g, '&quot;')}" oninput="orcABuscar(this)" style="width:190px;margin:0;padding:5px 10px;font-size:12px;border:1.5px solid ${orcABusca ? '#4f46e5' : '#e2e8f0'};border-radius:999px;">
-      </div>
-      <label style="display:flex;align-items:center;gap:4px;font-size:12px;color:#64748b;cursor:pointer;"><input type="checkbox" ${orcATodas ? 'checked' : ''} onchange="orcATodas=this.checked;_orcADesenhar()" style="width:auto;margin:0;"> todas as categorias</label>
+        return linkGrade(`orcAAlternarTodas(${todasFechadas ? 'false' : 'true'})`, todasFechadas ? 'Mostrar subcategorias' : 'Recolher subcategorias'); })() : ''}
     </div>
-    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
-      <span style="font-size:12px;color:#64748b;">👥 De quem</span>
-      ${chip(!orcAPessoa, 'Tudo', "orcAPessoaSet('')")}${chip(orcAPessoa === 'andrea', 'Andrea', "orcAPessoaSet('andrea')")}${chip(orcAPessoa === 'eduardo', 'Eduardo', "orcAPessoaSet('eduardo')")}
-      ${orcAPessoa ? `<span style="font-size:11px;color:#94a3b8;">${orcAPessoa === 'andrea' ? 'Categorias do fundo Andrea' : 'Tudo o que não é do fundo Andrea'} · sem a reserva de imprevistos</span>` : ''}
-    </div>
-    ${contasUsadas.length > 1 ? `<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;align-items:center;">
-      <span style="font-size:12px;color:#64748b;">🏦 Conta</span>
-      ${chip(!orcAConta, 'Todas', "orcAContaSet('')")}${contasUsadas.map(id => chip(orcAConta === id, nomeContaCurto(id), `orcAContaSet('${id}')`)).join('')}
-    </div>` : ''}
     ${cmp ? `<div style="display:flex;gap:12px;flex-wrap:wrap;align-items:center;font-size:12px;color:#64748b;margin:-2px 2px 10px;">Em cada mês: <span style="color:#94a3b8;">orçado</span> <span style="color:#334155;font-weight:600;">realizado</span> <span><span style="color:#059669;">+ melhor</span> / <span style="color:#dc2626;">− pior</span> que o orçado</span></div>` : ''}
-    ${vazio && orcAModo === 'plan' ? `<div class="card" style="padding:14px;margin-bottom:10px;font-size:13px;color:#475569;">Ainda não há orçamento para ${ano}. Toque em <b>✨ Montar ${ano}</b> para começar a partir de 2026 (ou em branco), ou em qualquer célula para digitar.</div>` : ''}
+    ${vazio && orcAModo === 'plan' ? `<div class="card" style="padding:14px;margin-bottom:10px;font-size:13px;color:#475569;">Ainda não há orçamento para ${ano}. Toque em <b>Montar ${ano}</b> para começar a partir de 2026 (ou em branco), ou em qualquer célula para digitar.</div>` : ''}
     <div class="orcA-wrap">
       <table class="orcA${cmp ? ' orcA-cmp' : ''}" style="--orcAcol:${_orcAColW()}px;">
         <thead><tr><th class="orcA-fixa">Categoria<span class="orcA-resize" onpointerdown="orcAIniciarResize(event)" ondblclick="orcAResetCol()" title="Arraste para ajustar a largura (toque duplo volta ao padrão)"></span></th>${Array.from({ length: 12 }, (_, i) => thMes(i + 1)).join('')}<th class="orcA-tot">Ano</th></tr>${cabResumo}</thead>
@@ -8356,8 +8402,6 @@ async function renderizarOrcamento() {
     const gruposRec = montarGruposOrcamento(orcReceita);
     let totalMetaRec = 0, totalRecebidoRec = 0;
 
-    html += `<div style="font-size:12px;font-weight:700;color:#1d4ed8;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">📈 Receitas — Metas do Mês</div>`;
-
     gruposRec.forEach(({ pai, catPaiInfo, subs }) => {
       const parentCatId = pai?.categoria_id || catPaiInfo?.id;
       const todasSubsRec = categorias.filter(c => c.parent_id === parentCatId && !holIds.has(c.id));
@@ -8383,58 +8427,44 @@ async function renderizarOrcamento() {
       totalMetaRec += metaTotal;
       totalRecebidoRec += recTotal;
 
-      const pct = metaTotal > 0 ? Math.min((recTotal / metaTotal) * 100, 100) : 0;
       const pctReal = metaTotal > 0 ? (recTotal / metaTotal) * 100 : 0;
       const catInfo = pai ? pai.categorias : catPaiInfo;
-      const editClick = pai ? `onclick="editarOrcamento('${pai.id}','${pai.categoria_id}',${pai.valor_planejado})"` : '';
       const faltando = Math.max(0, metaTotal - recTotal);
 
-      const editarPaiRec = pai
-        ? `editarOrcamento('${pai.id}','${pai.categoria_id}',${pai.valor_planejado})`
-        : `abrirModalOrcamento('${catInfo?.id}','')`;
-      html += `<div class="card" style="padding:18px;margin-bottom:14px;">
+      html += `<div class="card quadro" style="padding:14px 16px;margin-bottom:12px;">
         <div style="cursor:pointer;" onclick="alternarDetalheOrc(this,'${catInfo?.id}',true,'receita')">
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;">
-          <div style="font-weight:700;font-size:16px;">${catInfo?.icone || '📁'} ${catInfo?.nome} <span class="orc-seta" style="font-size:11px;color:#94a3b8;">▸</span></div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" title="Definir orçamento de uma subcategoria" onclick="event.stopPropagation();abrirModalOrcamento('${catInfo?.id}','')" style="background:#4f46e5;color:white;border:none;border-radius:6px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">+ Definir</button>
-            <div class="${pctReal >= 100 ? 'badge-verde' : pctReal >= 60 ? 'badge-amarelo' : 'badge-vermelho'}">${Math.round(pctReal)}%</div>
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="font-weight:600;font-size:15px;color:#1e293b;">${catInfo?.icone || '📁'} ${catInfo?.nome} <span class="orc-seta" style="font-size:11px;color:#94a3b8;">▸</span></div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" title="Definir orçamento de uma subcategoria" onclick="event.stopPropagation();abrirModalOrcamento('${catInfo?.id}','')" class="btn-leve" style="border-radius:999px;padding:2px 10px;font-size:12px;">+ Definir</button>
+              <div class="${pctReal >= 100 ? 'badge-verde' : pctReal >= 60 ? 'badge-amarelo' : 'badge-vermelho'}">${Math.round(pctReal)}%</div>
+            </div>
           </div>
-        </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;margin-bottom:12px;">
-          <div><div style="font-size:11px;color:#64748b;">Recebido</div><div style="font-weight:700;color:#1d4ed8;">${R$(recTotal)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">${pctReal >= 100 ? 'Meta batida!' : 'Faltando'}</div><div style="font-weight:700;color:${pctReal >= 100 ? '#1d4ed8' : '#f59e0b'};">${pctReal >= 100 ? '✅' : R$(faltando)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">Meta</div><div style="font-weight:700;">${R$(metaTotal)}</div></div>
-        </div>
-        <div class="progress-bar">
-          <div class="progress-fill" style="width:${pct}%;background:#3b82f6;"></div>
-        </div>
+          ${_htmlBarraOrcado({ real: recTotal, orc: metaTotal, rot: catInfo?.nome, cor: '#1d4ed8', corClara: '#bfdbfe', corAcima: '#0891b2' })}
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;color:#64748b;">
+            <span><b class="tnum" style="font-size:15px;color:#1e293b;">${R$(recTotal)}</b> de ${R$(metaTotal)}</span>
+            <span class="tnum" style="font-weight:600;color:${pctReal >= 100 ? '#1d4ed8' : '#b45309'};">${pctReal >= 100 ? 'Meta batida ✓' : 'Faltam ' + R$(faltando)}</span>
+          </div>
         </div>`;
 
       if (subsUnificadasRec.length > 0) {
-        html += `<div style="margin-top:12px;border-top:1px solid #f1f5f9;padding-top:10px;display:flex;flex-direction:column;gap:8px;">`;
+        html += `<div style="margin-top:10px;">`;
         subsUnificadasRec.forEach(s => {
           const recS = receitasPorCat[s.categoria_id] || 0;
-          const pctS = s.valor_planejado > 0 ? Math.min((recS / s.valor_planejado) * 100, 100) : 0;
           const pctSReal = s.valor_planejado > 0 ? (recS / s.valor_planejado) * 100 : 0;
           const editarSubRec = s.id
             ? `editarOrcamento('${s.id}','${s.categoria_id}',${s.valor_planejado},'${s.categorias?.parent_id}')`
             : `abrirModalOrcamento('${s.categoria_id}','')`;
           html += `
-            <div style="cursor:pointer;padding:10px 12px;background:#f0fdf4;border-radius:8px;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'receita')">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
-                <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? (pctSReal>=100?'#1d4ed8':pctSReal>=60?'#f59e0b':'#dc2626') : '#94a3b8'};">
-                  ${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}
-                </div>
+            <div style="cursor:pointer;padding:9px 0;border-top:1px solid #f1f5f9;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'receita')">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="font-size:13px;color:#475569;">${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
+                <div style="font-size:12px;font-weight:600;white-space:nowrap;color:${s.valor_planejado > 0 ? (pctSReal>=100?'#1d4ed8':pctSReal>=60?'#b45309':'#dc2626') : '#94a3b8'};">${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}</div>
               </div>
-              ${s.valor_planejado > 0 ? `
-              <div class="progress-bar" style="height:5px;margin-bottom:5px;">
-                <div class="progress-fill" style="width:${pctS}%;background:#3b82f6;"></div>
-              </div>` : ''}
-              <div style="display:flex;justify-content:space-between;font-size:12px;color:#94a3b8;">
-                <span style="color:#1d4ed8;font-weight:600;">${R$(recS)}</span>
-                <span onclick="event.stopPropagation();${editarSubRec}" title="Editar orçamento" style="cursor:pointer;text-decoration:underline dotted;">${s.valor_planejado > 0 ? R$(s.valor_planejado) + ' ✏️' : '+ definir orçamento'}</span>
+              ${s.valor_planejado > 0 ? _htmlBarraOrcado({ real: recS, orc: Number(s.valor_planejado), rot: s.categorias?.nome, cor: '#1d4ed8', corClara: '#bfdbfe', corAcima: '#0891b2', fina: true }) : ''}
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#64748b;">
+                <span class="tnum" style="font-weight:600;color:#1e293b;">${R$(recS)}</span>
+                <span onclick="event.stopPropagation();${editarSubRec}" title="Editar orçamento" style="cursor:pointer;text-decoration:underline dotted;">${s.valor_planejado > 0 ? 'de ' + R$(s.valor_planejado) + ' ✏️' : '+ definir orçamento'}</span>
               </div>
             </div>`;
         });
@@ -8443,28 +8473,13 @@ async function renderizarOrcamento() {
       html += `</div>`;
     });
 
-    // Resumo receitas
-    const pctRecTotal = totalMetaRec > 0 ? (totalRecebidoRec / totalMetaRec) * 100 : 0;
-    html = `<div class="card" style="padding:16px;margin-bottom:16px;border-left:4px solid #3b82f6;">
-      <div style="font-size:13px;color:#1d4ed8;margin-bottom:8px;font-weight:600;">📈 Total de Receitas</div>
-      <div class="progress-bar" style="margin-bottom:8px;">
-        <div class="progress-fill" style="width:${Math.min(pctRecTotal,100)}%;background:#3b82f6;"></div>
-      </div>
-      <div style="display:flex;justify-content:space-between;font-size:13px;">
-        <span>Recebido: <strong style="color:#1d4ed8;">${R$(totalRecebidoRec)}</strong></span>
-        <span>Meta: <strong>${R$(totalMetaRec)}</strong></span>
-      </div>
-    </div>` + html;
+    html = _orcTituloSecao('Receitas por categoria', totalRecebidoRec, totalMetaRec) + html;
   }
 
   // ── SEÇÃO DESPESAS ─────────────────────────────────────────
   if (orcDespesa.length > 0) {
     const gruposDesp = montarGruposOrcamento(orcDespesa);
     let totalPlanejado = 0, totalGasto = 0;
-
-    if (orcReceita.length > 0) {
-      html += `<div style="font-size:12px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;margin-top:8px;">📉 Despesas — Controle do Mês</div>`;
-    }
 
     let htmlDesp = '';
     gruposDesp.forEach(({ pai, catPaiInfo, subs }) => {
@@ -8498,64 +8513,49 @@ async function renderizarOrcamento() {
       totalGasto += gastoTotal;
       const gastoAval = gastoTotal;
 
-      const pct = planejadoTotal > 0 ? Math.min((gastoAval / planejadoTotal) * 100, 100) : 0;
       const pctReal = planejadoTotal > 0 ? (gastoAval / planejadoTotal) * 100 : 0;
       const cor = progressCor(pctReal);
       const catInfo = pai ? pai.categorias : catPaiInfo;
-      const nomeExibido = `${catInfo?.icone || '📁'} ${catInfo?.nome}`;
       const badgeClass = pctReal > 100 ? 'badge-vermelho' : pctReal >= 80 ? 'badge-amarelo' : 'badge-verde';
 
-      const editarPai = pai
-        ? `editarOrcamento('${pai.id}','${pai.categoria_id}',${pai.valor_planejado})`
-        : `abrirModalOrcamento('${parentCatId}','')`;
-      htmlDesp += `<div class="card" style="padding:16px;margin-bottom:12px;">`;
-      htmlDesp += `<div style="cursor:pointer;" onclick="alternarDetalheOrc(this,'${parentCatId}',true,'despesa')">`;
-      htmlDesp += `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;">
-          <div style="font-weight:700;font-size:15px;">${nomeExibido} <span class="orc-seta" style="font-size:11px;color:#94a3b8;">▸</span></div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button type="button" title="Definir orçamento de uma subcategoria" onclick="event.stopPropagation();abrirModalOrcamento('${parentCatId}','')" style="background:#4f46e5;color:white;border:none;border-radius:6px;padding:3px 9px;font-size:12px;font-weight:600;cursor:pointer;">+ Definir</button>
-            <div class="${badgeClass}">${Math.round(pctReal)}%</div>
+      const resta = _saldoOrcamento(planejadoTotal, gastoTotal);
+      htmlDesp += `<div class="card quadro" style="padding:14px 16px;margin-bottom:12px;">
+        <div style="cursor:pointer;" onclick="alternarDetalheOrc(this,'${parentCatId}',true,'despesa')">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+            <div style="font-weight:600;font-size:15px;color:#1e293b;">${catInfo?.icone || '📁'} ${catInfo?.nome} <span class="orc-seta" style="font-size:11px;color:#94a3b8;">▸</span></div>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <button type="button" title="Definir orçamento de uma subcategoria" onclick="event.stopPropagation();abrirModalOrcamento('${parentCatId}','')" class="btn-leve" style="border-radius:999px;padding:2px 10px;font-size:12px;">+ Definir</button>
+              <div class="${badgeClass}">${Math.round(pctReal)}%</div>
+            </div>
           </div>
-        </div>
-        <div class="progress-bar" style="margin-bottom:8px;">
-          <div class="progress-fill" style="width:${pct}%;background:${cor};"></div>
-        </div>
-        ${(() => { const sd = _saldoOrcamento(planejadoTotal, gastoTotal); return `
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;margin-bottom:${subsUnificadas.length > 0 ? '12px' : '0'};">
-          <div><div style="font-size:11px;color:#64748b;">Gasto</div><div style="font-weight:700;font-size:14px;color:${cor};">${R$(gastoTotal)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">${planejadoTotal > 0 ? sd.rotulo : 'Disponível'}</div><div style="font-weight:700;font-size:14px;color:${planejadoTotal > 0 ? sd.cor : '#94a3b8'};">${planejadoTotal > 0 ? R$(sd.valor) : '—'}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">Planejado</div><div style="font-weight:700;font-size:14px;">${R$(planejadoTotal)}</div></div>
-        </div>`; })()}
-      </div>`;
+          ${_htmlBarraOrcado({ real: gastoTotal, orc: planejadoTotal, rot: catInfo?.nome, cor: cor })}
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:12px;color:#64748b;">
+            <span><b class="tnum" style="font-size:15px;color:#1e293b;">${R$(gastoTotal)}</b> de ${R$(planejadoTotal)}</span>
+            <span class="tnum" style="font-weight:600;color:${planejadoTotal > 0 ? resta.cor : '#94a3b8'};">${planejadoTotal > 0 ? `${resta.rotulo} ${R$(resta.valor)}` : 'Sem orçamento'}</span>
+          </div>
+        </div>`;
 
       if (subsUnificadas.length > 0) {
-        htmlDesp += `<div style="border-top:1px solid #f1f5f9;padding-top:10px;display:flex;flex-direction:column;gap:8px;">`;
+        htmlDesp += `<div style="margin-top:10px;">`;
         subsUnificadas.forEach(s => {
           const gastoS = gastosPorCat[s.categoria_id] || 0;
-          const pctS = s.valor_planejado > 0 ? Math.min((gastoS / s.valor_planejado) * 100, 100) : 0;
           const pctSReal = s.valor_planejado > 0 ? (gastoS / s.valor_planejado) * 100 : 0;
           const corS = progressCor(pctSReal);
           const editarSub = s.id
             ? `editarOrcamento('${s.id}','${s.categoria_id}',${s.valor_planejado},'${s.categorias?.parent_id}')`
             : `abrirModalOrcamento('${s.categoria_id}','')`;
           htmlDesp += `
-            <div style="cursor:pointer;padding:10px 12px;background:#f8fafc;border-radius:8px;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'despesa')">
-              <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;">
-                <div style="font-size:13px;color:#475569;">↳ ${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
-                <div style="font-size:11px;font-weight:600;color:${s.valor_planejado > 0 ? corS : '#94a3b8'};">
-                  ${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}
-                </div>
+            <div style="cursor:pointer;padding:9px 0;border-top:1px solid #f1f5f9;" onclick="alternarDetalheOrc(this,'${s.categoria_id}',false,'despesa')">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                <div style="font-size:13px;color:#475569;">${s.categorias?.icone || '📁'} ${s.categorias?.nome}${_tagContaOrc(s)} <span class="orc-seta" style="font-size:10px;color:#94a3b8;">▸</span></div>
+                <div style="font-size:12px;font-weight:600;white-space:nowrap;color:${s.valor_planejado > 0 ? corS : '#94a3b8'};">${s.valor_planejado > 0 ? Math.round(pctSReal) + '%' : 'sem orçamento'}</div>
               </div>
-              ${s.valor_planejado > 0 ? `
-              <div class="progress-bar" style="height:5px;margin-bottom:5px;">
-                <div class="progress-fill" style="width:${pctS}%;background:${corS};"></div>
-              </div>` : ''}
-              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#94a3b8;">
-                <span style="color:${gastoS > 0 ? corS : '#94a3b8'};font-weight:600;">${R$(gastoS)}</span>
+              ${s.valor_planejado > 0 ? _htmlBarraOrcado({ real: gastoS, orc: Number(s.valor_planejado), rot: s.categorias?.nome, cor: corS, fina: true }) : ''}
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:12px;color:#64748b;">
+                <span class="tnum" style="font-weight:600;color:#1e293b;">${R$(gastoS)}</span>
                 ${s.valor_planejado > 0 ? (() => { const sd = _saldoOrcamento(s.valor_planejado, gastoS);
-                  return `<span style="color:${sd.cor};font-weight:600;">${sd.rotulo === 'Excedeu' ? 'excedeu' : 'resta'} ${R$(sd.valor)}</span>`; })() : ''}
-                <span onclick="event.stopPropagation();${editarSub}" title="Editar orçamento" style="cursor:pointer;text-decoration:underline dotted;">${s.valor_planejado > 0 ? R$(s.valor_planejado) + ' ✏️' : '+ definir orçamento'}</span>
+                  return `<span class="tnum" style="color:${sd.cor};font-weight:600;">${sd.rotulo === 'Excedeu' ? 'excedeu' : 'resta'} ${R$(sd.valor)}</span>`; })() : ''}
+                <span onclick="event.stopPropagation();${editarSub}" title="Editar orçamento" style="cursor:pointer;text-decoration:underline dotted;">${s.valor_planejado > 0 ? 'de ' + R$(s.valor_planejado) + ' ✏️' : '+ definir orçamento'}</span>
               </div>
             </div>`;
         });
@@ -8564,19 +8564,8 @@ async function renderizarOrcamento() {
       htmlDesp += `</div>`;
     });
 
-    const pctTotal = totalPlanejado > 0 ? (totalGasto / totalPlanejado) * 100 : 0;
-    html += `<div class="card" style="padding:16px;margin-bottom:16px;border-left:4px solid #dc2626;">
-      <div style="font-size:13px;color:#dc2626;margin-bottom:8px;font-weight:600;">📉 Total de Despesas</div>
-      <div class="progress-bar" style="margin-bottom:8px;">
-        <div class="progress-fill" style="width:${Math.min(pctTotal,100)}%;background:${progressCor(pctTotal)};"></div>
-      </div>
-      ${(() => { const sd = _saldoOrcamento(totalPlanejado, totalGasto); return `
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;text-align:center;font-size:13px;">
-        <div><div style="font-size:11px;color:#64748b;">Gasto</div><strong style="color:${progressCor(pctTotal)}">${R$(totalGasto)}</strong></div>
-        <div><div style="font-size:11px;color:#64748b;">${sd.rotulo}</div><strong style="color:${sd.cor}">${R$(sd.valor)}</strong></div>
-        <div><div style="font-size:11px;color:#64748b;">Planejado</div><strong>${R$(totalPlanejado)}</strong></div>
-      </div>`; })()}
-    </div>` + htmlDesp;
+    const saldoDesp = _saldoOrcamento(totalPlanejado, totalGasto);
+    html += _orcTituloSecao('Despesas por categoria', totalGasto, totalPlanejado, `${saldoDesp.rotulo} ${R$(saldoDesp.valor)}${imprevistosMes.length ? ', sem os imprevistos' : ''}`) + htmlDesp;
   }
 
   // ── CARD RESUMO GERAL ─────────────────────────────────────
@@ -8584,49 +8573,25 @@ async function renderizarOrcamento() {
   const totalPlanDespGeral  = (orcDespesa || []).reduce((s, o) => s + Number(o.valor_planejado), 0);
   const totalRealRecGeral   = (lancRec  || []).reduce((s, l) => foraDoMes(l) ? s : s + Number(l.valor), 0);
   const totalRealDespGeral  = (lancDesp || []).reduce((s, l) => foraDoMes(l) ? s : s + Number(l.valor), 0);
-  const saldoOrcado   = totalMetaRecGeral  - totalPlanDespGeral;
-  const saldoRealizado = totalRealRecGeral - totalRealDespGeral;
-
-  // helper de badge inline para o resumo
-  const badgeRec  = totalRealRecGeral  >= totalMetaRecGeral  ? '✅' : '';
-  const badgeDesp = totalRealDespGeral >  totalPlanDespGeral  ? '🔴' : totalRealDespGeral >= totalPlanDespGeral * 0.8 ? '⚠️' : '';
-
-  const resumoCard = `<div class="card" style="padding:16px;margin-bottom:16px;">
-    <div style="font-size:13px;color:#64748b;font-weight:600;margin-bottom:14px;">💡 Resumo — ${meses[mesAtual-1]} ${anoAtual}</div>
-
-    <!-- cabeçalhos -->
-    <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:6px;align-items:center;margin-bottom:6px;">
-      <div></div>
-      <div style="text-align:center;font-size:11px;font-weight:700;color:#64748b;">📈 Receitas</div>
-      <div style="text-align:center;font-size:11px;font-weight:700;color:#64748b;">📉 Despesas</div>
-      <div style="text-align:center;font-size:11px;font-weight:700;color:#64748b;">💰 Saldo</div>
-    </div>
-
-    <!-- linha orçado -->
-    <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid #f1f5f9;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:500;">Orçado</div>
-      <div style="text-align:center;font-weight:600;font-size:14px;color:#1d4ed8;">${R$(totalMetaRecGeral)}</div>
-      <div style="text-align:center;font-weight:600;font-size:14px;color:#dc2626;">${R$(totalPlanDespGeral)}</div>
-      <div style="text-align:center;font-weight:600;font-size:14px;color:${saldoOrcado >= 0 ? '#1d4ed8' : '#dc2626'};">${R$(saldoOrcado)}</div>
-    </div>
-
-    <!-- linha realizado -->
-    <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:6px;align-items:center;padding:8px 0;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:500;">Realizado</div>
-      <div style="text-align:center;font-weight:700;font-size:15px;color:#1d4ed8;">${R$(totalRealRecGeral)} ${badgeRec}</div>
-      <div style="text-align:center;font-weight:700;font-size:15px;color:#dc2626;">${R$(totalRealDespGeral)} ${badgeDesp}</div>
-      <div style="text-align:center;font-weight:700;font-size:15px;color:${saldoRealizado >= 0 ? '#1d4ed8' : '#dc2626'};">${R$(saldoRealizado)}</div>
-    </div>
-  </div>`;
+  const agora = new Date();
+  const quadro = _htmlQuadroOrcado({ prefixo: 'orc', receitas: totalRealRecGeral, despesas: totalRealDespGeral, orcRec: totalMetaRecGeral, orcDesp: totalPlanDespGeral,
+    passado: anoAtual * 12 + mesAtual < agora.getFullYear() * 12 + agora.getMonth() + 1, rotulo: `${meses[mesAtual - 1]} de ${anoAtual}, com o que já foi lançado` });
 
   let htmlRes = '';
   try { htmlRes = await htmlCardImprevistos(totalMetaRecGeral - totalPlanDespGeral, imprevistosMes); } catch (e) { console.warn('Imprevistos', e); }
   let htmlSal = '';
   try { htmlSal = htmlCardSalario(calcSalarioDespesas(orcVisivel, lancRec, lancDesp)); } catch (e) { console.warn('Salário × Despesas', e); }
-  el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? resumoCard : '') + htmlRes + htmlSal + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
+  el.innerHTML = (totalMetaRecGeral > 0 || totalPlanDespGeral > 0 ? quadro : '') + htmlRes + htmlSal + html || `<div style="text-align:center;padding:40px;color:#94a3b8;">Nenhum orçamento definido.</div>`;
   if (yAntes !== null) window.scrollTo(0, yAntes);
   _orcRenderFixos().catch(e => console.warn('contas fixas', e))
     .finally(() => { if (yAntes !== null) window.scrollTo(0, yAntes); });
+}
+
+// Título de uma lista de categorias, com o total ao lado
+function _orcTituloSecao(rot, real, orc, obs = '') {
+  return `<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:20px 4px 10px;">
+    <span style="font-size:15px;font-weight:700;color:#1e293b;">${rot}</span>
+    <span style="font-size:12px;color:#64748b;text-align:right;"><b class="tnum" style="color:#1e293b;">${R$(real)}</b> de ${R$(orc)}${obs ? `<br>${obs}` : ''}</span></div>`;
 }
 
 // ============================================================
@@ -8708,8 +8673,8 @@ function htmlCardSalario(s, titulo) {
         ? `As outras rendas cobriram ${R$(cobertoOutras)}; ${R$(doSaldo)} saiu do saldo.`
         : 'As outras rendas cobriram a diferença.'}</div>`;
   }
-  return `<div class="card" style="padding:14px 16px;margin-bottom:14px;">
-    <div style="font-weight:700;font-size:15px;margin-bottom:6px;">💼 Salário × Despesas${titulo ? ' · ' + titulo : ''}</div>
+  return `<div class="card quadro" style="padding:16px;">
+    <div class="quadro-tit" style="margin-bottom:6px;">💼 Salário × Despesas${titulo ? ' · ' + titulo : ''}</div>
     <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 14px;font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">
       <div></div><div style="text-align:right;">Orçado</div><div style="text-align:right;">Realizado</div>
     </div>
@@ -9220,7 +9185,7 @@ async function alternarDetalheOrc(el, catId, incluirSubs, tipo) {
     return;
   }
   const nomeSub = id => (incluirSubs && id !== catId) ? (categorias.find(c => c.id === id)?.nome || '') : '';
-  const cor = tipo === 'receita' ? '#059669' : '#dc2626';
+  const cor = tipo === 'receita' ? '#1d4ed8' : '#dc2626';
   const total = lista.reduce((t, l) => t + Number(l.valor), 0);
   box.innerHTML = lista.map(l => {
     const origem = l.cartoes?.nome || l.contas?.nome || '';
@@ -9513,14 +9478,14 @@ async function htmlCardImprevistos(resultadoOrcado, imprevistos) {
   const btn = (txt, cor, fundo, onclick) => `<button type="button" onclick="${onclick}" style="flex:1;min-width:150px;background:${fundo};color:${cor};border:none;border-radius:10px;padding:9px 10px;font-size:13px;font-weight:600;cursor:pointer;">${txt}</button>`;
   const linha = (rot, val, cor, forte) => `<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0;${forte ? 'font-weight:700;border-top:1px solid #e2e8f0;margin-top:3px;padding-top:6px;' : ''}"><span style="color:#475569;">${rot}</span><span style="color:${cor};white-space:nowrap;">${val}</span></div>`;
   return `
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #059669;">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
-        <div style="font-weight:700;font-size:15px;">🛟 Imprevistos · ${meses[mesAtual - 1]}</div>
+        <div class="quadro-tit">🛟 Imprevistos de ${meses[mesAtual - 1].toLowerCase()}</div>
         ${cof && saldoCof !== null ? `<div style="font-size:12px;color:#047857;font-weight:600;white-space:nowrap;">Cofrinho: ${R$(saldoCof)}</div>` : ''}
       </div>
-      <div style="background:#ecfdf5;border-radius:10px;padding:10px 12px;margin-bottom:10px;">
+      <div style="background:#ecfdf5;border-radius:12px;padding:12px 14px;margin:10px 0;">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-          <div style="font-size:13px;font-weight:700;color:#1e3a8a;">Reserva para imprevistos</div>
+          <div style="font-size:13px;font-weight:600;color:#065f46;">Reserva para imprevistos</div>
           <button type="button" onclick="imprevEditarPct(${anoAtual}, ${mesAtual}, ${Math.round(resultadoOrcado * 100) / 100})" style="background:white;color:#047857;border:1px solid #a7f3d0;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap;">${pct ? _imprevPctTxt(pct) + ' da sobra' : 'Definir %'} ✏️</button>
         </div>
         ${pct ? `
@@ -9662,14 +9627,10 @@ async function renderizarRelatorio() {
   document.getElementById('rel-ano-label').textContent = relAno;
 
   // Monta seletor de meses
-  const nomesMeses = ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
-  let scrollHtml = '';
-  nomesMeses.forEach((nm, i) => {
-    const m = i + 1;
-    const ativo = m === relMes ? 'style="background:#4f46e5;color:white;border-color:#4f46e5;"' : '';
-    scrollHtml += `<button onclick="relatorioSelecionarMes(${m})" style="padding:6px 14px;border-radius:20px;font-size:13px;border:1px solid #e2e8f0;cursor:pointer;background:white;color:#64748b;white-space:nowrap;${m===relMes?'background:#4f46e5;color:white;border-color:#4f46e5;':''}">${nm}</button>`;
-  });
-  document.getElementById('rel-meses-scroll').innerHTML = scrollHtml;
+  const faixa = document.getElementById('rel-meses-scroll');
+  faixa.innerHTML = _MESES_CURTOS.map((nm, i) => `<button type="button" onclick="relatorioSelecionarMes(${i + 1})" class="cf-chip${i + 1 === relMes ? ' cf-chip-on' : ''}">${nm}</button>`).join('');
+  const chipMes = faixa.children[relMes - 1];
+  faixa.scrollLeft = chipMes.offsetLeft - (faixa.clientWidth - chipMes.offsetWidth) / 2;   // o mês escolhido sempre à vista
 
   // Carrega orçamentos e lançamentos do mês/ano
   const mesStr = String(relMes).padStart(2, '0');
@@ -9796,9 +9757,9 @@ function _relEvoSvg(d) {
   d.forEach((x, i) => {
     const sel = i === relEvoSel;
     if (sel) g += `<rect x="${padL + larg * i + 1}" y="${padT}" width="${larg - 2}" height="${H - padT - padB}" fill="#eef2ff" rx="4"/>`;
-    g += barra(cx(i) - bw - gap / 2, x.rec, '#059669') + barra(cx(i) + gap / 2, x.desp, '#dc2626');
+    g += barra(cx(i) - bw - gap / 2, x.rec, '#1d4ed8') + barra(cx(i) + gap / 2, x.desp, '#dc2626');
     if (relEvoOrcado) {
-      if (x.orcRec > 0) g += `<line x1="${cx(i) - bw - gap / 2 - 2}" x2="${cx(i) - gap / 2 + 2}" y1="${y(x.orcRec)}" y2="${y(x.orcRec)}" stroke="#065f46" stroke-width="2" stroke-dasharray="3 2"/>`;
+      if (x.orcRec > 0) g += `<line x1="${cx(i) - bw - gap / 2 - 2}" x2="${cx(i) - gap / 2 + 2}" y1="${y(x.orcRec)}" y2="${y(x.orcRec)}" stroke="#1e3a8a" stroke-width="2" stroke-dasharray="3 2"/>`;
       if (x.orcDesp > 0) g += `<line x1="${cx(i) + gap / 2 - 2}" x2="${cx(i) + gap / 2 + bw + 2}" y1="${y(x.orcDesp)}" y2="${y(x.orcDesp)}" stroke="#7f1d1d" stroke-width="2" stroke-dasharray="3 2"/>`;
     }
     g += `<text x="${cx(i)}" y="${H - 9}" text-anchor="middle" font-size="17" fill="${sel ? '#4338ca' : '#64748b'}" font-weight="${sel ? 700 : 400}">${_MESES_CURTOS[x.m - 1]}${relEvoPeriodo === '12m' && x.m === 1 ? "'" + String(x.y).slice(2) : ''}</text>`;
@@ -9807,8 +9768,8 @@ function _relEvoSvg(d) {
   const pts = d.map((x, i) => (x.rec || x.desp) ? [cx(i), y(x.rec - x.desp)] : null);
   let path = '', aberto = false;
   pts.forEach(p => { if (!p) { aberto = false; return; } path += (aberto ? ' L' : ' M') + p[0] + ',' + p[1]; aberto = true; });
-  if (path) g += `<path d="${path}" fill="none" stroke="#4f46e5" stroke-width="3"/>`;
-  pts.forEach(p => { if (p) g += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#4f46e5" stroke="white" stroke-width="2"/>`; });
+  if (path) g += `<path d="${path}" fill="none" stroke="#334155" stroke-width="3"/>`;
+  pts.forEach(p => { if (p) g += `<circle cx="${p[0]}" cy="${p[1]}" r="6" fill="#334155" stroke="white" stroke-width="2"/>`; });
   // áreas de toque por mês
   d.forEach((x, i) => {
     const tip = `${meses[x.m - 1]}/${x.y} — receitas ${R$(x.rec)} · despesas ${R$(x.desp)} · saldo ${R$(x.rec - x.desp)}`;
@@ -9836,9 +9797,9 @@ function _relEvoDesenhar() {
     det = `<div class="card" style="padding:14px 16px;margin-bottom:12px;">
       <div style="font-weight:700;font-size:15px;margin-bottom:8px;">${meses[s.m - 1]} de ${s.y}</div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;text-align:center;font-size:13px;margin-bottom:10px;">
-        <div><div style="font-size:11px;color:#64748b;">Receitas</div><b style="color:#059669;">${R$(s.rec)}</b>${s.orcRec ? `<div style="font-size:10px;color:#94a3b8;">orçado ${R$(s.orcRec)}</div>` : ''}</div>
+        <div><div style="font-size:11px;color:#64748b;">Receitas</div><b style="color:#1d4ed8;">${R$(s.rec)}</b>${s.orcRec ? `<div style="font-size:10px;color:#94a3b8;">orçado ${R$(s.orcRec)}</div>` : ''}</div>
         <div><div style="font-size:11px;color:#64748b;">Despesas</div><b style="color:#dc2626;">${R$(s.desp)}</b>${s.orcDesp ? `<div style="font-size:10px;color:#94a3b8;">orçado ${R$(s.orcDesp)}</div>` : ''}</div>
-        <div><div style="font-size:11px;color:#64748b;">Saldo do mês</div><b style="color:${sd >= 0 ? '#059669' : '#dc2626'};">${R$(sd)}</b></div>
+        <div><div style="font-size:11px;color:#64748b;">Saldo do mês</div><b style="color:${sd >= 0 ? '#1d4ed8' : '#dc2626'};">${_comSinal(sd)}</b></div>
       </div>
       ${top.length ? `<div style="font-size:12px;font-weight:700;color:#374151;margin-bottom:4px;">Maiores despesas</div>
       ${top.map(t => `<div style="display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:5px 0;border-top:1px solid #f1f5f9;">
@@ -9864,9 +9825,9 @@ function _relEvoDesenhar() {
     </div>
     <div class="card" style="padding:14px 12px 10px;margin-bottom:12px;">
       <div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;color:#475569;margin:0 4px 8px;">
-        <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#059669;vertical-align:-1px;"></span> Receitas</span>
+        <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#1d4ed8;vertical-align:-1px;"></span> Receitas</span>
         <span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#dc2626;vertical-align:-1px;"></span> Despesas</span>
-        <span><span style="display:inline-block;width:14px;height:2px;background:#4f46e5;vertical-align:3px;"></span>● Saldo do mês</span>
+        <span><span style="display:inline-block;width:14px;height:2px;background:#334155;vertical-align:3px;"></span>● Saldo do mês</span>
         ${relEvoOrcado ? `<span><span style="display:inline-block;width:14px;border-top:2px dashed #475569;vertical-align:3px;"></span> Orçado</span>` : ''}
       </div>
       ${temDado ? _relEvoSvg(d) : `<div style="padding:30px;text-align:center;color:#94a3b8;font-size:13px;">Sem lançamentos neste período${relEvoConta ? ' nesta conta' : ''}.</div>`}
@@ -9944,36 +9905,41 @@ async function _renderizarRelatorioTerceiros() {
       const acum = ls.filter(l => l.data.slice(0, 7) <= am).reduce((s2, l) => s2 + sinalV(l), 0);
       if (doAm.length || hist.length) hist.push({ am, ent: soma(doAm, 'receita'), sai: soma(doAm, 'despesa'), acum });
     }
-    const corSaldo = v => v >= 0 ? '#059669' : '#dc2626';
+    const corSaldo = v => v >= 0 ? '#1d4ed8' : '#dc2626';
     const linhasHist = hist.map(x => `
       <tr><td style="padding:4px 0;color:#64748b;">${x.am.slice(5)}/${x.am.slice(2, 4)}</td>
-        <td style="text-align:right;color:#059669;">${R$(x.ent)}</td>
+        <td style="text-align:right;color:#1d4ed8;">${R$(x.ent)}</td>
         <td style="text-align:right;color:#dc2626;">${R$(x.sai)}</td>
         <td style="text-align:right;font-weight:600;color:${corSaldo(x.acum)};">${R$(x.acum)}</td></tr>`).join('');
     const listaMes = doMes.map(l => `
       <div style="display:flex;justify-content:space-between;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid #f8fafc;">
         <span style="color:#475569;">${l.data.slice(8)}/${l.data.slice(5, 7)} · ${l.descricao}<br><span style="color:#94a3b8;">${nomeCat(l.categoria_id)}</span></span>
-        <b style="white-space:nowrap;color:${l.tipo === 'receita' ? '#059669' : '#dc2626'};">${l.tipo === 'receita' ? '+' : '−'} ${R$(l.valor)}</b>
+        <b style="white-space:nowrap;color:${l.tipo === 'receita' ? '#1d4ed8' : '#dc2626'};">${l.tipo === 'receita' ? '+' : '−'} ${R$(l.valor)}</b>
       </div>`).join('');
 
     html += `
-    <div class="card" style="padding:16px;margin-bottom:14px;border-left:4px solid #0369a1;">
-      <div style="font-weight:700;font-size:15px;color:#0c4a6e;margin-bottom:10px;">🤝 ${f}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;margin-bottom:12px;">
-        <div><div style="font-size:11px;color:#64748b;">Saldo hoje</div><div style="font-size:16px;font-weight:700;color:${corSaldo(saldoAtual)};">${R$(saldoAtual)}</div></div>
-        <div><div style="font-size:11px;color:#64748b;">Compromissos</div><div style="font-size:14px;font-weight:700;color:${corSaldo(compromissos)};">${compromissos === 0 ? '—' : (compromissos > 0 ? '+ ' : '− ') + R$(Math.abs(compromissos))}</div></div>
-        <div><div style="font-size:11px;color:#64748b;">Saldo projetado</div><div style="font-size:14px;font-weight:700;color:${corSaldo(saldoProj)};">${R$(saldoProj)}</div></div>
+    <div class="card quadro">
+      <div class="quadro-roxo" style="padding:16px;">
+        <div style="font-size:14px;font-weight:600;color:#c7d2fe;">🤝 ${f}</div>
+        <div style="font-size:13px;color:#e0e7ff;margin-top:8px;">Saldo hoje</div>
+        <div class="quadro-num" style="color:${_corNoRoxo(saldoAtual)};">${_comSinal(saldoAtual)}</div>
+        <div class="quadro-vidro" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">
+          ${_htmlValorVidro('Compromissos', compromissos === 0 ? '—' : (compromissos > 0 ? '+ ' : '− ') + R$(Math.abs(compromissos)), _corNoRoxo(compromissos))}
+          ${_htmlValorVidro('Saldo projetado', _comSinal(saldoProj), _corNoRoxo(saldoProj))}
+        </div>
       </div>
-      <div style="background:#f8fafc;border-radius:10px;padding:10px 12px;margin-bottom:10px;">
+      <div style="padding:14px 16px;">
+      <div style="background:#f8fafc;border-radius:12px;padding:10px 12px;margin-bottom:10px;">
         <div style="font-size:12px;font-weight:600;color:#374151;margin-bottom:6px;">${meses[relMes - 1]}/${relAno}</div>
-        <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="color:#059669;">↑ Entradas</span><b>${R$(entMes)}</b></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="color:#1d4ed8;">↑ Entradas</span><b>${R$(entMes)}</b></div>
         <div style="display:flex;justify-content:space-between;font-size:13px;"><span style="color:#dc2626;">↓ Saídas</span><b>${R$(saiMes)}</b></div>
-        <div style="display:flex;justify-content:space-between;font-size:13px;border-top:1px solid #e2e8f0;margin-top:4px;padding-top:4px;"><span>Resultado do mês</span><b style="color:${corSaldo(entMes - saiMes)};">${R$(entMes - saiMes)}</b></div>
+        <div style="display:flex;justify-content:space-between;font-size:13px;border-top:1px solid #e2e8f0;margin-top:4px;padding-top:4px;"><span>Resultado do mês</span><b style="color:${corSaldo(entMes - saiMes)};">${_comSinal(entMes - saiMes)}</b></div>
       </div>
       ${linhasHist ? `<table style="width:100%;font-size:12px;border-collapse:collapse;margin-bottom:8px;">
         <tr style="color:#94a3b8;font-size:11px;"><td>Mês</td><td style="text-align:right;">Entradas</td><td style="text-align:right;">Saídas</td><td style="text-align:right;">Saldo acum.</td></tr>${linhasHist}</table>` : ''}
       ${listaMes ? `<details><summary style="font-size:13px;color:#4f46e5;cursor:pointer;">Lançamentos de ${meses[relMes - 1]} (${doMes.length})</summary>${listaMes}</details>` : `<div style="font-size:12px;color:#94a3b8;">Sem lançamentos em ${meses[relMes - 1]}.</div>`}
       ${futuros.length ? `<div style="font-size:11px;color:#94a3b8;margin-top:8px;">Compromissos = ${futuros.length} lançamento(s) já agendado(s) com data futura, até ${futuros[futuros.length - 1].data.slice(8)}/${futuros[futuros.length - 1].data.slice(5, 7)}/${futuros[futuros.length - 1].data.slice(0, 4)}.</div>` : ''}
+      </div>
     </div>`;
   }
   el.innerHTML = html;
@@ -10024,10 +9990,15 @@ async function _renderizarRelatorioGrupos() {
   const ordenados = Object.values(porGrupo).sort((a, b) => b.total - a.total);
   const totalGeral = ordenados.reduce((s, g) => s + g.total, 0);
 
+  ordenados.forEach((ag, i) => { ag.cor = _CORES_CARTAO[i % _CORES_CARTAO.length]; });
+  const comGasto = ordenados.filter(g => g.total > 0), base = comGasto.reduce((s, g) => s + g.total, 0) || 1;
   let html = `
-    <div class="card" style="padding:14px;margin-bottom:12px;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Total em todos os grupos</div>
-      <div style="font-size:20px;font-weight:700;color:#1e293b;">${R$(totalGeral)}</div>
+    <div class="card quadro" style="padding:16px 16px 12px;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+        <span class="quadro-tit">Total em todos os grupos</span>
+        <span class="quadro-val" style="color:${totalGeral > 0 ? '#dc2626' : '#1e293b'};">${_comSinal(totalGeral)}</span>
+      </div>
+      <div role="img" aria-label="Gasto por grupo" class="barra" style="background:#fef2f2;">${comGasto.map(g => `<span title="${_cfEsc(g.grupo.nome)}: ${R$(g.total)}" style="width:${(g.total / base * 100).toFixed(2)}%;min-width:3px;background:${g.cor};"></span>`).join('')}</div>
     </div>`;
 
   ordenados.forEach(ag => {
@@ -10036,11 +10007,11 @@ async function _renderizarRelatorioGrupos() {
       <div class="card" style="padding:0;margin-bottom:10px;overflow:hidden;">
         <div onclick="toggleGrupoDetalhe('${g.id}')" style="display:flex;align-items:center;justify-content:space-between;padding:14px 16px;cursor:pointer;">
           <div>
-            <div style="font-weight:700;font-size:15px;color:#1e293b;">${g.icone || '🎯'} ${g.nome}</div>
-            <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${ag.qtd} lançamento${ag.qtd === 1 ? '' : 's'}</div>
+            <div style="display:flex;align-items:center;gap:8px;font-weight:600;font-size:15px;color:#1e293b;"><span style="flex:none;width:9px;height:9px;border-radius:3px;background:${ag.cor};"></span>${g.icone || '🎯'} ${g.nome}</div>
+            <div style="font-size:12px;color:#64748b;margin:2px 0 0 17px;">${ag.qtd} lançamento${ag.qtd === 1 ? '' : 's'}</div>
           </div>
           <div style="text-align:right;">
-            <div style="font-weight:700;font-size:16px;color:#dc2626;">${R$(ag.total)}</div>
+            <div class="tnum" style="font-weight:700;font-size:16px;color:#1e293b;">${R$(ag.total)}</div>
             <div style="font-size:11px;color:#94a3b8;">toque para detalhes ▾</div>
           </div>
         </div>
@@ -10070,7 +10041,7 @@ function _renderGrupoDetalheHtml(ag) {
             <span>${nome}</span><span style="font-weight:600;">${R$(valor)} · ${pct}%</span>
           </div>
           <div style="height:6px;background:#f1f5f9;border-radius:4px;overflow:hidden;">
-            <div style="height:100%;width:${pct}%;background:#4f46e5;"></div>
+            <div style="height:100%;width:${pct}%;background:${ag.cor};"></div>
           </div>
         </div>`;
     });
@@ -10250,10 +10221,6 @@ function _renderizarRelatorioResumo() {
   const orcPorCat  = window._relOrcPorCat  || {};
   const realPorCat = window._relRealPorCat || {};
 
-  const fmt = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
-  const pct = (real, orc) => orc > 0 ? Math.round((real / orc) * 100) : null;
-  const barColor = p => p === null || p <= 85 ? '#10b981' : p <= 100 ? '#f59e0b' : '#ef4444';
-
   // Separa categorias por tipo
   const catsPorTipo = tipo => categorias.filter(c => c.tipo === tipo);
 
@@ -10275,92 +10242,20 @@ function _renderizarRelatorioResumo() {
 
   const rec  = totais('receita');
   const desp = totais('despesa');
-  const saldoOrc  = rec.orc  - desp.orc;
-  const saldoReal = rec.real - desp.real;
-  const diffSaldo = saldoReal - saldoOrc;
-
-  const pRec  = pct(rec.real,  rec.orc);
-  const pDesp = pct(desp.real, desp.orc);
-
-  // --- 4 Cards ---
-  document.getElementById('rel-resumo-cards').innerHTML = `
-    <div class="card" style="padding:14px;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Receita orçada</div>
-      <div style="font-size:18px;font-weight:700;color:#1e293b;">${fmt(rec.orc)}</div>
-    </div>
-    <div class="card" style="padding:14px;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Receita realizada</div>
-      <div style="font-size:18px;font-weight:700;color:${rec.real >= rec.orc ? '#059669' : '#dc2626'};">${fmt(rec.real)}</div>
-      <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${pRec !== null ? pRec + '% do orçado' : '—'}</div>
-    </div>
-    <div class="card" style="padding:14px;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Despesa orçada</div>
-      <div style="font-size:18px;font-weight:700;color:#1e293b;">${fmt(desp.orc)}</div>
-    </div>
-    <div class="card" style="padding:14px;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Despesa realizada</div>
-      <div style="font-size:18px;font-weight:700;color:${desp.real > desp.orc ? '#dc2626' : '#059669'};">${fmt(desp.real)}</div>
-      <div style="font-size:11px;color:#94a3b8;margin-top:2px;">${pDesp !== null ? pDesp + '% do orçado' : '—'}</div>
-    </div>
-  `;
-
-  // --- Resultado do mês ---
-  const diffCls = diffSaldo >= 0 ? 'valor-positivo' : 'valor-negativo';
-  const diffSinal = diffSaldo >= 0 ? '+' : '';
-  let diffTexto = '';
-  const recExtra  = rec.real  - rec.orc;
-  const despExtra = desp.real - desp.orc;
-  const partes = [];
-  if (despExtra !== 0) partes.push(despExtra > 0 ? `Gastou ${fmt(despExtra)} a mais` : `Gastou ${fmt(Math.abs(despExtra))} a menos`);
-  if (recExtra  !== 0) partes.push(recExtra  > 0 ? `recebeu ${fmt(recExtra)} a mais`  : `recebeu ${fmt(Math.abs(recExtra))} a menos`);
-  if (partes.length) diffTexto = partes.join(' e ') + ' que o orçado';
-
-  document.getElementById('rel-resumo-resultado').innerHTML = `
-    <div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:12px;">Resultado do mês</div>
-    <div style="display:flex;justify-content:space-between;margin-bottom:8px;">
-      <span style="font-size:13px;color:#64748b;">Saldo orçado</span>
-      <span style="font-size:14px;font-weight:700;color:${saldoOrc >= 0 ? '#059669' : '#dc2626'};">${saldoOrc >= 0 ? '+' : ''}${fmt(saldoOrc)}</span>
-    </div>
-    <div style="display:flex;justify-content:space-between;margin-bottom:14px;">
-      <span style="font-size:13px;color:#64748b;">Saldo realizado</span>
-      <span style="font-size:14px;font-weight:700;color:${saldoReal >= 0 ? '#059669' : '#dc2626'};">${saldoReal >= 0 ? '+' : ''}${fmt(saldoReal)}</span>
-    </div>
-    <div style="border-top:1px solid #f1f5f9;padding-top:12px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;">
-        <span style="font-size:13px;color:#64748b;">Diferença</span>
-        <span style="font-size:15px;font-weight:700;" class="${diffCls}">${diffSinal}${fmt(diffSaldo)}</span>
-      </div>
-      ${diffTexto ? `<div style="font-size:12px;color:#94a3b8;margin-top:4px;">${diffTexto}</div>` : ''}
-    </div>
-  `;
-
-  // --- Barras de uso ---
-  const pRecVal  = Math.min(pRec  ?? 0, 100);
-  const pDespVal = Math.min(pDesp ?? 0, 100);
-  const labelRec  = rec.orc  > 0 ? (rec.real  >= rec.orc  ? `Recebeu ${fmt(rec.real  - rec.orc)}  a mais ✓` : `Faltou ${fmt(rec.orc  - rec.real)}`)  : 'Sem orçamento';
-  const labelDesp = desp.orc > 0 ? (desp.real <= desp.orc ? `Sobrou ${fmt(desp.orc  - desp.real)}` : `Estourou ${fmt(desp.real - desp.orc)}`) : 'Sem orçamento';
-  const clsRec    = rec.real  >= rec.orc  || rec.orc  === 0 ? 'valor-positivo' : 'valor-negativo';
-  const clsDesp   = desp.real <= desp.orc || desp.orc === 0 ? 'valor-positivo' : 'valor-negativo';
-
-  document.getElementById('rel-resumo-barras').innerHTML = `
-    <div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:14px;">Uso do orçamento</div>
-    <div style="margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
-        <span style="font-size:13px;color:#64748b;">📈 Receitas</span>
-        <span style="font-size:13px;font-weight:700;color:${barColor(pRec)};">${pRec ?? '—'}%</span>
-      </div>
-      <div class="progress-bar"><div class="progress-fill" style="width:${pRecVal}%;background:${barColor(pRec)};"></div></div>
-      <div style="font-size:11px;margin-top:3px;" class="${clsRec}">${labelRec}</div>
-    </div>
-    <div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:5px;">
-        <span style="font-size:13px;color:#64748b;">📉 Despesas</span>
-        <span style="font-size:13px;font-weight:700;color:${barColor(pDesp)};">${pDesp ?? '—'}%</span>
-      </div>
-      <div class="progress-bar"><div class="progress-fill" style="width:${pDespVal}%;background:${barColor(pDesp)};"></div></div>
-      <div style="font-size:11px;margin-top:3px;" class="${clsDesp}">${labelDesp}</div>
-    </div>
-  `;
+  const diferenca = (rec.real - desp.real) - (rec.orc - desp.orc);
+  const hoje = new Date(), passado = relAno * 12 + relMes < hoje.getFullYear() * 12 + hoje.getMonth() + 1;
+  const pctDe = x => x.orc > 0 ? Math.round(x.real / x.orc * 100) + '%' : '—';
+  // Diferença abaixo de meio centavo é arredondamento, não resultado
+  const temDif = Math.abs(diferenca) > 0.004;
+  const extra = rec.orc || desp.orc ? `<div class="quadro-vidro" style="margin-top:14px;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+            <span style="font-size:13px;color:#e0e7ff;">Diferença para o orçado</span>
+            <span id="rel-diferenca" class="tnum" style="font-size:clamp(15px,4.8vw,20px);font-weight:700;color:${_corNoRoxo(temDif ? diferenca : 0)};">${temDif ? (diferenca > 0 ? '+ ' : '− ') + R$(Math.abs(diferenca)) : R$(0)}</span>
+          </div>
+          <div style="font-size:12px;color:#c7d2fe;margin-top:4px;">Entrou ${pctDe(rec)} do orçado e saiu ${pctDe(desp)}</div>
+        </div>` : '';
+  document.getElementById('rel-resumo-quadro').innerHTML = _htmlQuadroOrcado({ prefixo: 'rel', receitas: rec.real, despesas: desp.real, orcRec: rec.orc, orcDesp: desp.orc,
+    passado, extra, rotulo: `${meses[relMes - 1]} de ${relAno}, com o que já foi lançado` });
 
   _renderizarDesempenhoOrcado(orcPorCat, realPorCat);
 
@@ -10500,49 +10395,18 @@ function _renderizarRelatorioConteudo() {
   }).filter(g => g.orcado > 0 || g.realizado > 0);
 
   // --- Helpers ---
-  const fmt = v => 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+  const num = v => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const pct = (real, orc) => orc > 0 ? Math.round((real / orc) * 100) : null;
-  const barColor = p => p === null || p <= 85 ? '#10b981' : p <= 100 ? '#f59e0b' : '#ef4444';
-  const badgeCls = p => p === null ? '' : p <= 85 ? 'badge-verde' : p <= 100 ? 'badge-amarelo' : 'badge-vermelho';
+  const badgeCls = p => p <= 85 ? 'badge-verde' : p <= 100 ? 'badge-amarelo' : 'badge-vermelho';
   const saldoHtml = (orc, real) => {
-    const diff = orc - real;
-    if (diff === 0) return `<span style="color:#94a3b8;font-weight:600;">${fmt(0)}</span>`;
-    const cls = diff > 0 ? 'valor-positivo' : 'valor-negativo';
-    return `<span class="${cls}">${diff > 0 ? '+' : ''}${fmt(diff)}</span>`;
+    const diff = Math.round((orc - real) * 100) / 100;
+    return diff === 0 ? '<span style="color:#94a3b8;">0,00</span>' : `<span style="color:${diff > 0 ? '#059669' : '#dc2626'};">${diff > 0 ? '+' : '−'}${num(Math.abs(diff))}</span>`;
   };
 
-  // --- Cards de resumo ---
-  const p = pct(totalReal, totalOrc);
-  document.getElementById('rel-cards').innerHTML = `
-    <div class="card" style="padding:14px;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Orçado</div>
-      <div style="font-size:20px;font-weight:700;color:#1e293b;">${fmt(totalOrc)}</div>
-    </div>
-    <div class="card" style="padding:14px;">
-      <div style="font-size:11px;color:#94a3b8;font-weight:600;text-transform:uppercase;margin-bottom:4px;">Realizado</div>
-      <div style="font-size:20px;font-weight:700;color:${totalReal > totalOrc && tipo==='despesa' ? '#dc2626' : '#1e293b'};">${fmt(totalReal)}</div>
-      <div style="font-size:12px;color:#94a3b8;margin-top:2px;">${p !== null ? p + '% do orçado' : '—'}</div>
-    </div>
-  `;
-
-  // --- Progresso geral ---
-  const pctVal = Math.min(p ?? 0, 100);
-  const cor = barColor(p);
-  const diff = totalOrc - totalReal;
-  const diffLabel = tipo === 'despesa'
-    ? (diff >= 0 ? `Sobrou ${fmt(Math.abs(diff))}` : `Estourou ${fmt(Math.abs(diff))}`)
-    : (diff <= 0 ? `Recebeu ${fmt(Math.abs(diff))} a mais` : `Faltou ${fmt(Math.abs(diff))}`);
-  const diffCls = (tipo === 'despesa' && diff >= 0) || (tipo === 'receita' && diff <= 0) ? 'valor-positivo' : 'valor-negativo';
-  document.getElementById('rel-progresso').innerHTML = `
-    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-      <div style="font-size:13px;font-weight:600;color:#374151;">Uso do orçamento</div>
-      <div style="font-size:13px;font-weight:700;color:${cor};">${p ?? '—'}%</div>
-    </div>
-    <div class="progress-bar" style="margin-bottom:8px;">
-      <div class="progress-fill" style="width:${pctVal}%;background:${cor};"></div>
-    </div>
-    <div style="font-size:13px;" class="${diffCls}">${totalOrc > 0 ? diffLabel : 'Sem orçamento definido para este mês.'}</div>
-  `;
+  // --- Total do mês ---
+  const hoje = new Date(), passado = relAno * 12 + relMes < hoje.getFullYear() * 12 + hoje.getMonth() + 1;
+  document.getElementById('rel-total').innerHTML = _htmlBlocoOrcado({ id: 'rel-total-valor', real: totalReal, orc: totalOrc, saida: tipo === 'despesa', passado, pct: true,
+    rot: `${tipo === 'despesa' ? 'Despesas' : 'Receitas'} de ${meses[relMes - 1].toLowerCase()}` });
 
   // --- Tabela ---
   if (grupos.length === 0) {
@@ -10552,49 +10416,28 @@ function _renderizarRelatorioConteudo() {
     return;
   }
 
-  let html = `
-    <thead>
-      <tr style="background:#f8fafc;">
-        <th style="font-size:12px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;padding:8px 12px;text-align:left;white-space:nowrap;">Categoria</th>
-        <th style="font-size:12px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;padding:8px 12px;text-align:right;white-space:nowrap;">Orçado</th>
-        <th style="font-size:12px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;padding:8px 12px;text-align:right;white-space:nowrap;">Realizado</th>
-        <th style="font-size:12px;color:#94a3b8;font-weight:600;text-transform:uppercase;letter-spacing:0.04em;padding:8px 12px;text-align:right;white-space:nowrap;">Saldo</th>
-      </tr>
-    </thead>
-    <tbody>
-  `;
+  const TD = 'text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;';
+  const th = (rot, larg) => `<th style="width:${larg};font-size:11px;font-weight:500;color:#64748b;padding:8px 0;text-align:right;${rot === 'Saldo' ? 'padding-right:16px;' : ''}">${rot}</th>`;
+  let html = `<thead><tr style="background:#f8fafc;"><th style="font-size:11px;font-weight:500;color:#64748b;padding:8px 0 8px 16px;text-align:left;">Categoria (R$)</th>${th('Orçado', '20%')}${th('Realizado', '20%')}${th('Saldo', '25%')}</tr></thead><tbody>`;
 
   grupos.forEach(g => {
     const gp = pct(g.realizado, g.orcado);
-    const gc = barColor(gp);
     html += `
-      <tr style="border-bottom:1px solid #f1f5f9;">
-        <td style="padding:10px 12px;font-size:14px;text-align:left;">
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span>${g.icone}</span>
-            <span style="font-weight:600;color:#374151;">${g.nome}</span>
-            ${gp !== null ? `<span class="${badgeCls(gp)}" style="border-radius:20px;padding:2px 8px;font-size:11px;font-weight:700;">${gp}%</span>` : ''}
-          </div>
-          <div class="progress-bar" style="margin-top:6px;width:120px;">
-            <div class="progress-fill" style="width:${Math.min(gp??0,100)}%;background:${gc};"></div>
-          </div>
-        </td>
-        <td style="padding:10px 12px;font-size:14px;text-align:right;white-space:nowrap;color:#64748b;">${fmt(g.orcado)}</td>
-        <td style="padding:10px 12px;font-size:14px;text-align:right;white-space:nowrap;font-weight:600;color:#1e293b;">${fmt(g.realizado)}</td>
-        <td style="padding:10px 12px;font-size:14px;text-align:right;white-space:nowrap;">${saldoHtml(g.orcado, g.realizado)}</td>
-      </tr>
-    `;
-    g.subs.forEach(s => {
+      <tr style="border-top:1px solid #f1f5f9;font-size:12px;">
+        <td style="padding:10px 0 ${g.subs.length ? 4 : 10}px 16px;font-size:14px;font-weight:600;color:#1e293b;overflow-wrap:anywhere;">${g.icone} ${_cfEsc(g.nome)}
+          ${gp !== null ? `<span class="${badgeCls(gp)}" style="padding:1px 7px;font-size:11px;">${gp}%</span>` : ''}</td>
+        <td style="${TD}color:#64748b;">${num(g.orcado)}</td>
+        <td style="${TD}font-weight:700;color:#1e293b;">${num(g.realizado)}</td>
+        <td style="${TD}font-weight:700;padding-right:16px;">${saldoHtml(g.orcado, g.realizado)}</td>
+      </tr>`;
+    g.subs.forEach((s, i) => {
       html += `
-        <tr style="background:#fafafa;border-bottom:1px solid #f1f5f9;">
-          <td style="padding:8px 12px 8px 28px;font-size:13px;color:#64748b;text-align:left;">
-            <span style="color:#c4b5fd;margin-right:4px;">↳</span>${s.nome}
-          </td>
-          <td style="padding:8px 12px;font-size:13px;text-align:right;white-space:nowrap;color:#94a3b8;">${fmt(s.orcado)}</td>
-          <td style="padding:8px 12px;font-size:13px;text-align:right;white-space:nowrap;color:#64748b;">${fmt(s.realizado)}</td>
-          <td style="padding:8px 12px;font-size:13px;text-align:right;white-space:nowrap;">${saldoHtml(s.orcado, s.realizado)}</td>
-        </tr>
-      `;
+        <tr style="font-size:12px;color:#64748b;">
+          <td style="padding:4px 0 ${i === g.subs.length - 1 ? 10 : 4}px 22px;"><div style="border-left:2px solid #c7d2fe;padding-left:10px;font-size:13px;overflow-wrap:anywhere;">${_cfEsc(s.nome)}</div></td>
+          <td style="${TD}">${num(s.orcado)}</td>
+          <td style="${TD}">${num(s.realizado)}</td>
+          <td style="${TD}padding-right:16px;">${saldoHtml(s.orcado, s.realizado)}</td>
+        </tr>`;
     });
   });
 
@@ -10897,7 +10740,7 @@ function _desenharPainelBusca() {
         <div style="font-weight:700;font-size:15px;">🔍 Buscar lançamentos</div>
         <div style="display:flex;gap:6px;">
           <button type="button" onclick="limparBuscaExtrato()" style="background:#f1f5f9;color:#475569;border:none;border-radius:8px;padding:6px 10px;font-size:12px;cursor:pointer;">Limpar</button>
-          <button type="button" onclick="fecharBuscaExtrato()" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;cursor:pointer;">‹ Voltar ao extrato</button>
+          <button type="button" onclick="fecharBuscaExtrato()" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:8px;padding:6px 10px;font-size:12px;font-weight:600;white-space:nowrap;cursor:pointer;">‹ Voltar</button>
         </div>
       </div>
       <input id="busca-ext-texto" type="search" value="${(b.texto || '').replace(/"/g, '&quot;')}" oninput="buscaExtTexto(this.value)" placeholder="Favorecido, descrição, nota ou valor (ex.: 65,89)" style="margin:0 0 10px;" />
@@ -10996,7 +10839,7 @@ async function _executarBuscaExtrato(preservarScroll = false) {
     const linha = l => {
       const nome = l.favorecidos?.nome || l.descricao || 'Lançamento';
       const ehT = l.tipo === 'transferencia';
-      const cor = l.tipo === 'receita' ? '#059669' : ehT ? '#6d28d9' : '#dc2626';
+      const cor = l.tipo === 'receita' ? '#1d4ed8' : ehT ? '#6d28d9' : '#dc2626';
       const sinal = l.tipo === 'receita' ? '+ ' : ehT ? '' : '− ';
       const onde = l.cartao_id ? `💳 ${cartoes.find(c => c.id === l.cartao_id)?.nome || 'Cartão'}` : l.conta_id ? `🏦 ${contaPorId(l.conta_id)?.nome || 'Conta'}` : '';
       const cat = l.categoria_id ? _nomeCatCompleto(l.categoria_id) : (ehT ? (l.observacao === '__pgtofatura__' ? 'Pagamento de fatura' : 'Transferência entre contas') : 'Sem categoria');
@@ -11013,7 +10856,7 @@ async function _executarBuscaExtrato(preservarScroll = false) {
     };
     const resumo = [
       totDesp > 0.004 ? `<div><div style="font-size:11px;color:#64748b;">Despesas</div><div style="font-weight:700;font-size:17px;color:#dc2626;">${R$(totDesp)}</div></div>` : '',
-      totRec > 0.004 ? `<div><div style="font-size:11px;color:#64748b;">Receitas</div><div style="font-weight:700;font-size:17px;color:#059669;">${R$(totRec)}</div></div>` : '',
+      totRec > 0.004 ? `<div><div style="font-size:11px;color:#64748b;">Receitas</div><div style="font-weight:700;font-size:17px;color:#1d4ed8;">${R$(totRec)}</div></div>` : '',
       totTransf > 0.004 ? `<div><div style="font-size:11px;color:#64748b;">Transferências</div><div style="font-weight:700;font-size:17px;color:#6d28d9;">${R$(totTransf)}</div></div>` : ''
     ].filter(Boolean).join('');
     res.innerHTML = `
@@ -11029,7 +10872,7 @@ async function _executarBuscaExtrato(preservarScroll = false) {
         return `<div class="card" style="padding:12px 16px;margin-bottom:12px;">
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:2px;">
             <div style="font-weight:700;font-size:15px;">${meses[mmN - 1]}/${yy}</div>
-            <div style="font-size:12px;color:#64748b;">${dM > 0.004 ? `<b style="color:#dc2626;">− ${R$(dM)}</b>` : ''}${dM > 0.004 && rM > 0.004 ? ' · ' : ''}${rM > 0.004 ? `<b style="color:#059669;">+ ${R$(rM)}</b>` : ''}</div>
+            <div style="font-size:12px;color:#64748b;">${dM > 0.004 ? `<b style="color:#dc2626;">− ${R$(dM)}</b>` : ''}${dM > 0.004 && rM > 0.004 ? ' · ' : ''}${rM > 0.004 ? `<b style="color:#1d4ed8;">+ ${R$(rM)}</b>` : ''}</div>
           </div>
           ${ls.map(linha).join('')}
         </div>`;
@@ -11089,18 +10932,9 @@ async function renderizarExtrato(opts = {}) {
 
   if (wrap) {
     if (contas.length === 1) {
-      const c = contas[0];
-      wrap.innerHTML = `<div style="background:#4f46e5;color:white;border-radius:10px;padding:12px 16px;">
-        <div style="font-weight:700;font-size:15px;">🏦 ${c.nome}</div>
-        <div style="font-size:12px;opacity:0.8;">${c.banco} · ${c.tipo === 'corrente' ? 'Conta Corrente' : c.tipo === 'poupanca' ? 'Poupança' : 'Outro'}</div>
-      </div>`;
+      wrap.innerHTML = '';   // uma conta só: o nome já está no quadro dos saldos
     } else {
-      wrap.innerHTML = `<div style="overflow-x:auto;display:flex;gap:8px;padding-bottom:4px;">
-        ${contas.map(c => `
-          <button onclick="trocarContaExtrato('${c.id}')" style="flex-shrink:0;padding:8px 14px;border-radius:10px;border:2px solid ${c.id===extratoContaAtual?'#4f46e5':'#e2e8f0'};background:${c.id===extratoContaAtual?'#4f46e5':'white'};color:${c.id===extratoContaAtual?'white':'#374151'};font-size:13px;font-weight:600;cursor:pointer;">
-            🏦 ${c.nome}
-          </button>`).join('')}
-      </div>`;
+      wrap.innerHTML = `<div class="faixa-rolavel">${contas.map(c => `<button type="button" onclick="trocarContaExtrato('${c.id}')" class="cf-chip${c.id === extratoContaAtual ? ' cf-chip-on' : ''}">${_cfEsc(c.nome)}</button>`).join('')}</div>`;
     }
   }
 
@@ -11183,19 +11017,19 @@ async function renderizarExtrato(opts = {}) {
   const _chipOrdem = (v, rot) => `<button onclick="trocarOrdemExtrato('${v}')" style="padding:4px 10px;border-radius:999px;font-size:12px;cursor:pointer;border:1.5px solid ${ordemExtrato === v ? '#4f46e5' : '#e2e8f0'};background:${ordemExtrato === v ? '#eef2ff' : 'white'};color:${ordemExtrato === v ? '#4338ca' : '#64748b'};font-weight:600;">${rot}</button>`;
   const htmlOrdem = lancamentos.length > 1 ? `
     <div style="display:flex;align-items:center;gap:6px;margin-bottom:10px;flex-wrap:wrap;">
-      <span style="font-size:13px;color:#64748b;">↕️ Ordem no dia</span>
-      ${_chipOrdem('banco', '🏦 Como no banco')}${_chipOrdem('receitas', '💰 Receitas primeiro')}
+      <span style="font-size:12px;color:#64748b;">Ordem no dia</span>
+      ${_chipOrdem('banco', 'Como no banco')}${_chipOrdem('receitas', 'Receitas primeiro')}
     </div>` : '';
   // Faixa de conferência: cada dia com lançamento, colorido pela situação; toque filtra o dia
   const _stDia = d => { const n = grupos[d].length, c = grupos[d].filter(l => l.conciliado).length; return c === n ? 'ok' : c > 0 ? 'parcial' : 'nada'; };
   const _corDia = { ok: ['#d1fae5', '#065f46'], parcial: ['#fef3c7', '#92400e'], nada: ['#fee2e2', '#991b1b'] };
   const htmlConferencia = diasMes.length ? `
-    <div class="card" id="extrato-conferencia" style="padding:10px 12px;margin-bottom:12px;">
+    <div class="card quadro" id="extrato-conferencia" style="padding:14px 16px;">
       <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;">
-        <span style="font-size:13px;font-weight:700;color:#374151;">🗓️ Conferência do mês</span>
+        <span class="quadro-tit">Conferência do mês</span>
         <span style="font-size:12px;font-weight:600;color:${qtdConf < qtdTotal ? '#b45309' : '#059669'};">${qtdConf < qtdTotal ? `${qtdConf} de ${qtdTotal} conferidos` : '✅ tudo conferido'}</span>
       </div>
-      <div style="height:8px;background:#f1f5f9;border-radius:999px;overflow:hidden;margin-bottom:8px;">
+      <div style="height:10px;background:#f1f5f9;border-radius:5px;overflow:hidden;margin-bottom:10px;">
         <div style="height:100%;width:${pctConf}%;background:#059669;border-radius:999px;transition:width .2s;"></div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:5px;">
@@ -11218,31 +11052,26 @@ async function renderizarExtrato(opts = {}) {
       const movDia = grupo.reduce((s, l) => s + (l.tipo === 'receita' ? Number(l.valor) : -Number(l.valor)), 0);
       saldoAcum += movDia;
       if (diaFiltro && data !== diaFiltro) return;
-      const dt = new Date(data + 'T12:00:00');
-      const dataBR = dt.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' }).toUpperCase();
-      const corSaldoDia = saldoAcum >= 0 ? '#059669' : '#dc2626';
-
       const todosConferidos = grupo.every(l => l.conciliado);
       const idsDia = grupo.map(l => l.id).join(',');
-      htmlLanc += `<!--DIA--><div style="margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-          <div style="display:flex;align-items:center;gap:8px;">
-            <button onclick="conciliarDia('${idsDia}', ${todosConferidos ? 'false' : 'true'})" title="${todosConferidos ? 'Desmarcar o dia inteiro' : 'Conferir o dia inteiro'}" style="border:none;background:none;cursor:pointer;padding:0;display:flex;align-items:center;">
+      htmlLanc += `<!--DIA--><div class="card quadro">
+        <div class="dia-cab">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;">
+            <button onclick="conciliarDia('${idsDia}', ${todosConferidos ? 'false' : 'true'})" title="${todosConferidos ? 'Desmarcar o dia inteiro' : 'Conferir o dia inteiro'}" style="border:none;background:none;cursor:pointer;padding:3px;margin:-3px 3px -3px 0;display:flex;align-items:center;">
               <span style="width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:11px;${todosConferidos ? 'background:#059669;color:white;' : 'border:1.5px solid #cbd5e1;color:transparent;'}">✓</span>
             </button>
-            <div style="font-size:11px;color:#94a3b8;font-weight:600;">${dataBR}</div>
-            <button type="button" onclick="abrirModalLancamentoExtrato('${data}')" title="Novo lançamento neste dia" style="width:22px;height:22px;border-radius:50%;border:none;background:#4f46e5;color:white;font-size:15px;font-weight:700;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">+</button>
+            <span>${_diaExtenso(data)}</span>
+            <button type="button" onclick="abrirModalLancamentoExtrato('${data}')" title="Novo lançamento neste dia" style="flex:none;width:24px;height:24px;border-radius:8px;border:none;background:#e0e7ff;color:#4338ca;font-size:16px;font-weight:700;line-height:1;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0;">+</button>
           </div>
-          <div style="font-size:12px;font-weight:700;color:${corSaldoDia};">Saldo: ${R$(saldoAcum)}</div>
-        </div>
-        <div class="card">`;
+          <span class="tnum">Saldo <b style="color:${saldoAcum < 0 ? '#dc2626' : '#1e293b'};">${_comSinal(saldoAcum)}</b></span>
+        </div>`;
 
       const rateiosNoDia = new Set();
       grupo.forEach(l => {
         const efeito = efeitoSaldo(l);
         const isReceita = efeito >= 0;
-        const cor = ehTransfConta(l) ? (isReceita ? '#7c3aed' : '#7c3aed') : (isReceita ? '#059669' : '#dc2626');
-        const prefix = isReceita ? '+' : '-';
+        const cor = ehTransfConta(l) ? '#7c3aed' : (isReceita ? '#1d4ed8' : '#dc2626');
+        const prefix = isReceita ? '+' : '−';
 
         // Rateio: uma linha consolidada (valor total), abre pop-up de consulta
         if (l.rateio_grupo_id) {
@@ -11254,18 +11083,18 @@ async function renderizarExtrato(opts = {}) {
           const ids = membros.map(m => m.id).join(',');
           const titulo = l.favorecidos?.nome || l.descricao;
           htmlLanc += `
-          <div class="item-row" onclick="verRateio('${l.rateio_grupo_id}')" style="cursor:pointer;padding:12px 16px;${confAll ? 'background:#ecfdf5;' : ''}">
+          <div class="item-row" onclick="verRateio('${l.rateio_grupo_id}')" style="cursor:pointer;padding:12px 16px;${confAll ? 'background:#f0fdf4;' : ''}">
             <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
               <button onclick="event.stopPropagation(); conciliarDia('${ids}', ${confAll ? 'false' : 'true'})" title="${confAll ? 'Desmarcar' : 'Marcar como conferido'}" style="border:none;background:none;cursor:pointer;padding:0;flex-shrink:0;">
                 <span style="width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;${confAll ? 'background:#059669;color:white;' : 'border:1.5px solid #cbd5e1;color:transparent;'}">✓</span>
               </button>
-              <div style="font-size:22px;">🧾</div>
+              <div class="ico">🧾</div>
               <div style="flex:1;min-width:0;">
                 <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${titulo}</div>
-                <div style="font-size:12px;color:#94a3b8;">Rateio • ${membros.length} categorias · toque para ver e editar${confAll ? ' · conferido' : ''}</div>
+                <div style="font-size:12px;color:#64748b;">Rateio • ${membros.length} categorias · toque para ver e editar${confAll ? ' · conferido' : ''}</div>
               </div>
             </div>
-            <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:600;color:${cor};">${prefix} ${R$(totalR)}</div>
+            <div style="font-size:14px;white-space:nowrap;margin-left:8px;font-weight:600;font-variant-numeric:tabular-nums;color:${cor};">${prefix} ${R$(totalR)}</div>
           </div>`;
           return;
         }
@@ -11282,42 +11111,38 @@ async function renderizarExtrato(opts = {}) {
           : `${l.imprevisto ? '🛟 imprevisto · ' : ''}${l.categorias?.nome || 'Sem categoria'}${l.favorecidos ? ' · ' + l.favorecidos.nome : ''}${conf ? ' · conferido' : ''}`;
         const acaoClique = ehTransf ? `editarTransferencia('${l.transf_grupo_id}')` : ehPgtoFatura ? `excluirPagamentoFatura('${l.id}')` : `editarLancamento('${l.id}')`;
         htmlLanc += `
-          <div class="item-row" onclick="${acaoClique}" style="cursor:pointer;padding:12px 16px;${conf ? 'background:#ecfdf5;' : ''}">
+          <div class="item-row" onclick="${acaoClique}" style="cursor:pointer;padding:12px 16px;${conf ? 'background:#f0fdf4;' : ''}">
             <div style="display:flex;align-items:center;gap:12px;flex:1;min-width:0;">
               <button onclick="event.stopPropagation(); toggleConciliado('${l.id}', ${conf ? 'false' : 'true'})" title="${conf ? 'Desmarcar' : 'Marcar como conferido'}" style="border:none;background:none;cursor:pointer;padding:0;flex-shrink:0;">
                 <span style="width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px;${conf ? 'background:#059669;color:white;' : 'border:1.5px solid #cbd5e1;color:transparent;'}">✓</span>
               </button>
-              <div style="font-size:22px;">${icone}</div>
+              <div class="ico">${icone}</div>
               <div style="flex:1;min-width:0;">
                 <div style="font-weight:600;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.descricao}</div>
-                <div style="font-size:12px;color:#94a3b8;">${sub}</div>
+                <div style="font-size:12px;color:#64748b;">${sub}</div>
               </div>
             </div>
-            <div style="font-size:15px;white-space:nowrap;margin-left:8px;font-weight:600;color:${cor};">${prefix} ${R$(Math.abs(Number(l.valor)))}</div>
+            <div style="font-size:14px;white-space:nowrap;margin-left:8px;font-weight:600;font-variant-numeric:tabular-nums;color:${cor};">${prefix} ${R$(Math.abs(Number(l.valor)))}</div>
           </div>`;
       });
 
-      htmlLanc += `</div></div>`;
+      htmlLanc += `</div>`;
     });
     // Dias do mais recente para o mais antigo (o saldo de cada dia foi calculado em ordem cronológica)
     htmlLanc = htmlLanc.split('<!--DIA-->').filter(Boolean).reverse().join('');
   }
 
   el.innerHTML = `
-    <div class="card" id="extrato-saldos" style="padding:14px 16px;margin-bottom:14px;">
-      <div style="font-size:13px;font-weight:700;color:#374151;margin-bottom:10px;">🏦 ${conta.nome} · ${meses[mesAtual-1]}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:end;">
-        <div>
-          <div style="font-size:12px;color:#64748b;margin-bottom:2px;">${_difMes === 0 ? 'Saldo no início do mês atual' : 'Saldo no início do mês'}</div>
-          <div style="font-weight:700;font-size:18px;color:${saldoAnteriorMes>=0?'#059669':'#dc2626'};">${R$(saldoAnteriorMes)}</div>
-        </div>
-        <div style="text-align:right;">
-          <div style="font-size:12px;color:#64748b;margin-bottom:2px;">${rotFim}</div>
-          <div style="font-weight:700;font-size:18px;color:${saldoFim>=0?'#059669':'#dc2626'};">${R$(saldoFim)}</div>
-        </div>
+    <div class="card quadro quadro-roxo" id="extrato-saldos" style="padding:16px;">
+      <div style="font-size:14px;font-weight:600;color:#c7d2fe;">${_cfEsc(conta.nome)} · ${meses[mesAtual-1]}</div>
+      <div style="font-size:13px;color:#e0e7ff;margin-top:8px;">${rotFim}</div>
+      <div class="quadro-num" style="color:${_corNoRoxo(saldoFim)};">${_comSinal(saldoFim)}</div>
+      <div class="quadro-vidro" style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:10px 14px;margin-top:12px;">
+        <span style="font-size:12px;color:#e0e7ff;">${_difMes === 0 ? 'Saldo no início do mês atual' : 'Saldo no início do mês'}</span>
+        <b class="tnum" style="font-size:15px;color:${_corNoRoxo(saldoAnteriorMes)};">${_comSinal(saldoAnteriorMes)}</b>
       </div>
     </div>
-    ${(conta.tipo === 'investimento' || conta.tipo === 'poupanca') ? `<button type="button" onclick="abrirAtualizarSaldo('${conta.id}')" style="width:100%;margin-bottom:14px;background:#ecfdf5;color:#047857;border:none;border-radius:10px;padding:10px;font-size:13px;font-weight:600;cursor:pointer;">📈 Atualizar saldo</button>` : ''}
+    ${(conta.tipo === 'investimento' || conta.tipo === 'poupanca') ? `<button type="button" onclick="abrirAtualizarSaldo('${conta.id}')" class="btn-leve" style="width:100%;margin-bottom:14px;padding:10px;">Atualizar saldo</button>` : ''}
     ${htmlConferencia}
     ${htmlOrdem}
     <div id="extrato-lancs">${htmlLanc}</div>`;
@@ -11682,34 +11507,44 @@ async function renderizarCartoes() {
     fatPorCartao[l.cartao_id] = (fatPorCartao[l.cartao_id] || 0) + Number(l.valor);
   });
 
-  let html = '';
-  cartoes.forEach(c => {
-    const fatura = fatPorCartao[c.id] || 0;
-    const disponivel = c.limite - fatura;
-    const pct = c.limite > 0 ? (fatura / c.limite) * 100 : 0;
-    html += `
-      <div class="card" style="padding:18px;margin-bottom:14px;">
-        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-          <div>
-            <div style="font-weight:700;font-size:16px;">💳 ${c.nome}</div>
-            <div style="font-size:12px;color:#94a3b8;">${c.bandeira} • Fecha dia ${c.dia_fechamento} • Vence dia ${c.dia_vencimento}</div>
-          </div>
-          <div style="display:flex;gap:6px;">
-            <button onclick="abrirFaturaDetalhada('${c.id}')" style="background:#ede9fe;color:#4f46e5;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;">📄 Fatura</button>
-            <button onclick="exportarFaturaPDF('${c.id}', mesAtual, anoAtual)" title="Exportar a fatura do mês em PDF" style="background:#ecfdf5;color:#047857;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;">📥 PDF</button>
-            <button onclick="editarCartao('${c.id}')" style="background:#f1f5f9;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;">✏️ Editar</button>
-          </div>
+  const lista = cartoes.map((c, i) => ({ c, fatura: fatPorCartao[c.id] || 0, limite: Number(c.limite) || 0, cor: _CORES_CARTAO[i % _CORES_CARTAO.length] }));
+  const total = lista.reduce((t, x) => t + x.fatura, 0), ativos = lista.filter(x => x.c.ativo !== false);
+  const limites = ativos.reduce((t, x) => t + x.limite, 0), livre = ativos.reduce((t, x) => t + x.limite - x.fatura, 0);
+  const comFatura = lista.filter(x => x.fatura > 0), base = comFatura.reduce((t, x) => t + x.fatura, 0) || 1;
+
+  let html = `
+    <div class="card quadro" id="quadro-cartoes">
+      <div style="padding:16px 16px 12px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;"><span class="quadro-tit">Faturas de ${meses[mesAtual - 1].toLowerCase()}</span>
+          <span class="quadro-val" style="color:${total > 0 ? '#dc2626' : '#1e293b'};">${total > 0 ? '− ' : ''}${_comSinal(total)}</span></div>
+        <div role="img" aria-label="Fatura de cada cartão" class="barra" style="background:#fef2f2;margin-bottom:2px;">${comFatura.map(x => `<span title="${_cfEsc(x.c.nome)}: ${R$(x.fatura)}" style="width:${(x.fatura / base * 100).toFixed(2)}%;min-width:3px;background:${x.cor};"></span>`).join('')}</div>
+      </div>
+      <div class="quadro-roxo" style="padding:16px;">
+        <div style="font-size:13px;color:#e0e7ff;">Limite disponível, descontada a fatura do mês</div>
+        <div class="quadro-num" style="color:${_corNoRoxo(livre)};">${_comSinal(livre)}</div>
+        <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">Limite somado ${R$(limites)}</div>
+      </div>
+    </div>`;
+  html += lista.map(({ c, fatura, limite, cor }) => {
+    const disponivel = limite - fatura, pct = limite > 0 ? fatura / limite * 100 : 0;
+    return `
+      <div class="card quadro" style="padding:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+          <div style="display:flex;align-items:center;gap:8px;min-width:0;font-weight:600;font-size:15px;color:#1e293b;"><span style="flex:none;width:9px;height:9px;border-radius:3px;background:${cor};"></span>${_cfEsc(c.nome)}</div>
+          <span class="quadro-val" style="color:#1e293b;">${_comSinal(fatura)}</span>
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;text-align:center;margin-bottom:12px;">
-          <div><div style="font-size:11px;color:#64748b;">Fatura</div><div style="font-weight:700;color:#dc2626;">${R$(fatura)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">Disponível</div><div style="font-weight:700;color:#059669;">${R$(disponivel)}</div></div>
-          <div><div style="font-size:11px;color:#64748b;">Limite</div><div style="font-weight:700;">${R$(c.limite)}</div></div>
+        <div style="font-size:12px;color:#64748b;margin:2px 0 0 17px;">${c.bandeira} · fecha dia ${c.dia_fechamento} · vence dia ${c.dia_vencimento}</div>
+        <div class="barra" role="img" aria-label="${Math.round(pct)}% do limite usado" style="background:#f1f5f9;"><span style="width:${Math.min(Math.max(pct, 0), 100)}%;background:${pct >= 80 ? progressCor(pct) : cor};"></span></div>
+        <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#64748b;">
+          <span>Disponível <b class="tnum" style="color:${disponivel < 0 ? '#dc2626' : '#1e293b'};">${_comSinal(disponivel)}</b></span><span class="tnum">Limite ${R$(limite)}</span>
         </div>
-        <div class="progress-bar">
-          <div class="progress-fill" style="width:${Math.min(pct,100)}%;background:${progressCor(pct)};"></div>
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px;">
+          <button type="button" onclick="abrirFaturaDetalhada('${c.id}')" class="btn-leve">Ver fatura</button>
+          <button type="button" onclick="exportarFaturaPDF('${c.id}', mesAtual, anoAtual)" title="Exportar a fatura do mês em PDF" class="btn-leve">PDF</button>
+          <button type="button" onclick="editarCartao('${c.id}')" class="btn-leve">Editar</button>
         </div>
       </div>`;
-  });
+  }).join('');
   el.innerHTML = html;
 }
 
@@ -13423,15 +13258,15 @@ async function renderizarConfig() {
   const renderArvore = (lista) => lista.map(c => {
     const subs = categorias.filter(s => s.parent_id === c.id);
     return `
-      <div style="margin-bottom:8px;background:#f8fafc;border-radius:10px;padding:10px 12px;">
+      <div style="padding:12px 0;border-top:1px solid #f1f5f9;">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <span style="font-weight:600;font-size:15px;">${c.icone||'📁'} ${c.nome}${c.fora_do_controle ? ' <span style="font-size:11px;color:#0369a1;background:#e0f2fe;border-radius:999px;padding:1px 7px;font-weight:600;">🤝 fora do controle</span>' : ''}${c.fundo && !c.fora_do_controle ? ` <span style="font-size:11px;color:#5b21b6;background:#f5f3ff;border-radius:999px;padding:1px 7px;font-weight:600;">💼 ${_orcAEsc(c.fundo)}</span>` : ''}</span>
           <div style="display:flex;gap:6px;">
-            <button onclick="abrirNovaSubcategoria('${c.id}','${c.tipo}')" style="background:#ede9fe;color:#6d28d9;border:none;border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer;">+ Subcategoria</button>
-            <button onclick="editarCategoria('${c.id}')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 8px;font-size:12px;cursor:pointer;">✏️</button>
+            <button onclick="abrirNovaSubcategoria('${c.id}','${c.tipo}')" class="btn-leve" style="padding:5px 9px;font-size:12px;">+ Subcategoria</button>
+            <button onclick="editarCategoria('${c.id}')" aria-label="Editar" class="btn-leve" style="padding:5px 9px;font-size:12px;">✏️</button>
           </div>
         </div>
-        ${subs.length > 0 ? `<div style="margin-top:8px;padding-left:12px;border-left:2px solid #e2e8f0;">
+        ${subs.length > 0 ? `<div style="margin-top:8px;margin-left:4px;padding-left:12px;border-left:2px solid #c7d2fe;">
           ${subs.map(s => `
             <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid #f1f5f9;">
               <span style="font-size:14px;color:#374151;">${s.icone||'📁'} ${s.nome}${(s.fora_do_controle && !c.fora_do_controle) ? ' <span style="font-size:11px;color:#0369a1;background:#e0f2fe;border-radius:999px;padding:1px 7px;font-weight:600;">🤝</span>' : ''}${s.fundo && s.fundo !== c.fundo && !s.fora_do_controle ? ` <span style="font-size:11px;color:#5b21b6;background:#f5f3ff;border-radius:999px;padding:1px 7px;font-weight:600;">💼 ${_orcAEsc(s.fundo)}</span>` : ''}</span>
@@ -13443,13 +13278,13 @@ async function renderizarConfig() {
 
   const _todoHtml = `
     <!--SEC:regras-->
-    <div class="card" style="padding:16px;margin-bottom:14px;">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-weight:700;font-size:15px;">⚡ Regras de categorização</div>
+        <div class="quadro-tit" style="font-size:15px;">⚡ Regras de categorização</div>
         <span style="font-size:12px;color:#94a3b8;">${regras.length}</span>
       </div>
       ${regras.length ? regras.map(r => `
-        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px;background:#f8fafc;border-radius:8px;margin-bottom:6px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 0;border-top:1px solid #f1f5f9;">
           <div style="flex:1;min-width:0;">
             <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">"${r.padrao}"</div>
             <div style="font-size:12px;color:#94a3b8;">→ ${r.categorias?.icone || '📁'} ${r.categorias?.nome || 'categoria removida'}${r.favorecidos ? ' • ' + r.favorecidos.nome : ''} • usada ${r.usos || 0}x</div>
@@ -13460,18 +13295,18 @@ async function renderizarConfig() {
     </div>
 
     <!--SEC:contas-->
-    <div class="card" style="padding:16px;margin-bottom:14px;">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-weight:700;font-size:15px;">🏦 Contas Bancárias</div>
-        <button onclick="abrirModalConta()" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;">+ Conta</button>
+        <div class="quadro-tit" style="font-size:15px;">🏦 Contas Bancárias</div>
+        <button onclick="abrirModalConta()" class="btn-cheio">+ Conta</button>
       </div>
       ${contas.length ? contas.map(c => `
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px;background:#f8fafc;border-radius:8px;margin-bottom:6px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-top:1px solid #f1f5f9;">
           <div>
-            <div style="font-weight:600;">🏦 ${c.nome}</div>
+            <div style="font-weight:600;font-size:14px;">${c.nome}</div>
             <div style="font-size:12px;color:#64748b;">${c.banco} · ${c.tipo === 'corrente' ? 'Conta Corrente' : c.tipo === 'poupanca' ? 'Poupança' : c.tipo === 'investimento' ? 'Investimento' : 'Outro'} · Saldo inicial: ${R$(c.saldo_inicial)}</div>
           </div>
-          <button onclick="editarConta('${c.id}')" style="background:#f1f5f9;border:none;border-radius:6px;padding:4px 8px;font-size:13px;cursor:pointer;">✏️</button>
+          <button onclick="editarConta('${c.id}')" aria-label="Editar" class="btn-leve" style="padding:5px 9px;font-size:12px;">✏️</button>
         </div>`).join('') : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma conta cadastrada.</div>'}
       ${contasEncerradas.length ? `<div style="font-size:12px;font-weight:700;color:#64748b;margin:12px 0 6px;">🔒 Contas encerradas</div>` + contasEncerradas.map(c => `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px dashed #cbd5e1;border-radius:8px;margin-bottom:6px;color:#64748b;">
@@ -13483,45 +13318,45 @@ async function renderizarConfig() {
         </div>`).join('') : ''}
     </div>
     <!--SEC:despesas-->
-    <div class="card" style="padding:16px;margin-bottom:14px;">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-weight:700;font-size:15px;">💸 Despesas</div>
-        <button onclick="abrirModalCategoria('despesa')" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;">+ Categoria</button>
+        <div class="quadro-tit" style="font-size:15px;">💸 Despesas</div>
+        <button onclick="abrirModalCategoria('despesa')" class="btn-cheio">+ Categoria</button>
       </div>
       <div style="max-height:320px;overflow-y:auto;padding-right:4px;">
         ${despesas.length ? renderArvore(despesas) : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma categoria ainda.</div>'}
       </div>
     </div>
     <!--SEC:receitas-->
-    <div class="card" style="padding:16px;margin-bottom:14px;">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-weight:700;font-size:15px;">💰 Receitas</div>
-        <button onclick="abrirModalCategoria('receita')" style="background:#059669;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;">+ Categoria</button>
+        <div class="quadro-tit" style="font-size:15px;">💰 Receitas</div>
+        <button onclick="abrirModalCategoria('receita')" class="btn-cheio">+ Categoria</button>
       </div>
       <div style="max-height:320px;overflow-y:auto;padding-right:4px;">
         ${receitas.length ? renderArvore(receitas) : '<div style="color:#94a3b8;font-size:13px;padding:8px 0;">Nenhuma categoria ainda.</div>'}
       </div>
     </div>
     <!--SEC:recorrencias-->
-    <div class="card" style="padding:16px;margin-bottom:14px;">
-      <div style="font-weight:700;font-size:15px;margin-bottom:12px;">🔁 Recorrências ativas</div>
+    <div class="card quadro" style="padding:16px;">
+      <div class="quadro-tit" style="font-size:15px;margin-bottom:12px;">🔁 Recorrências ativas</div>
       <div style="max-height:280px;overflow-y:auto;padding-right:4px;">
       ${recorrencias.length ? recorrencias.map(r => {
         const nome = r.favorecidos?.nome || r.categorias?.nome || 'Sem nome';
         const icone = r.categorias?.icone || '🔁';
         const forma = r.forma_pagamento === 'cartao' ? (r.cartoes?.nome || 'Crédito') : r.forma_pagamento;
         return `
-        <div style="display:flex;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid #f1f5f9;">
+        <div style="padding:12px 0;border-top:1px solid #f1f5f9;">
           <div>
             <div style="font-weight:600;font-size:14px;">${icone} ${nome}</div>
             <div style="font-size:12px;color:#94a3b8;">R$ ${Number(r.valor).toLocaleString('pt-BR',{minimumFractionDigits:2})} • dia ${r.dia_do_mes} • ${forma}</div>
             <div style="font-size:12px;color:${r.meses && r.meses.length ? '#4f46e5' : '#94a3b8'};">📅 ${resumoMeses(r.meses)}</div>
             <button type="button" onclick="alternarAutomaticoRec('${r.id}')" style="margin-top:4px;background:${r.automatico ? '#d1fae5' : '#f1f5f9'};color:${r.automatico ? '#065f46' : '#475569'};border:none;border-radius:999px;padding:3px 10px;font-size:11px;font-weight:600;cursor:pointer;">${r.automatico ? '⚡ Lança automaticamente' : '✋ Confirmar antes de lançar'} · trocar</button>
           </div>
-          <div style="display:flex;gap:6px;flex-shrink:0;">
-            <button onclick="abrirEditarRecorrencia('${r.id}')" style="background:#f1f5f9;color:#334155;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">✏️ Editar</button>
-            <button onclick="abrirEdicaoMesesRec('${r.id}')" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">Meses</button>
-            <button onclick="desativarRecorrencia('${r.id}')" style="background:#fee2e2;color:#dc2626;border:none;border-radius:6px;padding:6px 10px;font-size:12px;cursor:pointer;">Cancelar</button>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px;">
+            <button onclick="abrirEditarRecorrencia('${r.id}')" class="btn-leve">Editar</button>
+            <button onclick="abrirEdicaoMesesRec('${r.id}')" class="btn-leve">Meses</button>
+            <button onclick="desativarRecorrencia('${r.id}')" class="btn-leve" style="background:#fee2e2;color:#dc2626;">Cancelar</button>
           </div>
         </div>
         <div id="rec-meses-edit-${r.id}" class="hidden"></div>`;
@@ -13529,10 +13364,10 @@ async function renderizarConfig() {
       </div>
     </div>
     <!--SEC:favorecidos-->
-    <div class="card" style="padding:16px;margin-bottom:14px;">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-weight:700;font-size:15px;">👥 Favorecidos</div>
-        <button onclick="abrirModalFavorecido()" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;">+ Favorecido</button>
+        <div class="quadro-tit" style="font-size:15px;">👥 Favorecidos</div>
+        <button onclick="abrirModalFavorecido()" class="btn-cheio">+ Favorecido</button>
       </div>
       <div style="max-height:280px;overflow-y:auto;padding-right:4px;">
       ${favorecidos.length ? favorecidos.map(f => `
@@ -13543,10 +13378,10 @@ async function renderizarConfig() {
       </div>
     </div>
     <!--SEC:grupos-->
-    <div class="card" style="padding:16px;margin-bottom:14px;">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-weight:700;font-size:15px;">🎯 Grupos</div>
-        <button onclick="abrirModalGrupo()" style="background:#4f46e5;color:white;border:none;border-radius:8px;padding:6px 10px;font-size:13px;cursor:pointer;">+ Grupo</button>
+        <div class="quadro-tit" style="font-size:15px;">🎯 Grupos</div>
+        <button onclick="abrirModalGrupo()" class="btn-cheio">+ Grupo</button>
       </div>
       <div style="max-height:280px;overflow-y:auto;padding-right:4px;">
       ${grupos.length ? grupos.map(g => `
@@ -13557,9 +13392,7 @@ async function renderizarConfig() {
       </div>
     </div>
     <!--SEC:sair-->
-    <div class="card" style="padding:16px;">
-      <button onclick="fazerLogout()" class="btn-danger" style="width:100%;text-align:left;">🚪 Sair da conta</button>
-    </div>`;
+    <button onclick="fazerLogout()" class="btn-danger" style="width:100%;padding:12px;border-radius:12px;font-weight:600;">Sair da conta</button>`;
   // Divide em tópicos: o menu mostra só a lista; ao tocar, abre um tópico por vez
   const secoes = {};
   _todoHtml.split('<!--SEC:').slice(1).forEach(b => {
@@ -13582,13 +13415,13 @@ async function renderizarConfig() {
     configTopico = null;
     if (titulo) titulo.style.display = '';
     el.innerHTML = `
-      <div class="card" style="padding:6px 0;margin-bottom:14px;">
+      <div class="card quadro">
         ${topicos.map((t, i) => `
           <button type="button" onclick="abrirTopicoConfig('${t.id}')" style="display:flex;align-items:center;gap:12px;width:100%;background:none;border:none;${i ? 'border-top:1px solid #f1f5f9;' : ''}padding:13px 16px;cursor:pointer;text-align:left;">
-            <span style="font-size:22px;width:28px;text-align:center;">${t.icone}</span>
+            <span class="ico" style="background:#eef2ff;">${t.icone}</span>
             <span style="flex:1;min-width:0;">
               <span style="display:block;font-weight:600;font-size:15px;color:#1e293b;">${t.nome}</span>
-              <span style="display:block;font-size:12px;color:#94a3b8;">${t.info}</span>
+              <span style="display:block;font-size:12px;color:#64748b;">${t.info}</span>
             </span>
             <span style="font-size:20px;color:#cbd5e1;">›</span>
           </button>`).join('')}
@@ -13600,7 +13433,7 @@ async function renderizarConfig() {
   // Dentro do tópico a lista aparece inteira (sem rolagem interna)
   const corpo = (secoes[aberto.id] || '').replace(/max-height:\d+px;overflow-y:auto;/g, '');
   el.innerHTML = `
-    <div style="position:sticky;top:0;z-index:30;background:#f1f5f9;padding:6px 0 10px;margin-bottom:4px;">
+    <div style="position:sticky;top:var(--topo-app, 0px);z-index:29;background:#f1f5f9;padding:6px 0 10px;margin-bottom:4px;">
       <button type="button" onclick="fecharTopicoConfig()" style="display:flex;align-items:center;gap:8px;background:white;border:1px solid #e2e8f0;border-radius:10px;padding:9px 14px;font-size:14px;font-weight:600;color:#4f46e5;cursor:pointer;box-shadow:0 1px 2px rgba(0,0,0,.05);">
         ‹ Menu <span style="color:#94a3b8;font-weight:500;">· ${aberto.icone} ${aberto.nome}</span>
       </button>
