@@ -20,6 +20,10 @@
     input, select, textarea { width: 100%; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 12px; font-size: 15px; outline: none; }
     input:focus, select:focus, textarea:focus { border-color: #4f46e5; box-shadow: 0 0 0 3px rgba(79,70,229,0.1); }
     label { font-size: 13px; color: #64748b; font-weight: 500; margin-bottom: 4px; display: block; }
+    .sem-setas { -moz-appearance: textfield; appearance: textfield; }
+    .sem-setas::-webkit-inner-spin-button, .sem-setas::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+    .ano-seta { width: 44px; height: 40px; border: 1px solid #e2e8f0; background: white; border-radius: 8px; font-size: 24px; font-weight: 700; color: #4f46e5; cursor: pointer; line-height: 1; }
+    .ano-seta:hover { background: #ede9fe; }
     .badge-verde { background: #d1fae5; color: #065f46; border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
     .badge-vermelho { background: #fee2e2; color: #991b1b; border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
     .badge-amarelo { background: #fef3c7; color: #92400e; border-radius: 20px; padding: 2px 10px; font-size: 12px; font-weight: 600; }
@@ -1185,7 +1189,11 @@
     </div>
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:16px;">
       <label style="margin:0;font-size:13px;">Ano:</label>
-      <input type="number" id="evolucao-ano" value="2026" min="2020" max="2099" style="width:80px;padding:6px 10px;font-size:14px;" onchange="carregarEvolucaoAnual()" />
+      <input type="number" id="evolucao-ano" value="2026" min="2020" max="2099" class="sem-setas" style="width:76px;height:40px;padding:6px 10px;font-size:16px;font-weight:700;text-align:center;" onchange="carregarEvolucaoAnual()" />
+      <div style="display:flex;gap:6px;">
+        <button type="button" class="ano-seta" onclick="evolucaoMudarAno(-1)" title="Ano anterior" aria-label="Ano anterior">‹</button>
+        <button type="button" class="ano-seta" onclick="evolucaoMudarAno(1)" title="Próximo ano" aria-label="Próximo ano">›</button>
+      </div>
     </div>
     <div id="evolucao-content"><div class="spinner"></div></div>
   </div>
@@ -11723,8 +11731,17 @@ function abrirEvolucaoAnual() {
   carregarEvolucaoAnual();
 }
 
+function evolucaoMudarAno(passo) {
+  const campo = document.getElementById('evolucao-ano');
+  const ano = (parseInt(campo.value) || anoAtual) + passo;
+  if (ano < Number(campo.min) || ano > Number(campo.max)) return;
+  campo.value = ano;
+  carregarEvolucaoAnual();
+}
+
 async function carregarEvolucaoAnual() {
-  const ano = parseInt(document.getElementById('evolucao-ano').value);
+  const campoAno = document.getElementById('evolucao-ano');
+  const ano = parseInt(campoAno.value);
   const el = document.getElementById('evolucao-content');
   el.innerHTML = '<div class="spinner"></div>';
 
@@ -11735,6 +11752,9 @@ async function carregarEvolucaoAnual() {
     .not('cartao_id', 'is', null)
     .gte('data', `${ano}-01-01`)
     .lte('data', `${ano}-12-31`);
+
+  // Ano trocado enquanto carregava: quem vale é a busca mais nova
+  if (parseInt(campoAno.value) !== ano) return;
 
   const lancamentos = data || [];
 
