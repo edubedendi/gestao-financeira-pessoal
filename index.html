@@ -975,87 +975,7 @@
 </div>
 
 <!-- Modal Holerite -->
-<div id="modal-holerite" class="modal-overlay hidden">
-  <div class="modal-box" style="max-height:90vh;overflow-y:auto;">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;">
-      <h3 style="margin:0;font-size:18px;font-weight:700;">Holerite — <span id="hol-mes-titulo"></span></h3>
-      <button onclick="fecharModal('modal-holerite')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
-    </div>
-    <div style="display:flex;align-items:center;gap:8px;margin-bottom:18px;">
-      <label style="font-size:14px;margin:0;white-space:nowrap;">📅 Data de pagamento</label>
-      <input type="date" id="hol-data" style="flex:1;" />
-    </div>
-    <!-- PROVENTOS -->
-    <div style="margin-bottom:18px;">
-      <div style="font-size:11px;font-weight:700;color:#059669;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">💼 Proventos</div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">💼 Horas Normais</label>
-        <input type="number" id="hol-horas_normais" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">☀️ Horas Extras c/ 50%</label>
-        <input type="number" id="hol-horas_extras" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🔥 Horas Extras c/ 100%</label>
-        <input type="number" id="hol-horas_extras_100" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🌙 DSR Reflexo</label>
-        <input type="number" id="hol-dsr" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-    </div>
-    <!-- DESCONTOS FISCAIS -->
-    <div style="margin-bottom:18px;">
-      <div style="font-size:11px;font-weight:700;color:#ea580c;text-transform:uppercase;letter-spacing:.5px;margin-bottom:4px;">📋 Descontos Fiscais</div>
-      <div style="font-size:11px;color:#94a3b8;margin-bottom:10px;">Lançados como despesa — reduzem seu saldo real</div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🏛️ INSS</label>
-        <input type="number" id="hol-inss" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">📋 IRRF</label>
-        <input type="number" id="hol-irrf" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-    </div>
-    <!-- OUTROS DESCONTOS -->
-    <div style="margin-bottom:18px;">
-      <div style="font-size:11px;font-weight:700;color:#dc2626;text-transform:uppercase;letter-spacing:.5px;margin-bottom:10px;">💊 Outros Descontos</div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🍽️ Desconto Refeição</label>
-        <input type="number" id="hol-desc_refeicao" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🍱 Refeição Empresa</label>
-        <input type="number" id="hol-refeicao_emp" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🛡️ Seguro de Vida</label>
-        <input type="number" id="hol-seguro_vida" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🏢 Taxa Sindicato</label>
-        <input type="number" id="hol-taxa_sind" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🏥 Mensalidade Unimed</label>
-        <input type="number" id="hol-unimed_mens" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
-        <label style="flex:1;font-size:14px;margin:0;">🏥 Coparticipação Unimed</label>
-        <input type="number" id="hol-unimed_copat" placeholder="0,00" step="0.01" min="0" style="width:130px;" oninput="recalcularHolerite()" />
-      </div>
-    </div>
-    <!-- RESUMO -->
-    <div style="background:#f8fafc;border-radius:10px;padding:14px;margin-bottom:20px;">
-      <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="color:#64748b;">Total Proventos:</span><span id="hol-bruto" style="font-weight:600;">R$ 0,00</span></div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:8px;"><span style="color:#64748b;">Total Descontos:</span><span id="hol-descontos" style="font-weight:600;color:#dc2626;">R$ 0,00</span></div>
-      <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;"><span style="font-weight:700;">Valor Líquido:</span><span id="hol-liquido" style="font-weight:700;color:#059669;font-size:18px;">R$ 0,00</span></div>
-    </div>
-    <div style="font-size:12px;color:#94a3b8;margin-bottom:16px;">📌 O holerite é só um registro de referência (bruto, descontos e IR). Ele não gera lançamentos. Lance o salário líquido manualmente na sua conta corrente.</div>
-    <button class="btn-primary" style="width:100%;" onclick="salvarHolerite()">Salvar Holerite</button>
-  </div>
-</div>
+<div id="modal-holerite" class="modal-overlay hidden"><div class="modal-box" id="modal-holerite-box"></div></div>
 
 <!-- Modal Patrimônio (bem, dívida, valor, venda): conteúdo montado em _patModal -->
 <div id="modal-patrimonio" class="modal-overlay hidden"><div class="modal-box" id="modal-patrimonio-box"></div></div>
@@ -1537,7 +1457,7 @@ function abrirModal(id) { document.getElementById(id).classList.remove('hidden')
 // e o botão fica desabilitado com "Salvando…".
 // ============================================================
 const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancamentoRateio','salvarFavorecido','salvarGrupo',
-  'salvarCartao','salvarConta','salvarHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','sonhoSalvar','sonhoSalvarGut','sonhoConfirmarRealizado','sonhoReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
+  'salvarCartao','salvarConta','salvarHolerite','excluirHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','sonhoSalvar','sonhoSalvarGut','sonhoConfirmarRealizado','sonhoReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','desfazerRegraDoImport','aplicarMes','excluirSelecionados',
   'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento','salvarEditarRecorrencia','imprevSalvarPct'];
@@ -6961,12 +6881,12 @@ function montarGruposOrcamento(orcLista) {
   return grupos;
 }
 
-// IDs das categorias usadas pelo holerite (identificadas pelo nome em HOL_FIELDS).
+// IDs das categorias usadas pelo holerite (identificadas pelo nome em HOL_CATEGORIAS).
 // Servem para nunca aparecerem no Orçamento — são apenas referência.
 // Categorias do holerite: nome de item do holerite E (na raiz ou dentro de uma categoria "... holerite").
 // Uma categoria pessoal com o mesmo nome (ex.: Seguro de vida em Despesas pessoais) não é afetada.
 function _ehCatHolerite(c) {
-  const nomes = new Set(HOL_FIELDS.map(f => (f.catNome || '').toLowerCase().trim()));
+  const nomes = new Set(HOL_CATEGORIAS.map(n => n.toLowerCase()));
   if (!nomes.has((c.nome || '').toLowerCase().trim())) return false;
   if (!c.parent_id) return true;
   const pai = (categorias || []).find(x => x.id === c.parent_id);
@@ -12382,256 +12302,277 @@ async function excluirCartao() {
 }
 
 // ============================================================
-// HOLERITE
+// HOLERITE — cada recibo com seus itens, em tabelas próprias (holerites, holerite_itens).
+// É só registro: não gera lançamento nem mexe no saldo. O dinheiro entra pelo extrato.
+// O ano segue a data do pagamento, como no imposto de renda.
 // ============================================================
 
-// Campos fixos do holerite — sem dependência de holerite_tipo nas categorias
-const HOL_FIELDS = [
-  { id: 'horas_normais', label: 'Horas Normais',        tipo: 'receita', icone: '💼', catNome: 'Horas normais',               grupo: 'provento' },
-  { id: 'horas_extras',  label: 'Horas Extras c/ 50%',  tipo: 'receita', icone: '☀️', catNome: 'Horas extras c/ 50%',         grupo: 'provento' },
-  { id: 'horas_extras_100', label: 'Horas Extras c/ 100%', tipo: 'receita', icone: '🔥', catNome: 'Horas extras c/ 100%',    grupo: 'provento' },
-  { id: 'dsr',           label: 'DSR Reflexo',           tipo: 'receita', icone: '🌙', catNome: 'DSR reflexo',                 grupo: 'provento' },
-  { id: 'inss',          label: 'INSS',                  tipo: 'despesa', icone: '🏛️', catNome: 'INSS',                        grupo: 'fiscal'   },
-  { id: 'irrf',          label: 'IRRF',                  tipo: 'despesa', icone: '📋', catNome: 'IRRF',                        grupo: 'fiscal'   },
-  { id: 'desc_refeicao', label: 'Desconto Refeição',     tipo: 'despesa', icone: '🍽️', catNome: 'Desconto refeição',           grupo: 'desconto' },
-  { id: 'refeicao_emp',  label: 'Refeição Empresa',      tipo: 'despesa', icone: '🍱', catNome: 'Refeição empresa',            grupo: 'desconto' },
-  { id: 'seguro_vida',   label: 'Seguro de Vida',         tipo: 'despesa', icone: '🛡️', catNome: 'Seguro de vida',             grupo: 'desconto' },
-  { id: 'taxa_sind',     label: 'Taxa Sindicato',         tipo: 'despesa', icone: '🏢', catNome: 'Taxa assistencial sindicato', grupo: 'desconto' },
-  { id: 'unimed_mens',   label: 'Mensalidade Unimed',     tipo: 'despesa', icone: '🏥', catNome: 'Mensalidade Unimed',         grupo: 'desconto' },
-  { id: 'unimed_copat',  label: 'Coparticipação Unimed',  tipo: 'despesa', icone: '🏥', catNome: 'Coparticipação Unimed',      grupo: 'desconto' },
-];
+// Categorias antigas com nome de item de holerite: continuam fora do orçamento (ver _ehCatHolerite)
+const HOL_CATEGORIAS = ['Horas normais', 'Horas extras c/ 50%', 'Horas extras c/ 100%', 'DSR reflexo', 'INSS', 'IRRF', 'Desconto refeição',
+  'Refeição empresa', 'Seguro de vida', 'Taxa assistencial sindicato', 'Mensalidade Unimed', 'Coparticipação Unimed'];
 
-// Encontra categoria pelo nome ou cria automaticamente
-async function encontrarOuCriarCatHol(catNome, tipo, icone) {
-  // Prefere a categoria que está no grupo do holerite; só usa outra com o mesmo nome se não houver
-  const candidatas = categorias.filter(c => c.nome === catNome && c.tipo === tipo);
-  const cat = candidatas.find(_ehCatHolerite) || candidatas[0];
-  if (cat) return cat.id;
-  const uid = (await sb.auth.getUser()).data.user.id;
-  const { data } = await sb.from('categorias').insert({ user_id: uid, nome: catNome, tipo, icone }).select().single();
-  await carregarCategorias();
-  return data?.id;
+const _HOL_TIPOS = [
+  { tipo: 'salario',       icone: '💼', rot: 'Salário' },
+  { tipo: 'complemento',   icone: '➕', rot: 'Complemento de salário' },
+  { tipo: 'ferias',        icone: '🏖️', rot: 'Férias (adiantamento)', adiantado: true },
+  { tipo: 'decimo_adiant', icone: '🎄', rot: '13º, 1ª parcela', adiantado: true },
+  { tipo: 'decimo',        icone: '🎄', rot: '13º, 2ª parcela' }
+];
+const _HOL_GANHOS = [['Salário', '#4338ca'], ['Horas extras e DSR', '#0891b2'], ['Férias', '#d97706'], ['13º salário', '#8b5cf6'], ['Adiantado, a descontar', '#059669']];
+const _HOL_DESCONTOS = [['INSS', '#b91c1c'], ['Imposto de renda', '#f87171'], ['Plano de saúde', '#ea580c'], ['Outros descontos', '#94a3b8'], ['Adiantado no ano anterior', '#64748b']];
+let _hol = null;      // { lista, receitas }
+let _holForm = null;  // holerite aberto para edição
+
+const _holTipo = t => _HOL_TIPOS.find(x => x.tipo === t) || _HOL_TIPOS[0];
+const _holSem = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const _holSoma = (itens, tipo) => _patCent(itens.filter(i => i.tipo === tipo).reduce((t, i) => t + Number(i.valor), 0));
+const _holLiquido = h => _patCent(_holSoma(h.itens, 'provento') - _holSoma(h.itens, 'desconto'));
+// Devolução do que já foi pago adiantado (férias e 1ª parcela do 13º): não é desconto de verdade
+const _holDevolucao = i => i.tipo === 'desconto' && /adto|adiant/.test(_holSem(i.nome));
+const _holDecimo = i => /\b13/.test(i.nome);
+
+function _holGrupo(i) {
+  const n = _holSem(i.nome);
+  if (i.tipo === 'provento') return _holDecimo(i) ? '13º salário' : /ferias/.test(n) ? 'Férias' : /extra|dsr/.test(n) ? 'Horas extras e DSR' : 'Salário';
+  return /inss/.test(n) ? 'INSS' : /irrf/.test(n) ? 'Imposto de renda' : /unimed|saude/.test(n) ? 'Plano de saúde' : 'Outros descontos';
 }
 
-// Retorna lançamentos de holerite do período — apenas os marcados com observacao='__hol__'
-async function buscarLancamentosHolerite(dataInicio, dataFim) {
-  const { data } = await sb.from('lancamentos').select('*, categorias(nome,icone)')
-    .eq('observacao', '__hol__').gte('data', dataInicio).lte('data', dataFim);
-  return data || [];
+async function _holCarregar() {
+  const [lista, itens, receitas] = await Promise.all([
+    _cfTodos(() => sb.from('holerites').select('*').order('id')),
+    _cfTodos(() => sb.from('holerite_itens').select('*').order('id')),
+    _cfTodos(() => sb.from('lancamentos').select('data,valor,observacao').eq('tipo', 'receita').order('id'))
+  ]);
+  itens.sort((a, b) => a.ordem - b.ordem);
+  lista.forEach(h => { h.itens = itens.filter(i => i.holerite_id === h.id); });
+  lista.sort((a, b) => a.data_pagamento < b.data_pagamento ? 1 : a.data_pagamento > b.data_pagamento ? -1 : 0);
+  _hol = { lista, receitas: receitas.filter(l => l.observacao !== '__hol__') };
+}
+
+// Totais do ano. O adiantamento sai dos ganhos porque o holerite seguinte traz o valor cheio e desconta o que já foi pago.
+function _holTotais(lista) {
+  const g = {}, d = {};
+  let adiantado = 0, devolvido = 0, fgts = 0;
+  for (const h of lista) {
+    fgts += Number(h.fgts || 0);
+    if (_holTipo(h.tipo).adiantado) { adiantado += _holLiquido(h); continue; }
+    for (const i of h.itens) {
+      if (_holDevolucao(i)) { devolvido += Number(i.valor); continue; }
+      const onde = i.tipo === 'provento' ? g : d, k = _holGrupo(i);
+      onde[k] = (onde[k] || 0) + Number(i.valor);
+    }
+  }
+  const dif = _patCent(adiantado - devolvido);
+  if (dif > 0) g['Adiantado, a descontar'] = dif;
+  if (dif < 0) d['Adiantado no ano anterior'] = -dif;
+  const monta = (ordem, m) => ordem.filter(([n]) => m[n]).map(([nome, cor]) => ({ nome, cor, v: _patCent(m[nome]) }));
+  return { ganhos: monta(_HOL_GANHOS, g), descontos: monta(_HOL_DESCONTOS, d), fgts: _patCent(fgts) };
+}
+
+function _holQuadro(lista) {
+  const t = _holTotais(lista), soma = l => _patCent(l.reduce((s, p) => s + p.v, 0));
+  const totG = soma(t.ganhos), totD = soma(t.descontos), escala = Math.max(totG, totD) || 1, liquido = _patCent(totG - totD);
+  const pct = v => `${Math.round(v / (totG || 1) * 100)}%`;
+  const bloco = (rot, l, total, cor, sinal) => `
+    <div style="padding:16px 16px 14px;${sinal ? 'border-top:1px solid #f1f5f9;' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+        <span style="font-size:14px;font-weight:600;white-space:nowrap;color:#475569;">${rot}</span>
+        <span style="font-size:clamp(17px,5.2vw,20px);font-weight:700;letter-spacing:-0.3px;white-space:nowrap;color:${cor};">${total ? sinal : ''}${R$(total)}</span>
+      </div>
+      <div role="img" aria-label="${rot}: ${l.map(p => `${p.nome} ${R$(p.v)}`).join(', ')}" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:${sinal ? '#fef2f2' : '#eef2ff'};margin:10px 0;">
+        ${l.map(p => `<span title="${p.nome}: ${R$(p.v)} (${pct(p.v)} do bruto)" style="width:${(p.v / escala * 100).toFixed(2)}%;min-width:3px;background:${p.cor};"></span>`).join('')}
+      </div>
+      ${l.map(p => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.75;color:#475569;">
+        <span style="flex:none;width:9px;height:9px;border-radius:3px;background:${p.cor};"></span><span style="flex:1;min-width:0;">${p.nome}</span>
+        <span style="white-space:nowrap;color:#1e293b;font-variant-numeric:tabular-nums;">${R$(p.v)}</span></div>`).join('')}
+    </div>`;
+  return `
+    <div class="card" id="hol-quadro" style="margin-bottom:12px;overflow:hidden;border-radius:16px;">
+      ${bloco('O que ganhei', t.ganhos, totG, '#1d4ed8', '')}
+      ${bloco('O que descontaram', t.descontos, totD, '#dc2626', '− ')}
+      <div style="background:linear-gradient(135deg,#312e81,#4f46e5);color:white;padding:18px 16px 16px;">
+        <div style="font-size:14px;font-weight:600;color:#c7d2fe;">O que recebi</div>
+        <div style="font-size:13px;color:#e0e7ff;margin-top:10px;">Líquido pago em ${anoAtual}</div>
+        <div id="hol-ano-liquido" style="font-size:clamp(28px,8.6vw,38px);line-height:1.15;font-weight:700;letter-spacing:-0.8px;white-space:nowrap;">${_patSinal(liquido)}</div>
+        <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">${pct(liquido)} do que ganhei. Os descontos levaram ${pct(totD)}</div>
+        ${t.fgts ? `<div style="background:rgba(255,255,255,0.12);border-radius:12px;padding:12px 14px;margin-top:14px;">
+          <div style="font-size:13px;color:#e0e7ff;">FGTS depositado pela empresa</div>
+          <div style="font-size:22px;line-height:1.25;font-weight:700;letter-spacing:-0.3px;white-space:nowrap;">${R$(t.fgts)}</div>
+          <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">Não entra no salário: fica guardado na sua conta do FGTS</div>
+        </div>` : ''}
+      </div>
+    </div>`;
+}
+
+// O líquido apareceu no extrato? null = pagamento de antes do primeiro lançamento do app
+function _holNoExtrato(h) {
+  const dia = iso => new Date(iso + 'T12:00:00').getTime() / 86400000, liq = _holLiquido(h);
+  if (_hol.receitas.some(l => Math.abs(Number(l.valor) - liq) < 0.005 && Math.abs(dia(l.data) - dia(h.data_pagamento)) <= 7)) return true;
+  const primeira = _hol.receitas.reduce((m, l) => !m || l.data < m ? l.data : m, '');
+  return !primeira || h.data_pagamento < primeira ? null : false;
+}
+
+// Competências sem holerite de salário, entre o primeiro e o último, pagas (no mês seguinte) no ano da tela
+function _holFaltando() {
+  const tem = new Set(_hol.lista.filter(h => h.tipo === 'salario').map(h => h.ano * 12 + h.mes - 1)), faltam = [];
+  if (!tem.size) return faltam;
+  for (let k = Math.min(...tem); k < Math.max(...tem); k++) {
+    if (!tem.has(k) && Math.floor((k + 1) / 12) === anoAtual) faltam.push(`${meses[k % 12].toLowerCase()} de ${Math.floor(k / 12)}`);
+  }
+  return faltam;
+}
+
+function _holCartao(h) {
+  const t = _holTipo(h.tipo), ext = _holNoExtrato(h), bruto = _holSoma(h.itens, 'provento'), desc = _holSoma(h.itens, 'desconto');
+  const aberto = h.data_pagamento.slice(0, 7) === `${anoAtual}-${String(mesAtual).padStart(2, '0')}`;
+  const linhas = (tipo, cor, sinal) => h.itens.filter(i => i.tipo === tipo).map(i => `
+    <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.8;color:#475569;"><span>${_cfEsc(i.nome)}</span>
+      <span style="white-space:nowrap;font-variant-numeric:tabular-nums;color:${cor};">${sinal}${R$(i.valor)}</span></div>`).join('');
+  const total = (rot, v, cor) => `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:${cor};border-top:1px solid #f1f5f9;margin:4px 0 10px;padding-top:4px;"><span>${rot}</span><span>${v}</span></div>`;
+  return `
+    <details class="card" ${aberto ? 'open' : ''} style="padding:14px 16px;margin-bottom:10px;">
+      <summary style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none;">
+        <span style="min-width:0;"><span style="display:block;font-size:14px;font-weight:600;">${t.icone} ${t.rot}</span>
+          <span style="display:block;font-size:12px;color:#64748b;margin-top:2px;">${meses[h.mes - 1]}${h.ano === anoAtual ? '' : ' de ' + h.ano} · pago em ${_patDataBR(h.data_pagamento).slice(0, 5)}</span></span>
+        <span style="text-align:right;flex:none;"><span style="display:block;font-size:15px;font-weight:700;color:#1d4ed8;white-space:nowrap;">${R$(_holLiquido(h))}</span>
+          ${ext === null ? '' : `<span style="display:block;font-size:12px;margin-top:2px;color:${ext ? '#047857' : '#b45309'};">${ext ? '✓ confere com o extrato' : 'não achei no extrato'}</span>`}</span>
+      </summary>
+      <div style="margin-top:12px;border-top:1px solid #f1f5f9;padding-top:10px;">
+        ${linhas('provento', '#1e293b', '')}${total('Ganhos', R$(bruto), '#1d4ed8')}
+        ${desc ? linhas('desconto', '#1e293b', '− ') + total('Descontos', '− ' + R$(desc), '#dc2626') : ''}
+        ${t.adiantado ? '<div style="font-size:12px;color:#64748b;margin-bottom:10px;">Pagamento adiantado: o valor cheio vem num holerite seguinte, que desconta esta parte.</div>' : ''}
+        ${h.observacao ? `<div style="font-size:12px;color:#64748b;margin-bottom:10px;">${_cfEsc(h.observacao)}</div>` : ''}
+        <button type="button" class="btn-secondary" style="width:100%;" onclick="abrirModalHolerite('${h.id}')">✏️ Editar</button>
+      </div>
+    </details>`;
+}
+
+// Quadro para a declaração: o 13º tem imposto próprio, por isso vai separado. Adiantamento não repete.
+function _holQuadroIR(lista) {
+  const itens = lista.filter(h => !_holTipo(h.tipo).adiantado).flatMap(h => h.itens).filter(i => !_holDevolucao(i));
+  const soma = f => _patCent(itens.filter(f).reduce((t, i) => t + Number(i.valor), 0));
+  const linha = (rot, v) => v ? `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.9;color:#475569;"><span>${rot}</span><span style="white-space:nowrap;color:#1e293b;font-variant-numeric:tabular-nums;">${R$(v)}</span></div>` : '';
+  const g = (rot, dec) => soma(i => i.tipo === 'desconto' && _holDecimo(i) === dec && _holGrupo(i) === rot);
+  return `
+    <details class="card" style="padding:14px 16px;margin-bottom:12px;"><summary style="font-weight:700;font-size:15px;cursor:pointer;">🧾 Para o imposto de renda</summary>
+      <div style="margin-top:10px;">
+        ${linha('Rendimentos (sem o 13º)', soma(i => i.tipo === 'provento' && !_holDecimo(i)))}
+        ${linha('INSS', g('INSS', false))}${linha('Imposto retido', g('Imposto de renda', false))}
+        ${linha('13º salário', soma(i => i.tipo === 'provento' && _holDecimo(i)))}
+        ${linha('INSS do 13º', g('INSS', true))}${linha('Imposto retido do 13º', g('Imposto de renda', true))}
+        ${linha('Plano de saúde', g('Plano de saúde', false))}
+        <div style="font-size:12px;color:#64748b;margin-top:6px;">Soma dos holerites pagos em ${anoAtual}. Na declaração, vale o informe de rendimentos da empresa.</div>
+      </div>
+    </details>`;
 }
 
 async function renderizarHolerite() {
   const el = document.getElementById('holerite-content');
-  el.innerHTML = '<div class="spinner"></div>';
-
-  const uid = (await sb.auth.getUser()).data.user.id;
-  const dataInicio = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-01`;
-  const dataFim = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2,'0')}`;
-
-  const holLancs = await buscarLancamentosHolerite(dataInicio, dataFim);
-
-  // Busca outros lançamentos do dia 1 (receitas e despesas) fora dos campos padrão do holerite
-  const { data: rawExtras } = await sb.from('lancamentos')
-    .select('*, categorias(nome,icone)')
-    .eq('user_id', uid)
-    .eq('data', dataInicio)
-    .is('observacao', null);
-  const holLancIdsSet = new Set(holLancs.map(l => l.id));
-  const extrasAll = (rawExtras || []).filter(l => !holLancIdsSet.has(l.id));
-  const extrasReceitas = extrasAll.filter(l => l.tipo === 'receita');
-  const extras = extrasAll.filter(l => l.tipo === 'despesa');
-
-  if (holLancs.length === 0 && extrasAll.length === 0) {
-    el.innerHTML = `<div style="text-align:center;padding:40px;color:#94a3b8;">
-      <div style="font-size:40px;margin-bottom:12px;">📄</div>
-      <div style="font-size:15px;color:#374151;font-weight:600;margin-bottom:4px;">${meses[mesAtual-1]} ${anoAtual}</div>
-      <div style="font-size:13px;margin-bottom:20px;">Nenhum holerite lançado ainda.</div>
-      <button onclick="abrirModalHolerite()" style="background:#4f46e5;color:white;border:none;border-radius:10px;padding:12px 20px;font-size:14px;cursor:pointer;width:100%;">+ Lançar Holerite</button>
-    </div>`;
-    return;
-  }
-
-  const provLancs = holLancs.filter(l => l.tipo === 'receita');
-  const fiscalLancs = holLancs.filter(l => l.tipo === 'despesa' && ['INSS','IRRF'].includes(l.descricao));
-  const descLancs = holLancs.filter(l => l.tipo === 'despesa' && !['INSS','IRRF'].includes(l.descricao));
-
-  const totalProventos = provLancs.reduce((s, l) => s + Number(l.valor), 0)
-                       + extrasReceitas.reduce((s, l) => s + Number(l.valor), 0);
-  const totalFiscal = fiscalLancs.reduce((s, l) => s + Number(l.valor), 0);
-  const totalDesc = descLancs.reduce((s, l) => s + Number(l.valor), 0);
-  const totalExtras = extras.reduce((s, l) => s + Number(l.valor), 0);
-  const totalTodosDescontos = totalFiscal + totalDesc + totalExtras;
-  const liquido = totalProventos - totalTodosDescontos;
-
-  let html = `<div class="card" style="padding:20px;margin-bottom:14px;">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;">
-      <div style="font-weight:700;font-size:16px;">📄 ${meses[mesAtual-1]} ${anoAtual}</div>
-      <button onclick="abrirModalHolerite()" style="background:#f1f5f9;border:none;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px;">✏️ Editar</button>
-    </div>`;
-
-  if (provLancs.length > 0 || extrasReceitas.length > 0) {
-    html += `<div style="margin-bottom:12px;">
-      <div style="font-size:11px;color:#059669;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">💼 Proventos</div>`;
-    provLancs.forEach(l => {
-      html += `<div class="item-row"><span style="font-size:14px;">${l.categorias?.icone||''} ${l.descricao}</span><span class="valor-positivo">${R$(l.valor)}</span></div>`;
-    });
-    extrasReceitas.forEach(l => {
-      const icone = l.categorias?.icone || '💰';
-      const nome = l.descricao || l.categorias?.nome || 'Provento';
-      html += `<div class="item-row"><span style="font-size:14px;">${icone} ${nome}</span><span class="valor-positivo">${R$(l.valor)}</span></div>`;
-    });
-    html += `</div>`;
-  }
-
-  if (fiscalLancs.length > 0) {
-    html += `<div style="margin-bottom:12px;">
-      <div style="font-size:11px;color:#ea580c;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">📋 Descontos Fiscais</div>`;
-    fiscalLancs.forEach(l => {
-      html += `<div class="item-row"><span style="font-size:14px;">${l.categorias?.icone||''} ${l.descricao}</span><span style="color:#ea580c;font-weight:600;">- ${R$(l.valor)}</span></div>`;
-    });
-    html += `</div>`;
-  }
-
-  if (descLancs.length > 0 || extras.length > 0) {
-    html += `<div style="margin-bottom:12px;">
-      <div style="font-size:11px;color:#dc2626;font-weight:700;text-transform:uppercase;letter-spacing:.5px;margin-bottom:8px;">💊 Outros Descontos</div>`;
-    descLancs.forEach(l => {
-      html += `<div class="item-row"><span style="font-size:14px;">${l.categorias?.icone||''} ${l.descricao}</span><span class="valor-negativo">- ${R$(l.valor)}</span></div>`;
-    });
-    extras.forEach(l => {
-      const icone = l.categorias?.icone || '📁';
-      const nome = l.descricao || l.categorias?.nome || 'Desconto';
-      html += `<div class="item-row"><span style="font-size:14px;">${icone} ${nome}</span><span class="valor-negativo">- ${R$(l.valor)}</span></div>`;
-    });
-    html += `</div>`;
-  }
-
-  html += `<div style="background:#f8fafc;border-radius:10px;padding:14px;">
-    <div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span style="color:#64748b;">Total Proventos:</span><span style="font-weight:600;color:#059669;">${R$(totalProventos)}</span></div>
-    ${totalFiscal > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span style="color:#64748b;">Descontos Fiscais (INSS/IRRF):</span><span style="font-weight:600;color:#ea580c;">- ${R$(totalFiscal)}</span></div>` : ''}
-    ${(totalDesc + totalExtras) > 0 ? `<div style="display:flex;justify-content:space-between;margin-bottom:6px;"><span style="color:#64748b;">Outros Descontos:</span><span style="font-weight:600;color:#dc2626;">- ${R$(totalDesc + totalExtras)}</span></div>` : ''}
-    <div style="display:flex;justify-content:space-between;margin-bottom:8px;padding:8px;background:#fee2e2;border-radius:8px;">
-      <span style="font-weight:700;color:#dc2626;">Total de Todos os Descontos:</span>
-      <span style="font-weight:700;color:#dc2626;">- ${R$(totalTodosDescontos)}</span>
-    </div>
-    <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;"><span style="font-weight:700;">Valor Líquido:</span><span style="font-weight:700;color:${liquido >= 0 ? '#059669' : '#dc2626'};font-size:18px;">${R$(liquido)}</span></div>
-  </div></div>`;
-
-  html += `<div style="font-size:12px;color:#94a3b8;margin:0 0 14px;padding:0 4px;">📌 Registro de referência. O salário líquido (${R$(liquido)}) você lança manualmente na conta corrente.</div>`;
-
-  // ── Resumo IR acumulado no ano ─────────────────────────────────
-  const anualLancs = await buscarLancamentosHolerite(`${anoAtual}-01-01`, dataFim);
-
-  // Também busca receitas do dia 1 de cada mês (jan ao mês atual) fora do padrão HOL_FIELDS
-  const { data: rawAnualExtras } = await sb.from('lancamentos')
-    .select('valor')
-    .eq('user_id', uid)
-    .eq('tipo', 'receita')
-    .is('observacao', null)
-    .gte('data', `${anoAtual}-01-01`)
-    .lte('data', dataFim)
-    .filter('data', 'like', `%-01`);  // apenas dias 1 de cada mês
-  const anualExtrasReceitas = (rawAnualExtras || []);
-
-  const anualLancIds = new Set(anualLancs.map(l => l.id));
-  const provAcum = anualLancs.filter(l=>l.tipo==='receita').reduce((s,l)=>s+Number(l.valor),0)
-                 + anualExtrasReceitas.reduce((s,l)=>s+Number(l.valor),0);
-  const inssAnual = (anualLancs||[]).filter(l=>l.descricao==='INSS').reduce((s,l)=>s+Number(l.valor),0);
-  const irrfAnual = (anualLancs||[]).filter(l=>l.descricao==='IRRF').reduce((s,l)=>s+Number(l.valor),0);
-  const baseCalculo = Math.max(0, provAcum - inssAnual);
-
-  html += `<div class="card" style="padding:20px;margin-bottom:14px;border-left:4px solid #f59e0b;">
-    <div style="font-weight:700;font-size:15px;margin-bottom:14px;">📊 Resumo IR — Jan a ${meses[mesAtual-1]} ${anoAtual}</div>
-    <div style="display:grid;gap:8px;">
-      <div style="display:flex;justify-content:space-between;"><span style="color:#64748b;font-size:13px;">Rendimentos brutos acumulados</span><span style="font-weight:600;color:#059669;">${R$(provAcum)}</span></div>
-      ${inssAnual > 0 ? `<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;font-size:13px;">INSS retido acumulado</span><span style="font-weight:600;color:#ea580c;">- ${R$(inssAnual)}</span></div>` : ''}
-      ${irrfAnual > 0 ? `<div style="display:flex;justify-content:space-between;"><span style="color:#64748b;font-size:13px;">IRRF retido acumulado</span><span style="font-weight:600;color:#dc2626;">- ${R$(irrfAnual)}</span></div>` : ''}
-      <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;margin-top:2px;"><span style="font-size:13px;font-weight:600;">Base de cálculo IRRF acumulada</span><span style="font-weight:700;">${R$(baseCalculo)}</span></div>
-    </div>
-  </div>`;
-
-  el.innerHTML = html;
+  if (!_hol) el.innerHTML = '<div class="spinner"></div>';
+  try { await _holCarregar(); }
+  catch (e) { el.innerHTML = `<div class="card" style="padding:16px;color:#dc2626;">Não foi possível carregar os holerites: ${_cfEsc(e?.message || e)}</div>`; return; }
+  const lista = _hol.lista.filter(h => h.data_pagamento.startsWith(anoAtual + '-')), faltam = _holFaltando();
+  const aviso = faltam.length ? `<div class="card" style="padding:12px 16px;margin-bottom:12px;font-size:13px;color:#b45309;">Falta o holerite de ${faltam.join(' e de ')}. Os totais de ${anoAtual} estão sem ${faltam.length > 1 ? 'eles' : 'ele'}.</div>` : '';
+  el.innerHTML = lista.length
+    ? _holQuadro(lista) + aviso + `<div style="font-weight:700;font-size:15px;margin:18px 2px 10px;">Pagamentos de ${anoAtual}</div>` + lista.map(_holCartao).join('') + _holQuadroIR(lista)
+      + '<div style="font-size:12px;color:#64748b;padding:0 4px 14px;">O holerite é só registro. Quem entra no saldo é o salário lançado pelo extrato.</div>'
+    : aviso + `<div class="card" style="padding:32px 16px;text-align:center;font-size:14px;color:#64748b;">Nenhum holerite pago em ${anoAtual}.</div>`;
 }
 
-async function abrirModalHolerite() {
-  document.getElementById('hol-mes-titulo').textContent = `${meses[mesAtual-1]} ${anoAtual}`;
-
-  const dataInicio = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-01`;
-  const dataFim = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2,'0')}`;
-
-  // Carrega valores existentes do mês (novos com __hol__ + antigos por categoria)
-  const lancs = await buscarLancamentosHolerite(dataInicio, dataFim);
-
-  // Mapeia por label (novo sistema) e também por nome de categoria (sistema antigo)
-  // Usa Map com chave normalizada para evitar erros de espaço/acentuação
-  const valPorLabel = {};
-  lancs.forEach(l => {
-    // novo sistema: descricao = label do HOL_FIELDS
-    if (l.descricao) valPorLabel[l.descricao.trim()] = Number(l.valor);
-    // sistema antigo: categoria.nome = catNome do HOL_FIELDS
-    if (l.categorias?.nome) valPorLabel[l.categorias.nome.trim()] = Number(l.valor);
-  });
-
-  // Preenche os campos — usa ?? (nullish coalescing) para preservar valor 0
-  HOL_FIELDS.forEach(f => {
-    const el = document.getElementById(`hol-${f.id}`);
-    if (!el) return;
-    const val = valPorLabel[f.label.trim()] ?? valPorLabel[f.catNome.trim()] ?? null;
-    el.value = val !== null ? val : '';
-  });
-
-  // Data: usa a data de um lançamento existente ou padrão dia 05
-  const dataExistente = lancs.length > 0 ? lancs[0].data : null;
-  const dataPadrao = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-05`;
-  document.getElementById('hol-data').value = dataExistente || dataPadrao;
-
-  recalcularHolerite();
+// ---------- Lançar e editar ----------
+function abrirModalHolerite(id) {
+  if (!_hol) return;
+  const h = id ? _hol.lista.find(x => x.id === id) : null;
+  if (id && !h) return;
+  if (h) _holForm = { id: h.id, itens: h.itens.map(i => ({ nome: i.nome, tipo: i.tipo, valor: i.valor })) };
+  else {   // novo: já traz os nomes dos itens do último salário, sem os valores
+    const ultimo = _hol.lista.find(x => x.tipo === 'salario');
+    _holForm = { id: null, itens: ultimo ? ultimo.itens.map(i => ({ nome: i.nome, tipo: i.tipo, valor: '' })) : [{ nome: 'Horas normais', tipo: 'provento', valor: '' }, { nome: 'INSS', tipo: 'desconto', valor: '' }, { nome: 'IRRF', tipo: 'desconto', valor: '' }] };
+  }
+  const ant = new Date(anoAtual, mesAtual - 2, 1);   // o salário pago neste mês é o do mês anterior
+  const comp = h ? `${h.ano}-${String(h.mes).padStart(2, '0')}` : `${ant.getFullYear()}-${String(ant.getMonth() + 1).padStart(2, '0')}`;
+  document.getElementById('modal-holerite-box').innerHTML = `
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:16px;">
+      <h3 style="margin:0;font-size:18px;font-weight:700;">${h ? 'Editar holerite' : 'Novo holerite'}</h3>
+      <button type="button" aria-label="Fechar" onclick="fecharModal('modal-holerite')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+    </div>
+    <div style="display:grid;gap:12px;">
+      ${_patCampo('Tipo', `<select id="hol-tipo">${_HOL_TIPOS.map(t => `<option value="${t.tipo}" ${h?.tipo === t.tipo ? 'selected' : ''}>${t.icone} ${t.rot}</option>`).join('')}</select>`)}
+      ${_patCampo('Mês do holerite', `<input type="month" id="hol-comp" value="${comp}" />`)}
+      ${_patCampo('Data do pagamento', `<input type="date" id="hol-data" value="${h?.data_pagamento || `${anoAtual}-${String(mesAtual).padStart(2, '0')}-05`}" />`)}
+    </div>
+    <div id="hol-itens"></div>
+    <div style="margin-top:14px;">${_patCampo('FGTS do mês (opcional)', `<input type="number" id="hol-fgts" step="0.01" min="0" placeholder="0,00" value="${h?.fgts ?? ''}" />`)}</div>
+    <div id="hol-resumo" aria-live="polite" style="background:#f8fafc;border-radius:10px;padding:12px 14px;margin:16px 0;font-size:14px;color:#475569;"></div>
+    <button class="btn-primary" onclick="salvarHolerite()">Salvar</button>
+    ${h ? '<button class="btn-danger" style="width:100%;margin-top:10px;" onclick="excluirHolerite()">🗑 Excluir</button>' : ''}`;
+  _holPintarItens();
   abrirModal('modal-holerite');
 }
 
-function recalcularHolerite() {
-  let bruto = 0, desc = 0;
-  HOL_FIELDS.forEach(f => {
-    const val = parseFloat(document.getElementById(`hol-${f.id}`)?.value||0)||0;
-    if (f.tipo === 'receita') bruto += val;
-    else desc += val;
+function _holPintarItens() {
+  const bloco = (tipo, rot, cor) => `
+    <div style="font-size:14px;font-weight:700;color:${cor};margin:18px 0 8px;">${rot}</div>
+    ${_holForm.itens.map((i, k) => i.tipo !== tipo ? '' : `
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+        <input type="text" id="hol-nome-${k}" aria-label="Nome do item" placeholder="Nome" value="${_cfEsc(i.nome)}" style="flex:1;min-width:0;" />
+        <input type="number" id="hol-valor-${k}" aria-label="Valor do item" placeholder="0,00" step="0.01" min="0" value="${i.valor}" style="width:130px;" oninput="recalcularHolerite()" />
+        <button type="button" aria-label="Tirar o item" onclick="holTirarItem(${k})" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:4px;">✕</button>
+      </div>`).join('')}
+    <button type="button" onclick="holNovoItem('${tipo}')" style="background:none;border:none;padding:0;color:#4f46e5;font-size:13px;cursor:pointer;">+ Item</button>`;
+  document.getElementById('hol-itens').innerHTML = bloco('provento', 'Ganhos', '#1d4ed8') + bloco('desconto', 'Descontos', '#dc2626');
+  recalcularHolerite();
+}
+function _holLerItens() {
+  _holForm.itens.forEach((i, k) => {
+    i.nome = document.getElementById('hol-nome-' + k).value.trim();
+    const v = parseFloat(document.getElementById('hol-valor-' + k).value);
+    i.valor = isNaN(v) ? '' : v;
   });
-  document.getElementById('hol-bruto').textContent = R$(bruto);
-  document.getElementById('hol-descontos').textContent = R$(desc);
-  document.getElementById('hol-liquido').textContent = R$(bruto - desc);
+}
+function holNovoItem(tipo) { _holLerItens(); _holForm.itens.push({ nome: '', tipo, valor: '' }); _holPintarItens(); }
+function holTirarItem(k) { _holLerItens(); _holForm.itens.splice(k, 1); _holPintarItens(); }
+
+function recalcularHolerite() {
+  const soma = tipo => _patCent(_holForm.itens.reduce((t, i, k) => t + (i.tipo === tipo ? parseFloat(document.getElementById('hol-valor-' + k)?.value) || 0 : 0), 0));
+  const g = soma('provento'), d = soma('desconto');
+  document.getElementById('hol-resumo').innerHTML = `Ganhos ${R$(g)} − descontos ${R$(d)}<div style="font-size:18px;font-weight:700;color:#1d4ed8;margin-top:2px;">Líquido ${_patSinal(_patCent(g - d))}</div>`;
 }
 
 async function salvarHolerite() {
-  const uid = (await sb.auth.getUser()).data.user.id;
-  const dataLanc = document.getElementById('hol-data').value;
-  if (!dataLanc) { toast('Informe a data de pagamento', 'erro'); return; }
-  const dataInicio = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-01`;
-  const dataFim = `${anoAtual}-${String(mesAtual).padStart(2,'0')}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2,'0')}`;
-
-  // Apaga o detalhamento do holerite do mês (é só referência — nunca vira lançamento visível)
-  const { error: errDelete } = await sb.from('lancamentos').delete()
-    .eq('user_id', uid).in('observacao', ['__hol__', '__hol_liq__'])
-    .gte('data', dataInicio).lte('data', dataFim);
-  if (errDelete) { toast('Erro ao atualizar holerite: ' + errDelete.message, 'erro'); return; }
-
-  // Cria os registros de detalhamento (só referência — não contam e não aparecem nos lançamentos)
-  const novosLancs = [];
-  for (const f of HOL_FIELDS) {
-    const val = parseFloat(document.getElementById(`hol-${f.id}`)?.value||0)||0;
-    if (val <= 0) continue;
-    const catId = await encontrarOuCriarCatHol(f.catNome, f.tipo, f.icone);
-    novosLancs.push({ user_id: uid, data: dataLanc, descricao: f.label, valor: val, tipo: f.tipo, categoria_id: catId, observacao: '__hol__' });
+  _holLerItens();
+  const comp = document.getElementById('hol-comp').value, data = document.getElementById('hol-data').value;
+  if (!/^\d{4}-\d{2}$/.test(comp)) { toast('Informe o mês do holerite', 'erro'); return; }
+  if (!data) { toast('Informe a data do pagamento', 'erro'); return; }
+  const itens = _holForm.itens.filter(i => i.valor > 0);
+  if (!itens.some(i => i.tipo === 'provento')) { toast('Informe ao menos um ganho', 'erro'); return; }
+  if (itens.some(i => !i.nome)) { toast('Dê um nome a cada item com valor', 'erro'); return; }
+  const fgts = parseFloat(document.getElementById('hol-fgts').value);
+  const dados = { ano: Number(comp.slice(0, 4)), mes: Number(comp.slice(5)), tipo: document.getElementById('hol-tipo').value, data_pagamento: data, fgts: isNaN(fgts) ? null : fgts };
+  const { data: h, error } = _holForm.id ? await sb.from('holerites').update(dados).eq('id', _holForm.id).select().single()
+    : await sb.from('holerites').insert({ user_id: await _patUid(), ...dados }).select().single();
+  if (error) { toast(error.code === '23505' ? 'Este holerite já está lançado' : 'Erro ao salvar: ' + error.message, 'erro'); return; }
+  // Grava os itens novos antes de apagar os antigos: se falhar, nada se perde
+  const antigos = _holForm.id ? _hol.lista.find(x => x.id === h.id).itens.map(i => i.id) : [];
+  const { error: e1 } = await sb.from('holerite_itens').insert(itens.map((i, k) => ({ holerite_id: h.id, nome: i.nome, tipo: i.tipo, valor: i.valor, ordem: k + 1 })));
+  if (e1) {
+    if (!_holForm.id) await sb.from('holerites').delete().eq('id', h.id);
+    toast('Erro ao salvar os itens: ' + e1.message, 'erro'); return;
   }
-
-  if (novosLancs.length === 0) { toast('Preencha ao menos um campo', 'erro'); return; }
-
-  const { error: errInsert } = await sb.from('lancamentos').insert(novosLancs);
-  if (errInsert) {
-    toast('Erro ao salvar holerite: ' + errInsert.message, 'erro');
-    return; // não fecha o modal — dados ainda não foram salvos
+  if (antigos.length) {
+    const { error: e2 } = await sb.from('holerite_itens').delete().in('id', antigos);
+    if (e2) { toast('Os itens antigos não saíram: ' + e2.message, 'erro'); renderizarHolerite(); return; }
   }
-
   toast('Holerite salvo!', 'ok');
+  fecharModal('modal-holerite');
+  renderizarHolerite();
+}
+
+async function excluirHolerite() {
+  if (!confirm('Excluir este holerite? O lançamento do salário no extrato não muda.')) return;
+  const { error } = await sb.from('holerites').delete().eq('id', _holForm.id);
+  if (error) { toast('Erro ao excluir: ' + error.message, 'erro'); return; }
+  toast('Holerite excluído', 'ok');
   fecharModal('modal-holerite');
   renderizarHolerite();
 }
