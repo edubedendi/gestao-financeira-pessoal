@@ -4006,6 +4006,91 @@ function togglePendencia(id) {
   document.getElementById(id)?.classList.toggle('hidden');
 }
 
+// Quadro dos cartões no Início: faturas do mês da tela e dos dois seguintes, lado a lado
+const _CORES_CARTAO = ['#4338ca', '#0891b2', '#8b5cf6', '#d97706', '#db2777', '#64748b'];
+
+async function _carregarQuadroFaturas(ano, mes) {
+  const colunas = [0, 1, 2].map(k => {
+    const d = new Date(ano, mes - 1 + k, 1), a = d.getFullYear(), m = d.getMonth() + 1;
+    return { ano: a, mes: m, ym: `${a}-${String(m).padStart(2, '0')}` };
+  });
+  const fim = colunas[2], hoje = _cfIso(new Date()), ymHoje = hoje.slice(0, 7);
+  const [compras, pagamentos, pendentes] = await Promise.all([
+    _cfTodos(() => sb.from('lancamentos').select('id,data,valor,cartao_id')
+      .eq('tipo', 'despesa').not('cartao_id', 'is', null)
+      .gte('data', `${colunas[0].ym}-01`).lte('data', _cfFimMes(fim.ano, fim.mes)).order('id')),
+    _cfTodos(() => sb.from('lancamentos').select('descricao').eq('observacao', '__pgtofatura__').order('id')),
+    // Recorrências do cartão ainda não lançadas (mês passado não tem mais o que lançar)
+    Promise.all(colunas.map(c => c.ym < ymHoje ? [] : recorrenciasPendentes(c.ano, c.mes)))
+  ]);
+  colunas.forEach((c, k) => {
+    c.aLancar = pendentes[k].filter(p => p.r.cartao_id && p.r.tipo !== 'receita').reduce((t, p) => t + p.valor, 0);
+  });
+  const linhas = cartoes.map((c, i) => ({
+    c, cor: _CORES_CARTAO[i % _CORES_CARTAO.length],
+    faturas: colunas.map(col => {
+      const total = compras.filter(l => l.cartao_id === c.id && l.data.slice(0, 7) === col.ym).reduce((t, l) => t + Number(l.valor), 0);
+      const ref = `(${meses[col.mes - 1]}/${col.ano})`;
+      const dia = Math.min(Number(c.dia_vencimento) || 1, ultimoDiaDoMes(col.ano, col.mes));
+      const venc = `${col.ym}-${String(dia).padStart(2, '0')}`;
+      return { total, venc: `${venc < hoje ? 'venceu' : 'vence'} ${_cfBR(venc)}`,
+        paga: total > 0 && pagamentos.some(p => (p.descricao || '').includes(c.nome) && (p.descricao || '').includes(ref)) };
+    })
+  })).filter(l => l.c.ativo !== false || l.faturas.some(f => f.total > 0));   // cartão desativado só aparece se ainda tem fatura
+  const soma = l => l.faturas.reduce((t, f) => t + f.total, 0);
+  linhas.sort((a, b) => soma(b) - soma(a));
+  colunas.forEach((c, k) => { c.total = linhas.reduce((t, l) => t + l.faturas[k].total, 0); });
+  return { compras, colunas, linhas };
+}
+
+function _htmlQuadroFaturas({ colunas, linhas }) {
+  const num = v => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rotulo = c => `${meses[c.mes - 1].slice(0, 3)}/${String(c.ano).slice(2)}`;
+  const escala = Math.max(...colunas.map(c => c.total)) || 1;   // as três barras na mesma escala
+  const grade = 'display:grid;grid-template-columns:minmax(0,1fr) repeat(3,68px);column-gap:6px;';
+  const valor = 'text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;';
+  const temALancar = colunas.some(c => c.aLancar > 0.004);
+  return `
+    <div class="card" id="quadro-faturas" style="margin-bottom:14px;overflow:hidden;border-radius:16px;cursor:pointer;" onclick="navegarPara('cartoes')">
+      <div style="padding:16px 16px 12px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;">
+          <div style="font-size:14px;color:#475569;font-weight:600;">💳 Faturas dos cartões</div>
+          <div style="font-size:12px;color:#94a3b8;">ver detalhes ▶</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px;">
+          ${colunas.map((c, k) => `<div>
+            <div style="font-size:12px;color:#64748b;">${meses[c.mes - 1]}</div>
+            <div class="fat-total" style="font-size:clamp(13px,3.7vw,19px);font-weight:700;letter-spacing:-0.3px;white-space:nowrap;color:${c.total ? '#dc2626' : '#1e293b'};">${R$(c.total)}</div>
+            <div style="display:flex;gap:2px;height:8px;border-radius:4px;overflow:hidden;background:#fef2f2;margin-top:6px;">
+              ${linhas.filter(l => l.faturas[k].total > 0).map(l => `<span title="${_cfEsc(l.c.nome)}: ${R$(l.faturas[k].total)}" style="width:${(l.faturas[k].total / escala * 100).toFixed(2)}%;min-width:2px;background:${l.cor};"></span>`).join('')}
+            </div>
+          </div>`).join('')}
+        </div>
+      </div>
+      ${linhas.length ? `<div style="padding:8px 16px 12px;border-top:1px solid #f1f5f9;">
+        <div style="${grade}font-size:11px;color:#94a3b8;padding-bottom:4px;"><span></span>${colunas.map(c => `<span style="text-align:right;">${rotulo(c)}</span>`).join('')}</div>
+        ${linhas.map(l => `
+          <div style="${grade}align-items:center;border-top:1px solid #f8fafc;">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;font-size:13px;color:#475569;">
+              <span style="flex:none;width:9px;height:9px;border-radius:3px;background:${l.cor};"></span>
+              <span style="min-width:0;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">${_cfEsc(l.c.nome)}</span>
+            </div>
+            ${l.faturas.map((f, k) => `<div role="button" onclick="event.stopPropagation(); abrirFaturaDetalhada('${l.c.id}', ${colunas[k].mes}, ${colunas[k].ano})" style="${valor}padding:7px 0;">
+              <div style="font-size:13px;color:${f.total <= 0 ? '#94a3b8' : f.paga ? '#059669' : '#1e293b'};">${f.total <= 0 ? '—' : num(f.total)}</div>
+              ${f.total > 0 ? `<div style="font-size:10px;color:${f.paga ? '#059669' : '#94a3b8'};">${f.paga ? '✓ paga' : f.venc}</div>` : ''}
+            </div>`).join('')}
+          </div>`).join('')}
+        ${temALancar ? `
+          <div style="${grade}border-top:1px solid #e2e8f0;padding-top:8px;margin-top:2px;font-size:12px;color:#92400e;">
+            <span>🔁 A lançar</span>${colunas.map(c => `<span style="${valor}">${c.aLancar > 0.004 ? '+ ' + num(c.aLancar) : '—'}</span>`).join('')}
+          </div>
+          <div id="fat-previsto" style="${grade}padding-top:5px;font-size:13px;font-weight:700;color:#1e293b;">
+            <span>Previsto</span>${colunas.map(c => `<span style="${valor}">${num(c.total + c.aLancar)}</span>`).join('')}
+          </div>` : ''}
+      </div>` : ''}
+    </div>`;
+}
+
 async function renderizarDashboard() {
   const el = document.getElementById('dashboard-content');
   el.innerHTML = '<div class="spinner"></div>';
@@ -4058,24 +4143,9 @@ async function renderizarDashboard() {
   const dashBadgeRec  = receitas  >= dashMetaRec  && dashMetaRec  > 0 ? ' ✅' : '';
   const dashBadgeDesp = despesas  >  dashPlanDesp && dashPlanDesp > 0 ? ' 🔴' : despesas >= dashPlanDesp * 0.8 && dashPlanDesp > 0 ? ' ⚠️' : '';
 
-  const { data: faturas } = await comTimeout(
-    sb.from('lancamentos')
-      .select('*, cartoes(nome,dia_vencimento)')
-      .eq('tipo', 'despesa').not('cartao_id', 'is', null)
-      .gte('data', `${anoAtual}-${String(mesAtual).padStart(2,'0')}-01`)
-      .lte('data', `${anoAtual}-${String(mesAtual).padStart(2,'0')}-${String(ultimoDiaDoMes(anoAtual, mesAtual)).padStart(2,'0')}`)
-  );
-
-  const totalCartoes = (faturas || []).reduce((s, l) => s + Number(l.valor), 0);
-  // Fatura do mês por cartão (ativos), com vencimento e se já foi paga
-  const _refFat = `(${meses[mesAtual - 1]}/${anoAtual})`;
-  const _pgtosFat = (lancDados || []).filter(l => l.observacao === '__pgtofatura__');
-  const faturasPorCartao = cartoes.filter(c => c.ativo !== false).map(c => {
-    const total = (faturas || []).filter(l => l.cartao_id === c.id).reduce((s, l) => s + Number(l.valor), 0);
-    const paga = total > 0 && _pgtosFat.some(p => (p.descricao || '').includes(c.nome) && (p.descricao || '').includes(_refFat));
-    const dv = Math.min(Number(c.dia_vencimento) || 1, ultimoDiaDoMes(anoAtual, mesAtual));
-    return { c, total, paga, venc: `${String(dv).padStart(2, '0')}/${String(mesAtual).padStart(2, '0')}` };
-  }).sort((a, b) => b.total - a.total);
+  // Faturas dos cartões: o mês da tela e os dois seguintes
+  const quadroFat = await comTimeout(_carregarQuadroFaturas(anoAtual, mesAtual));
+  const faturas = quadroFat.compras.filter(l => l.data.slice(0, 7) === quadroFat.colunas[0].ym);
 
   // Gráfico SVG de barras — Receitas vs Despesas
   const maxBarVal = Math.max(receitas, despesas, 1);
@@ -4268,22 +4338,7 @@ async function renderizarDashboard() {
     </div>
 
     <!-- 3. Cartões -->
-    <div class="card" style="padding:20px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('cartoes')">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-size:13px;color:#64748b;font-weight:500;">💳 Cartões</div>
-        <div style="font-size:12px;color:#94a3b8;">ver detalhes ▶</div>
-      </div>
-      <div style="font-weight:700;font-size:20px;margin-bottom:4px;">${R$(totalCartoes)}</div>
-      <div style="font-size:12px;color:#64748b;">Fatura total este mês (${faturasPorCartao.length} cartões ativos)</div>
-      ${faturasPorCartao.length ? `<div style="margin-top:10px;border-top:1px solid #f1f5f9;">
-        ${faturasPorCartao.map(f => `
-          <div onclick="event.stopPropagation(); abrirFaturaDetalhada('${f.c.id}')" style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #f8fafc;cursor:pointer;${f.total <= 0 ? 'opacity:.55;' : ''}">
-            <div style="flex:1;min-width:0;font-size:13px;font-weight:600;color:#374151;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${f.c.nome}</div>
-            <div style="font-size:11px;color:${f.paga ? '#059669' : '#94a3b8'};white-space:nowrap;">${f.total <= 0 ? 'sem fatura' : f.paga ? '✓ paga' : 'vence ' + f.venc}</div>
-            <div style="font-size:13px;font-weight:700;color:${f.paga ? '#059669' : '#dc2626'};white-space:nowrap;min-width:86px;text-align:right;">${R$(f.total)}</div>
-          </div>`).join('')}
-      </div>` : ''}
-    </div>
+    ${_htmlQuadroFaturas(quadroFat)}
 
     <!-- Acesso Rápido -->
     <div style="font-size:13px;color:#64748b;font-weight:500;margin-bottom:10px;">Acesso Rápido</div>
@@ -11826,13 +11881,13 @@ async function carregarEvolucaoAnual() {
     </div>`;
 }
 
-function abrirFaturaDetalhada(cartaoId) {
+function abrirFaturaDetalhada(cartaoId, mes = mesAtual, ano = anoAtual) {
   // Popular select de cartões
   const sel = document.getElementById('fatura-cartao-sel');
   sel.innerHTML = cartoes.map(c => `<option value="${c.id}" ${c.id === cartaoId ? 'selected' : ''}>${c.nome}</option>`).join('');
-  // Mês e ano atuais
-  document.getElementById('fatura-mes-sel').value = mesAtual;
-  document.getElementById('fatura-ano-sel').value = anoAtual;
+  // Sem mês informado, abre no mês da tela
+  document.getElementById('fatura-mes-sel').value = mes;
+  document.getElementById('fatura-ano-sel').value = ano;
   abrirModal('modal-fatura');
   carregarFaturaDetalhada();
 }
