@@ -77,6 +77,15 @@
     .divider::before { left: 0; } .divider::after { right: 0; }
     .item-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f1f5f9; }
     .item-row:last-child { border-bottom: none; }
+    .quadro { border-radius: 16px; overflow: hidden; margin-bottom: 14px; }
+    .quadro-tit { font-size: 14px; font-weight: 600; color: #475569; }
+    .quadro-roxo { background: linear-gradient(135deg,#312e81,#4f46e5); color: white; }
+    .quadro-vidro { background: rgba(255,255,255,0.12); border-radius: 12px; padding: 12px 14px; }
+    .tnum { font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .pend-bloco { border: 1px solid transparent; border-radius: 12px; padding: 11px 12px; text-align: left; cursor: pointer; font: inherit; }
+    .pend-bloco.aberto { border-color: currentColor; }
+    /* Cards reaproveitados dentro de um assunto da pauta: sem sombra dupla */
+    .reu-corpo .card { box-shadow: none; border: 1px solid #e2e8f0; margin: 12px 0 0 !important; }
     .valor-positivo { color: #059669; font-weight: 600; }
     .valor-negativo { color: #dc2626; font-weight: 600; }
   </style>
@@ -160,16 +169,12 @@
 
   <!-- PÁGINAS -->
   <div id="page-dashboard" class="page active">
-    <button type="button" onclick="navegarPara('reuniao')" style="width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;background:linear-gradient(135deg,#4f46e5,#6d28d9);color:white;border:none;border-radius:12px;padding:13px 16px;margin-bottom:14px;cursor:pointer;box-shadow:0 2px 6px rgba(79,70,229,.25);text-align:left;">
-      <span><span style="display:block;font-weight:700;font-size:15px;">🗓️ Reunião de gestão financeira</span><span style="display:block;font-size:12px;opacity:.85;">Placar, riscos e os próximos 6 meses</span></span>
-      <span style="font-size:22px;opacity:.8;">›</span>
-    </button>
     <div id="dashboard-content"><div class="spinner"></div></div>
   </div>
 
   <div id="page-reuniao" class="page">
-    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:16px;">
-      <h2 style="font-size:18px;font-weight:700;margin:0;">🗓️ Reunião de gestão financeira</h2>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;">
+      <h2 style="font-size:18px;font-weight:700;margin:0;">🗓️ Reunião financeira</h2>
       <div style="display:flex;gap:6px;">
         <button type="button" onclick="renderizarReuniao()" title="Atualizar" style="background:#eef2ff;color:#4f46e5;border:none;border-radius:8px;padding:6px 10px;font-size:14px;cursor:pointer;">↻</button>
         <button type="button" onclick="navegarPara('dashboard')" style="background:#f1f5f9;color:#334155;border:none;border-radius:8px;padding:6px 10px;font-size:13px;font-weight:600;cursor:pointer;">‹ Início</button>
@@ -2721,7 +2726,7 @@ function navegarPara(pagina) {
   if (pagina === 'extrato') { _buscaExt.aberta = false; renderizarExtrato(); }
   if (pagina === 'contas') renderizarContasFuturas();
   if (pagina === 'config') { configTopico = null; renderizarConfig(); }
-  if (pagina === 'reuniao') { _reuMesAberto = null; renderizarReuniao(); window.scrollTo({ top: 0 }); }
+  if (pagina === 'reuniao') { _reuMesAberto = null; _reuAssunto = undefined; renderizarReuniao(); window.scrollTo({ top: 0 }); }
 }
 
 // ============================================================
@@ -3356,7 +3361,7 @@ async function htmlCardRecorrenciasALancar() {
   const linha = (p, oculta) => {
     const rec = p.r.tipo === 'receita';
     const atras = p.data < hoje;
-    return `<div class="rec-pend-linha${oculta ? ' hidden' : ''}" style="display:flex;align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid #f1f5f9;">
+    return `<div class="rec-pend-linha${oculta ? ' hidden' : ''}" style="display:flex;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #f1f5f9;">
       <div style="flex:1;min-width:0;">
         <div style="font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.r.categorias?.icone || '🔁'} ${p.nome}</div>
         <div style="font-size:11px;color:${atras ? '#b45309' : '#94a3b8'};">${atras ? '⚠️ atrasada · ' : ''}${p.data.slice(8, 10)}/${p.data.slice(5, 7)}${p.onde ? ' · ' + p.onde : ''}</div>
@@ -3368,9 +3373,9 @@ async function htmlCardRecorrenciasALancar() {
   };
   const LIM = 6;
   return `
-    <div class="card" style="padding:16px 18px;margin-bottom:14px;${atrasadas ? 'border-left:4px solid #f59e0b;' : ''}">
+    <div class="card quadro" style="padding:16px;">
       <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <div style="font-weight:700;font-size:15px;">🔁 Recorrências a lançar <span style="font-size:12px;color:#64748b;font-weight:600;">(${pend.length})</span></div>
+        <div class="quadro-tit">🔁 Recorrências a lançar (${pend.length})</div>
         ${atrasadas ? `<span style="background:#fef3c7;color:#92400e;border-radius:999px;padding:2px 8px;font-size:11px;font-weight:600;">${atrasadas} atrasada${atrasadas > 1 ? 's' : ''}</span>` : ''}
       </div>
       <div style="font-size:12px;color:#64748b;margin:4px 0 6px;">${totS ? `Saídas ${R$(totS)}` : ''}${totS && totE ? ' · ' : ''}${totE ? `Entradas ${R$(totE)}` : ''} · confira o valor ao lançar</div>
@@ -3929,9 +3934,78 @@ function atualizarSubcategorias() {
 // ============================================================
 // DASHBOARD
 // ============================================================
-// Expande/recolhe a lista de uma pendência no dashboard
+// Abre/fecha a lista de uma pendência no Início (uma por vez)
 function togglePendencia(id) {
-  document.getElementById(id)?.classList.toggle('hidden');
+  document.querySelectorAll('.pend-lista').forEach(x => x.classList.toggle('hidden', x.id !== id || !x.classList.contains('hidden')));
+  document.querySelectorAll('.pend-bloco').forEach(b => {
+    const aberto = !document.getElementById(b.dataset.alvo)?.classList.contains('hidden');
+    b.classList.toggle('aberto', aberto);
+    b.setAttribute('aria-expanded', aberto);
+  });
+}
+
+// Quadro do topo do Início: o que entra, o que sai e o que sobra no mês da tela.
+// f = situação da conta principal (calcularFluxoMes), a mesma do Relatório.
+function _htmlQuadroMes({ receitas, despesas, orcRec, orcDesp, f }) {
+  const saldo = receitas - despesas;
+  const escala = Math.max(receitas, despesas, orcRec, orcDesp) || 1;   // as duas barras na mesma escala
+  const larg = v => (Math.max(0, v) / escala * 100).toFixed(2) + '%';
+  const bloco = (id, rot, real, orc, cor, corClara, fundo, sinal, nota) => `
+    <div style="padding:16px 16px 14px;cursor:pointer;${sinal ? 'border-top:1px solid #f1f5f9;' : ''}" onclick="navegarPara('orcamento')">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+        <span class="quadro-tit">${rot}</span>
+        <span id="${id}" class="tnum" style="font-size:clamp(17px,5.2vw,20px);font-weight:700;letter-spacing:-0.3px;color:${real ? cor : '#1e293b'};">${real ? sinal : ''}${R$(real)}</span>
+      </div>
+      <div role="img" aria-label="${rot}: ${R$(real)} lançado, ${R$(orc)} orçado" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:${fundo};margin:10px 0 8px;">
+        <span style="width:${larg(orc > 0 ? Math.min(real, orc) : real)};background:${cor};"></span>
+        ${orc > 0 && real > orc + 0.004 ? `<span title="Acima do orçado" style="width:${larg(real - orc)};min-width:3px;background:${sinal ? '#7f1d1d' : '#0891b2'};"></span>` : ''}
+        ${orc > real + 0.004 ? `<span title="Ainda no orçado" style="width:${larg(orc - real)};background:${corClara};"></span>` : ''}
+      </div>
+      <div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;color:#64748b;">
+        <span>${orc > 0 ? `Orçado ${R$(orc)}` : 'Sem orçamento definido'}</span><span style="text-align:right;">${orc > 0 ? nota : ''}</span>
+      </div>
+    </div>`;
+  const dif = (real, orc, falta, passou) => Math.abs(real - orc) <= 0.004 ? 'no valor orçado' : real < orc ? `${falta} ${R$(orc - real)}` : `<b style="color:#1e293b;">${R$(real - orc)} ${passou}</b>`;
+  const pct = receitas > 0 ? Math.round(despesas / receitas * 100) : null;
+  const corSobra = v => v < 0 ? '#fecaca' : 'white';
+  const sinalV = v => (v < 0 ? '− ' : '') + R$(Math.abs(v));
+  return `
+    <div class="card quadro" id="quadro-mes">
+      ${bloco('mes-entra', 'O que entra', receitas, orcRec, '#1d4ed8', '#bfdbfe', '#eef2ff', '', dif(receitas, orcRec, f?.mesPassado ? 'faltaram' : 'faltam', 'a mais'))}
+      ${bloco('mes-sai', 'O que sai', despesas, orcDesp, '#dc2626', '#fecaca', '#fef2f2', '− ', dif(despesas, orcDesp, f?.mesPassado ? 'sobraram' : 'ainda cabem', 'acima'))}
+      <div class="quadro-roxo" style="padding:18px 16px 16px;">
+        <div style="cursor:pointer;" onclick="navegarPara('relatorio');relatorioTrocarAba('evolucao')">
+          <div style="font-size:14px;font-weight:600;color:#c7d2fe;">O que sobra</div>
+          <div style="font-size:13px;color:#e0e7ff;margin-top:10px;">${meses[mesAtual - 1]}, com o que já foi lançado</div>
+          <div id="mes-sobra" class="tnum" style="font-size:clamp(28px,8.6vw,38px);line-height:1.15;font-weight:700;letter-spacing:-0.8px;color:${corSobra(saldo)};">${sinalV(saldo)}</div>
+          <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">${[orcRec || orcDesp ? `Orçado ${sinalV(orcRec - orcDesp)}` : '', pct === null ? '' : `gastos são ${pct}% do que entrou`].filter(Boolean).join(' · ')}</div>
+        </div>
+        ${f ? `<div class="quadro-vidro" style="margin-top:14px;cursor:pointer;" onclick="abrirResultadoNoRelatorio('${f.conta.id}')">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <span style="font-size:13px;color:#e0e7ff;">${_cfEsc(f.conta.nome)}</span>${_pillSelo(f.selo)}
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px;">
+            <div><div style="font-size:12px;color:#c7d2fe;">${f.mesPassado ? 'Resultado do mês' : 'Resultado previsto'}</div>
+              <div class="tnum" style="font-size:clamp(15px,4.8vw,20px);font-weight:700;color:${corSobra(f.resultado)};">${sinalV(f.resultado)}</div></div>
+            <div><div style="font-size:12px;color:#c7d2fe;">${f.mesPassado ? 'Saldo final' : `Saldo em ${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`}</div>
+              <div class="tnum" style="font-size:clamp(15px,4.8vw,20px);font-weight:700;color:${corSobra(f.mesFuturo ? 0 : f.saldoPrevisto)};">${f.mesFuturo ? '—' : sinalV(f.saldoPrevisto)}</div></div>
+          </div>
+          <div style="font-size:12px;color:#c7d2fe;margin-top:8px;">${f.selo.motivo}</div>
+        </div>` : ''}
+      </div>
+    </div>`;
+}
+
+// Convite para a reunião: o próximo domingo (ou hoje, se for domingo)
+function _htmlConviteReuniao() {
+  const d = new Date(), falta = (7 - d.getDay()) % 7;
+  d.setDate(d.getDate() + falta);
+  return `
+    <button type="button" class="card" onclick="navegarPara('reuniao')" style="width:100%;display:flex;align-items:center;gap:14px;border:none;border-radius:16px;padding:12px 16px 12px 12px;margin-bottom:14px;cursor:pointer;text-align:left;">
+      <span class="quadro-roxo" style="flex:none;width:52px;border-radius:12px;padding:7px 0;text-align:center;"><span style="display:block;font-size:10px;font-weight:600;color:#c7d2fe;">DOM</span><span style="display:block;font-size:20px;line-height:1.1;font-weight:700;">${d.getDate()}</span></span>
+      <span style="flex:1;min-width:0;"><span style="display:block;font-weight:700;font-size:15px;color:#1e293b;">Reunião financeira</span><span style="display:block;font-size:12px;color:#64748b;margin-top:2px;">${falta === 0 ? 'É hoje' : falta === 1 ? 'É amanhã' : `Domingo, ${d.getDate()} de ${meses[d.getMonth()].toLowerCase()}`} · pauta em 5 assuntos</span></span>
+      <span style="font-size:22px;color:#94a3b8;">›</span>
+    </button>`;
 }
 
 // Quadro dos cartões no Início: faturas do mês da tela e dos dois seguintes, lado a lado
@@ -3979,7 +4053,7 @@ function _htmlQuadroFaturas({ colunas, linhas }) {
   const valor = 'text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums;';
   const temALancar = colunas.some(c => c.aLancar > 0.004);
   return `
-    <div class="card" id="quadro-faturas" style="margin-bottom:14px;overflow:hidden;border-radius:16px;cursor:pointer;" onclick="navegarPara('cartoes')">
+    <div class="card quadro" id="quadro-faturas" style="cursor:pointer;" onclick="navegarPara('cartoes')">
       <div style="padding:16px 16px 12px;">
         <div style="display:flex;align-items:center;justify-content:space-between;">
           <div style="font-size:14px;color:#475569;font-weight:600;">💳 Faturas dos cartões</div>
@@ -4045,7 +4119,6 @@ async function renderizarDashboard() {
   const lancReais = (lancDados || []).filter(l => !foraDoMes(l));
   const receitas = lancReais.filter(l => l.tipo === 'receita').reduce((s, l) => s + Number(l.valor), 0);
   const despesas = lancReais.filter(l => l.tipo === 'despesa').reduce((s, l) => s + Number(l.valor), 0);
-  const saldo = receitas - despesas;
 
   const { data: orcDados } = await comTimeout(
     sb.from('orcamento')
@@ -4063,48 +4136,13 @@ async function renderizarDashboard() {
   });
   // Só conta como "estourado" se ultrapassou (> 100%), 100% exato é dentro do orçamento
 
-  // Totais de orçamento para o card de resumo
+  // Totais de orçamento para o quadro do mês
   const dashMetaRec  = (orcDados||[]).filter(o=>o.categorias?.tipo==='receita').reduce((s,o)=>s+Number(o.valor_planejado),0);
   const dashPlanDesp = (orcDados||[]).filter(o=>o.categorias?.tipo==='despesa').reduce((s,o)=>s+Number(o.valor_planejado),0);
-  const dashSaldoOrc  = dashMetaRec - dashPlanDesp;
-  const dashSaldoReal = receitas - despesas;
-  const dashBadgeRec  = receitas  >= dashMetaRec  && dashMetaRec  > 0 ? ' ✅' : '';
-  const dashBadgeDesp = despesas  >  dashPlanDesp && dashPlanDesp > 0 ? ' 🔴' : despesas >= dashPlanDesp * 0.8 && dashPlanDesp > 0 ? ' ⚠️' : '';
 
   // Faturas dos cartões: o mês da tela e os dois seguintes
   const quadroFat = await comTimeout(_carregarQuadroFaturas(anoAtual, mesAtual));
   const faturas = quadroFat.compras.filter(l => l.data.slice(0, 7) === quadroFat.colunas[0].ym);
-
-  // Gráfico SVG de barras — Receitas vs Despesas
-  const maxBarVal = Math.max(receitas, despesas, 1);
-  const BAR_H = 90;
-  const recBarH = Math.round((receitas / maxBarVal) * BAR_H);
-  const despBarH = Math.round((despesas / maxBarVal) * BAR_H);
-  const recY = BAR_H - recBarH;
-  const despY = BAR_H - despBarH;
-  const pctGasto = receitas > 0 ? Math.min(Math.round((despesas / receitas) * 100), 100) : 0;
-  const corSaldo = saldo >= 0 ? '#059669' : '#dc2626';
-
-  const svgGrafico = `
-    <svg viewBox="0 0 260 ${BAR_H + 36}" xmlns="http://www.w3.org/2000/svg" style="width:100%;max-height:130px;">
-      <!-- Linhas de grade -->
-      <line x1="0" y1="${BAR_H * 0.25}" x2="260" y2="${BAR_H * 0.25}" stroke="#f1f5f9" stroke-width="1"/>
-      <line x1="0" y1="${BAR_H * 0.5}"  x2="260" y2="${BAR_H * 0.5}"  stroke="#f1f5f9" stroke-width="1"/>
-      <line x1="0" y1="${BAR_H * 0.75}" x2="260" y2="${BAR_H * 0.75}" stroke="#f1f5f9" stroke-width="1"/>
-      <!-- Barra Receitas -->
-      <rect x="40" y="${recY}" width="72" height="${recBarH || 2}" fill="#059669" rx="5"/>
-      <text x="76" y="${recY - 6}" text-anchor="middle" font-size="9" fill="#059669" font-weight="700">${R$(receitas)}</text>
-      <!-- Barra Despesas -->
-      <rect x="148" y="${despY}" width="72" height="${despBarH || 2}" fill="#dc2626" rx="5"/>
-      <text x="184" y="${despY - 6}" text-anchor="middle" font-size="9" fill="#dc2626" font-weight="700">${R$(despesas)}</text>
-      <!-- Rótulos -->
-      <text x="76"  y="${BAR_H + 14}" text-anchor="middle" font-size="10" fill="#64748b">↑ Receitas</text>
-      <text x="184" y="${BAR_H + 14}" text-anchor="middle" font-size="10" fill="#64748b">↓ Despesas</text>
-      <!-- Linha base -->
-      <line x1="0" y1="${BAR_H}" x2="260" y2="${BAR_H}" stroke="#e2e8f0" stroke-width="1"/>
-      <!-- Saldo -->
-      <text x="130" y="${BAR_H + 30}" text-anchor="middle" font-size="12" fill="${corSaldo}" font-weight="700">Saldo: ${R$(saldo)}</text>
-    </svg>`;
 
   // ============================================================
   // PAINEL DE PENDÊNCIAS — o que exige ação sua neste mês
@@ -4141,140 +4179,75 @@ async function renderizarDashboard() {
   const _itensPend = (lista, cor) => {
     const MAX = 8;
     let h = lista.slice(0, MAX).map(l => `
-      <div onclick="event.stopPropagation();editarLancamento('${l.id}')" style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-left:28px;margin-bottom:4px;padding:7px 10px;background:#f8fafc;border-radius:8px;font-size:13px;cursor:pointer;">
-        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${l.descricao}</span>
+      <div onclick="event.stopPropagation();editarLancamento('${l.id}')" style="display:flex;justify-content:space-between;gap:8px;align-items:center;margin-bottom:4px;padding:9px 10px;background:#f8fafc;border-radius:8px;font-size:13px;cursor:pointer;">
+        <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${_cfEsc(l.descricao)}</span>
         <span style="color:#94a3b8;font-size:11px;white-space:nowrap;">${l.data.slice(8,10)}/${l.data.slice(5,7)}</span>
         <span style="font-weight:600;white-space:nowrap;color:${cor};">${R$(l.valor)}</span>
       </div>`).join('');
     if (lista.length > MAX) {
-      h += `<div style="margin-left:28px;font-size:12px;color:#94a3b8;padding:4px 10px;">+ ${lista.length - MAX} outros — veja em Lançamentos</div>`;
+      h += `<div style="font-size:12px;color:#94a3b8;padding:4px 10px;">+ ${lista.length - MAX} outros — veja em Lançamentos</div>`;
     }
     return h;
   };
 
-  const _linhaPend = (id, icone, rotulo, qtd, cor, conteudo) => `
-    <div onclick="togglePendencia('${id}')" style="display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid #f1f5f9;cursor:pointer;">
-      <span style="font-size:17px;">${icone}</span>
-      <span style="flex:1;font-size:14px;">${rotulo}</span>
-      <span style="font-weight:700;font-size:14px;color:${cor};">${qtd}</span>
-      <span style="color:#cbd5e1;font-size:12px;">▾</span>
-    </div>
-    <div id="${id}" class="hidden" style="padding-bottom:6px;">${conteudo}</div>`;
-
-  let htmlPend = '';
-  if (totalPend === 0) {
-    htmlPend = `
-      <div class="card" style="padding:14px 16px;margin-bottom:14px;display:flex;align-items:center;gap:10px;">
+  // Cada pendência é um bloco com o número; tocar abre a lista logo abaixo
+  const pends = [
+    { id: 'pend-semcat', rot: 'Sem categoria', n: pendSemCat.length, cor: '#92400e', fundo: '#fef3c7', html: () => _itensPend(pendSemCat, '#dc2626') },
+    { id: 'pend-naoconc', rot: 'A conciliar', n: pendNaoConc.length, cor: '#1d4ed8', fundo: '#eef2ff', html: () => _itensPend(pendNaoConc, '#dc2626') },
+    { id: 'pend-fatura', rot: pendFechando.length === 1 ? 'Fatura fechando' : 'Faturas fechando', n: pendFechando.length, cor: '#6d28d9', fundo: '#f3e8ff', html: () => pendFechando.map(c => `
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;padding:9px 10px;background:#f8fafc;border-radius:8px;font-size:13px;">
+          <span>${_cfEsc(c.nome)} — ${c.dias === 0 ? 'fecha hoje' : 'em ' + c.dias + (c.dias === 1 ? ' dia' : ' dias')}</span>
+          <span class="tnum" style="font-weight:600;">${R$(c.total)}</span>
+        </div>`).join('') },
+    { id: 'pend-orcamento', rot: pendEstouro.length === 1 ? 'Orçamento estourado' : 'Orçamentos estourados', n: pendEstouro.length, cor: '#b91c1c', fundo: '#fee2e2', html: () => pendEstouro.map(a => `
+        <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;padding:9px 10px;background:#f8fafc;border-radius:8px;font-size:13px;">
+          <span>${_cfEsc(a.nome || 'Sem nome')}</span>
+          <span style="font-weight:600;color:#dc2626;">${Math.round(a.pct)}%</span>
+        </div>`).join('') },
+  ].filter(p => p.n);
+  const htmlPend = !totalPend ? `
+      <div class="card quadro" style="padding:14px 16px;display:flex;align-items:center;gap:12px;">
         <span style="font-size:20px;">✅</span>
         <div>
-          <div style="font-weight:700;font-size:14px;color:#059669;">Tudo em dia</div>
-          <div style="font-size:12px;color:#94a3b8;">Nenhuma pendência neste mês.</div>
+          <div style="font-weight:700;font-size:14px;color:#047857;">Tudo em dia</div>
+          <div style="font-size:12px;color:#64748b;">Nenhuma pendência neste mês.</div>
         </div>
-      </div>`;
-  } else {
-    let linhas = '';
-    if (pendSemCat.length)   linhas += _linhaPend('pend-semcat',  '🏷️', 'Sem categoria',        pendSemCat.length,   '#d97706', _itensPend(pendSemCat, '#dc2626'));
-    if (pendNaoConc.length)  linhas += _linhaPend('pend-naoconc', '🔎', 'A conciliar',          pendNaoConc.length,  '#2563eb', _itensPend(pendNaoConc, '#dc2626'));
-    if (pendFechando.length) linhas += _linhaPend('pend-fatura',  '💳', 'Faturas fechando',     pendFechando.length, '#7c3aed',
-      pendFechando.map(c => `
-        <div style="display:flex;justify-content:space-between;margin-left:28px;margin-bottom:4px;padding:7px 10px;background:#f8fafc;border-radius:8px;font-size:13px;">
-          <span>${c.nome} — ${c.dias === 0 ? 'fecha hoje' : 'em ' + c.dias + (c.dias === 1 ? ' dia' : ' dias')}</span>
-          <span style="font-weight:600;">${R$(c.total)}</span>
-        </div>`).join(''));
-    if (pendEstouro.length)  linhas += _linhaPend('pend-orcamento', '🚨', 'Orçamento estourado', pendEstouro.length, '#dc2626',
-      pendEstouro.map(a => `
-        <div style="display:flex;justify-content:space-between;margin-left:28px;margin-bottom:4px;padding:7px 10px;background:#f8fafc;border-radius:8px;font-size:13px;">
-          <span>${a.nome || 'Sem nome'}</span>
-          <span style="font-weight:600;color:#dc2626;">${Math.round(a.pct)}%</span>
-        </div>`).join(''));
-
-    htmlPend = `
-      <div class="card" style="padding:14px 16px;margin-bottom:14px;border-left:4px solid #f59e0b;">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <span style="font-size:18px;">🔔</span>
-          <span style="font-weight:700;font-size:15px;">Pendências</span>
-          <span style="margin-left:auto;background:#fef3c7;color:#b45309;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700;">${totalPend}</span>
+      </div>` : `
+      <div class="card quadro" id="quadro-pendencias" style="padding:16px;">
+        <div class="quadro-tit" style="margin-bottom:10px;">🔔 Precisa de você</div>
+        <div style="display:grid;grid-template-columns:repeat(${pends.length === 1 ? 1 : 2},minmax(0,1fr));gap:8px;">
+          ${pends.map((p, i) => `<button type="button" class="pend-bloco" data-alvo="${p.id}" aria-expanded="false" onclick="togglePendencia('${p.id}')" style="background:${p.fundo};color:${p.cor};${pends.length === 3 && i === 2 ? 'grid-column:1/-1;' : ''}">
+            <span style="display:block;font-size:22px;line-height:1.1;font-weight:700;">${p.n}</span>
+            <span style="display:block;font-size:12px;font-weight:600;margin-top:3px;">${p.rot}</span>
+          </button>`).join('')}
         </div>
-        ${linhas}
+        ${pends.map(p => `<div id="${p.id}" class="pend-lista hidden" style="margin-top:10px;">${p.html()}</div>`).join('')}
       </div>`;
-  }
 
   // Situação do mês (conta principal), mesmo cálculo do Relatório
-  let htmlSituacao = '';
+  let situacao = null, htmlContas = '';
   try {
     if (!contas.length) await carregarContas();
     const principal = contas.find(c => c.id === idContaPrincipal());
-    if (principal) htmlSituacao = htmlCardSituacao(await calcularFluxoMes(principal));
+    if (principal) situacao = await calcularFluxoMes(principal);
   } catch (e) { console.error('Situação:', e); }
-  // Projeção de todas as contas (mesmo cálculo do card Situação, conta a conta)
-  try { htmlSituacao += await htmlCardProjecaoContas(); } catch (e) { console.error('Projeção das contas:', e); }
+  // Projeção de todas as contas (mesmo cálculo da situação, conta a conta)
+  try { htmlContas = await htmlCardProjecaoContas(); } catch (e) { console.error('Projeção das contas:', e); }
 
   let htmlRecPend = '';
   try { htmlRecPend = await htmlCardRecorrenciasALancar(); } catch (e) { console.warn('Recorrências a lançar', e); }
 
-  el.innerHTML = htmlPend + htmlRecPend + htmlSituacao + `
-    <!-- 1. Orçamento — primeiro card -->
-    <div class="card" style="padding:16px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('orcamento')">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;">
-        <div style="font-size:13px;color:#64748b;font-weight:600;">💡 Orçamento — ${meses[mesAtual-1]} ${anoAtual}</div>
-        <div style="font-size:12px;color:#94a3b8;">ver detalhes ▶</div>
-      </div>
-
-      ${dashMetaRec === 0 && dashPlanDesp === 0 ? `
-        <div style="font-size:13px;color:#94a3b8;">Nenhum orçamento definido.</div>
-      ` : `
-        <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:4px;margin-bottom:4px;">
-          <div></div>
-          <div style="text-align:center;font-size:10px;font-weight:700;color:#94a3b8;">📈 Receitas</div>
-          <div style="text-align:center;font-size:10px;font-weight:700;color:#94a3b8;">📉 Despesas</div>
-          <div style="text-align:center;font-size:10px;font-weight:700;color:#94a3b8;">💰 Saldo</div>
-        </div>
-        <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:4px;padding:6px 0;border-bottom:1px solid #f1f5f9;">
-          <div style="font-size:10px;color:#94a3b8;font-weight:500;display:flex;align-items:center;">Orçado</div>
-          <div style="text-align:center;font-weight:600;font-size:13px;color:#059669;">${R$(dashMetaRec)}</div>
-          <div style="text-align:center;font-weight:600;font-size:13px;color:#dc2626;">${R$(dashPlanDesp)}</div>
-          <div style="text-align:center;font-weight:600;font-size:13px;color:${dashSaldoOrc>=0?'#059669':'#dc2626'};">${R$(dashSaldoOrc)}</div>
-        </div>
-        <div style="display:grid;grid-template-columns:80px 1fr 1fr 1fr;gap:4px;padding:6px 0;">
-          <div style="font-size:10px;color:#94a3b8;font-weight:500;display:flex;align-items:center;">Realizado</div>
-          <div style="text-align:center;font-weight:700;font-size:14px;color:#059669;">${R$(receitas)}${dashBadgeRec}</div>
-          <div style="text-align:center;font-weight:700;font-size:14px;color:#dc2626;">${R$(despesas)}${dashBadgeDesp}</div>
-          <div style="text-align:center;font-weight:700;font-size:14px;color:${dashSaldoReal>=0?'#059669':'#dc2626'};">${R$(dashSaldoReal)}</div>
-        </div>
-        ${categoriasAlerta.filter(c=>c.pct>100).length > 0 ? `
-          <div style="margin-top:8px;font-size:12px;color:#dc2626;">${categoriasAlerta.filter(c=>c.pct>100).length} categoria(s) de despesa estourada(s) 🔴</div>
-        ` : ''}
-      `}
+  const atalho = (acao, icone, rotulo) => `<button type="button" class="card" onclick="${acao}" style="border:none;border-radius:16px;padding:14px;cursor:pointer;font-size:14px;color:#4338ca;font-weight:600;">${icone} ${rotulo}</button>`;
+  el.innerHTML = `
+    ${_htmlQuadroMes({ receitas, despesas, orcRec: dashMetaRec, orcDesp: dashPlanDesp, f: situacao })}
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px;">
+      ${atalho('abrirModalLancamento()', '＋', 'Lançamento')}${atalho("navegarPara('holerite')", '📄', 'Holerite')}
     </div>
-
-    <!-- 2. Gráfico Receitas × Despesas -->
-    <div class="card" style="padding:20px;margin-bottom:14px;cursor:pointer;" onclick="navegarPara('relatorio');relatorioTrocarAba('evolucao')">
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">
-        <div style="font-size:13px;color:#64748b;font-weight:500;">📊 Receitas × Despesas</div>
-        <div style="font-size:12px;color:#94a3b8;">ver detalhes ▶</div>
-      </div>
-      ${svgGrafico}
-      <div style="margin-top:8px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
-          <span style="font-size:11px;color:#64748b;">% do rendimento gasto</span>
-          <span style="font-size:11px;font-weight:700;color:${pctGasto > 100 ? '#dc2626' : pctGasto >= 80 ? '#f59e0b' : '#059669'};">${pctGasto}%</span>
-        </div>
-        <div class="progress-bar">
-          <div class="progress-fill" style="width:${pctGasto}%;background:${pctGasto > 100 ? '#dc2626' : pctGasto >= 80 ? '#f59e0b' : '#059669'};"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 3. Cartões -->
-    ${_htmlQuadroFaturas(quadroFat)}
-
-    <!-- Acesso Rápido -->
-    <div style="font-size:13px;color:#64748b;font-weight:500;margin-bottom:10px;">Acesso Rápido</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
-      <button onclick="abrirModalLancamento()" style="background:white;border:2px dashed #e2e8f0;border-radius:12px;padding:16px;cursor:pointer;font-size:14px;color:#4f46e5;font-weight:600;">+ Lançamento</button>
-      <button onclick="navegarPara('holerite')" style="background:white;border:2px dashed #e2e8f0;border-radius:12px;padding:16px;cursor:pointer;font-size:14px;color:#4f46e5;font-weight:600;">📄 Holerite</button>
-    </div>
-  `;
+    ${_htmlConviteReuniao()}
+    ${htmlPend}
+    ${htmlRecPend}
+    ${htmlContas}
+    ${_htmlQuadroFaturas(quadroFat)}`;
 
   } catch(e) {
     console.error('Erro no dashboard:', e);
@@ -8753,7 +8726,7 @@ function htmlCardSalario(s, titulo) {
 
 // ============================================================
 // REUNIÃO DE GESTÃO FINANCEIRA (só leitura)
-// Placar · O que está bem · O que ajustar · Em perigo · Próximos 6 meses · Para conversar
+// Pauta em 5 assuntos: como foi o mês · o que ajustar · o que falta pagar · o que está em perigo · próximos 6 meses
 // ============================================================
 let _reuMesAberto = null;
 let _reuDados = null;
@@ -8977,121 +8950,200 @@ function _reuAnalisar(D) {
   });
   const menorProj = projMes.flatMap(pm => pm.contas).reduce((a, b) => (!a || b.menor.saldo < a.menor.saldo ? b : a), null);
 
-  return { hoje, M0, sal, recOrc0, despOrc0, resOrc0, resDepois0, totImprev0, itens, linhas, cof, cofSaldo, menorProj, fracMes };
+  // ---------- O que falta pagar (próximos 15 dias, contas e faturas; orçamento ainda não gasto fica de fora) ----------
+  const ate15 = _cfAddDias(hoje, 15);
+  const pagar = [], saldoContas = [];
+  projs.forEach((p, i) => {
+    if (!p) return;
+    const lista = p.dias.filter(d => d.data >= hoje && d.data <= ate15).flatMap(d => d.eventos)
+      .filter(e => !e.realizado && e.valor < 0 && e.tipoEv !== 'orcamento' && !e.transfGrupo)
+      .map(e => ({ nome: e.nome, valor: -e.valor, data: e.vencOriginal || e.data, vencida: !!e.vencida, conta: contasProj[i].nome }));
+    pagar.push(...lista);
+    const total = lista.reduce((t, x) => t + x.valor, 0);
+    if (total > 0.004) saldoContas.push({ nome: contasProj[i].nome, total, saldo: p.saldoHoje || 0 });
+  });
+  pagar.sort((a, b) => a.data.localeCompare(b.data) || b.valor - a.valor);
+
+  return { hoje, pagar, saldoContas, ate15, M0, sal, recOrc0, despOrc0, resOrc0, resDepois0, totImprev0, itens, linhas, cof, cofSaldo, menorProj, fracMes };
 }
 
-function _reuPlacar(A) {
-  const frases = [];
-  const nDes = A.itens.filter(i => i.nivel === 'des').length;
-  const nAte = A.itens.filter(i => i.nivel === 'ate').length;
-  const mNome = meses[A.M0.m - 1];
-  if (A.recOrc0 || A.despOrc0) frases.push(A.resDepois0 >= 0
-    ? { nivel: 'ok', t: `${mNome} fecha positivo no orçado: ${R$(A.resDepois0)}${A.totImprev0 > 0.004 ? ' já descontando os imprevistos' : ''}.` }
-    : { nivel: 'des', t: `${mNome} fecha negativo no orçado: ${R$(A.resDepois0)}.` });
-  if (A.sal.achou && (A.sal.salReal > 0 || A.sal.despReal > 0)) frases.push(A.sal.sobraReal >= 0
-    ? { nivel: 'ok', t: `O salário está cobrindo as despesas (sobra ${R$(A.sal.sobraReal)}).` }
-    : { nivel: 'ate', t: `O salário não cobriu as despesas: faltaram ${R$(-A.sal.sobraReal)}.` });
-  const ruim = A.linhas.slice(1).find(L => !L.incompleto && L.res < -0.004);
-  if (ruim) frases.push({ nivel: 'des', t: `${meses[ruim.m - 1]} é o próximo mês com orçamento negativo (${R$(ruim.res)}).` });
-  if (A.menorProj) frases.push(A.menorProj.menor.saldo < 0
-    ? { nivel: 'des', t: `Menor saldo previsto: ${R$(A.menorProj.menor.saldo)} na ${A.menorProj.c.nome} em ${_cfBR(A.menorProj.menor.data)}.` }
-    : { nivel: 'ok', t: `Nos próximos 6 meses nenhuma conta fica negativa (menor saldo: ${R$(A.menorProj.menor.saldo)} em ${_cfBR(A.menorProj.menor.data)}).` });
-  const proxSaz = A.linhas.slice(1).find(L => L.sazonais.length);
-  if (proxSaz) frases.push({ nivel: 'ate', t: `Próxima despesa fora do comum: ${proxSaz.sazonais[0].nome.replace(/^\S+\s/, '')} em ${meses[proxSaz.m - 1]} (${R$(proxSaz.sazonais[0].valor)}).` });
-  frases.push(nDes || nAte
-    ? { nivel: nDes ? 'des' : 'ate', t: `${nDes ? nDes + ' ponto' + (nDes > 1 ? 's' : '') + ' vermelho' + (nDes > 1 ? 's' : '') : ''}${nDes && nAte ? ' e ' : ''}${nAte ? nAte + ' ponto' + (nAte > 1 ? 's' : '') + ' de atenção' : ''} para conversar.` }
-    : { nivel: 'ok', t: 'Nenhum ponto de atenção nesta semana.' });
-  return frases.slice(0, 6);
-}
+const _REU_COR = { ok: ['#d1fae5', '#065f46', '#10b981'], ate: ['#fef3c7', '#92400e', '#f59e0b'], des: ['#fee2e2', '#991b1b', '#dc2626'] };
+let _reuAssunto;   // assunto aberto na pauta (undefined = ainda não escolhido; null = todos fechados)
 
-const _REU_COR = { ok: ['#d1fae5', '#065f46', '🟢'], ate: ['#fef3c7', '#92400e', '🟡'], des: ['#fee2e2', '#991b1b', '🔴'] };
+// Assuntos já conversados: só neste aparelho, e valem para a reunião do dia
+function _reuFeitos() {
+  try {
+    const g = JSON.parse(localStorage.getItem('reuPauta') || '{}');
+    return g.dia === _reuHoje() && Array.isArray(g.feitos) ? g.feitos : [];
+  } catch (e) { return []; }
+}
+function _reuGravarFeitos(feitos) {
+  try { localStorage.setItem('reuPauta', JSON.stringify({ dia: _reuHoje(), feitos })); } catch (e) { /* sem armazenamento: a pauta segue sem marcar */ }
+}
 
 function _reuItem(i) {
-  const [bg, fg, ic] = _REU_COR[i.nivel];
-  return `<div style="display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:10px;background:${bg};margin-bottom:6px;">
-    <span style="font-size:13px;line-height:1.5;">${ic}</span>
-    <div style="flex:1;min-width:0;">
-      <div style="font-size:14px;font-weight:600;color:${fg};">${i.texto}</div>
-      ${i.det ? `<div style="font-size:12px;color:#475569;margin-top:2px;">${i.det}</div>` : ''}
-    </div>
+  const [, fg, forte] = _REU_COR[i.nivel];
+  const junto = t => t.replace(/R\$ /g, () => 'R$\u00a0');   // o valor não se separa do R$ na quebra de linha
+  return `<div style="border-left:3px solid ${forte};padding:2px 0 2px 11px;margin-bottom:12px;">
+    <div style="font-size:14px;line-height:1.4;font-weight:600;color:${i.nivel === 'des' ? fg : '#1e293b'};">${junto(i.texto)}</div>
+    ${i.det ? `<div style="font-size:12px;color:#64748b;margin-top:2px;">${junto(i.det)}</div>` : ''}
   </div>`;
 }
 
-function _reuBloco(titulo, lista, vazio) {
-  return `<div class="card" style="padding:14px 16px;margin-bottom:14px;">
-    <div style="font-weight:700;font-size:16px;margin-bottom:10px;">${titulo}</div>
-    ${lista.length ? lista.map(_reuItem).join('') : `<div style="font-size:13px;color:#94a3b8;">${vazio}</div>`}
-  </div>`;
+function _reuLista(lista, vazio) {
+  const LIM = 5;
+  if (!lista.length) return `<div style="font-size:13px;color:#64748b;">${vazio}</div>`;
+  return lista.slice(0, LIM).map(_reuItem).join('') + (lista.length > LIM
+    ? `<details><summary style="cursor:pointer;color:#4f46e5;font-size:13px;font-weight:600;margin-bottom:10px;">Ver mais ${lista.length - LIM}</summary>${lista.slice(LIM).map(_reuItem).join('')}</details>` : '');
+}
+
+function _reuHtmlPagar(A) {
+  if (!A.pagar.length) return '<div style="font-size:13px;color:#64748b;">Nenhuma conta ou fatura para pagar nos próximos 15 dias.</div>';
+  return A.pagar.map(p => `
+    <div style="display:flex;align-items:center;gap:12px;padding:9px 0;border-bottom:1px solid #f1f5f9;">
+      <span class="tnum" style="flex:none;width:44px;text-align:center;border-radius:8px;padding:4px 0;font-size:12px;font-weight:700;background:${p.vencida ? '#fee2e2' : '#eef2ff'};color:${p.vencida ? '#991b1b' : '#4338ca'};">${_cfBR(p.data)}</span>
+      <div style="flex:1;min-width:0;"><div style="font-size:14px;font-weight:600;color:#1e293b;">${_cfEsc(p.nome)}</div>
+        <div style="font-size:12px;color:${p.vencida ? '#b91c1c' : '#64748b'};">${p.vencida ? 'data já passou · ' : ''}${_cfEsc(p.conta)}</div></div>
+      <span class="tnum" style="font-size:14px;font-weight:600;color:#1e293b;">${R$(p.valor)}</span>
+    </div>`).join('') + A.saldoContas.map(c => {
+      const sobra = c.saldo - c.total;
+      return `<div style="margin-top:12px;border-radius:12px;padding:11px 12px;background:${sobra < 0 ? '#fef2f2' : '#eef2ff'};font-size:13px;color:#475569;">
+        <div style="font-weight:600;color:#1e293b;">${_cfEsc(c.nome)}</div>
+        Tem ${R$(c.saldo)} e precisa de ${R$(c.total)}: <b style="color:${sobra < 0 ? '#dc2626' : '#1d4ed8'};">${sobra < 0 ? 'faltam' : 'sobram'} ${R$(Math.abs(sobra))}</b>
+      </div>`;
+    }).join('');
+}
+
+function _reuNivelMes(L) {
+  return (L.res < -0.004 || L.pm.contas.some(x => x.menor.saldo < 0)) ? 'des' : (L.incompleto || L.sazonais.length) ? 'ate' : 'ok';
 }
 
 function _reuHtmlMeses(A) {
-  const cor = v => v < 0 ? '#dc2626' : '#0f766e';
-  return `<div class="card" style="padding:14px 16px;margin-bottom:14px;">
-    <div style="font-weight:700;font-size:16px;margin-bottom:4px;">📅 Próximos 6 meses</div>
-    <div style="font-size:12px;color:#94a3b8;margin-bottom:8px;">Toque num mês para ver o detalhe.</div>
+  const cor = v => v < 0 ? '#dc2626' : '#1d4ed8';
+  const escala = Math.max(...A.linhas.flatMap(L => [L.recOrc, L.despOrc])) || 1;   // todos os meses na mesma escala
+  const barra = (v, c, rot) => `<div title="${rot}: ${R$(v)}" style="height:7px;border-radius:4px;background:#f1f5f9;overflow:hidden;margin-top:3px;"><div style="height:100%;width:${(v / escala * 100).toFixed(2)}%;background:${c};border-radius:4px;"></div></div>`;
+  const par = (a, b, c) => `<div style="display:flex;justify-content:space-between;gap:10px;padding:3px 0;"><span>${a}</span><span class="tnum" style="color:${c || '#1e293b'};">${b}</span></div>`;
+  const tit = t => `<div style="font-weight:600;color:#1e293b;margin:10px 0 3px;">${t}</div>`;
+  const leg = (c, t) => `<span style="display:inline-flex;align-items:center;gap:5px;"><span style="width:9px;height:9px;border-radius:3px;background:${c};"></span>${t}</span>`;
+  return `
+    <div style="display:flex;gap:14px;font-size:12px;color:#64748b;margin-bottom:6px;">${leg('#1d4ed8', 'Receita orçada')}${leg('#dc2626', 'Despesa orçada')}</div>
     ${A.linhas.map((L, idx) => {
       const aberto = _reuMesAberto === L.ym;
-      const nivel = (L.res < -0.004 || (L.pm.contas.some(x => x.menor.saldo < 0))) ? 'des' : (L.incompleto || L.sazonais.length) ? 'ate' : 'ok';
-      const [bg, fg, ic] = _REU_COR[nivel];
+      const [, , ponto] = _REU_COR[_reuNivelMes(L)];
       return `<div style="border-top:1px solid #f1f5f9;">
-        <div onclick="reuAlternarMes('${L.ym}')" style="cursor:pointer;padding:10px 0;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-            <div style="font-weight:700;font-size:15px;">${ic} ${meses[L.m - 1]}/${L.y}${idx === 0 ? ' <span style="font-size:11px;color:#64748b;font-weight:500;">(atual)</span>' : ''} <span style="font-size:11px;color:#94a3b8;">${aberto ? '▾' : '▸'}</span></div>
-            <div style="font-size:12px;color:#64748b;">Saldo fim do mês <b style="color:${cor(L.pm.fimSaldo)};font-size:14px;">${L.pm.contas.length ? R$(L.pm.fimSaldo) : '—'}</b></div>
+        <div role="button" aria-expanded="${aberto}" onclick="reuAlternarMes('${L.ym}')" style="cursor:pointer;padding:12px 0;">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;">
+            <span style="font-weight:700;font-size:14px;color:#1e293b;"><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${ponto};margin-right:6px;"></span>${meses[L.m - 1]}${L.y !== A.M0.y ? '/' + L.y : ''} <span style="font-size:11px;color:#94a3b8;">${aberto ? '▾' : '▸'}</span></span>
+            <span class="tnum" style="font-size:15px;font-weight:700;color:${cor(L.res)};">${L.res < 0 ? '− ' : '+ '}${R$(Math.abs(L.res))}</span>
           </div>
-          <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;margin-top:6px;text-align:center;">
-            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Receita orç.</div><div style="font-size:13px;font-weight:600;color:#059669;">${R$(L.recOrc)}</div></div>
-            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Despesa orç.</div><div style="font-size:13px;font-weight:600;color:#dc2626;">${R$(L.despOrc)}</div></div>
-            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Cartões</div><div style="font-size:13px;font-weight:600;color:#475569;">${R$(L.totCartoes)}</div></div>
-            <div><div style="font-size:10px;color:#94a3b8;text-transform:uppercase;">Resultado</div><div style="font-size:13px;font-weight:700;color:${cor(L.res)};">${R$(L.res)}</div></div>
-          </div>
-          ${L.incompleto ? `<div style="margin-top:6px;font-size:12px;color:#92400e;background:#fef3c7;border-radius:8px;padding:4px 8px;">⚠️ ${L.despOrc > 0.004 ? 'Pouco' : 'Nenhum'} orçamento de despesas cadastrado — a projeção pode estar otimista.</div>` : ''}
+          ${barra(L.recOrc, '#1d4ed8', 'Receita orçada')}${barra(L.despOrc, '#dc2626', 'Despesa orçada')}
+          <div style="font-size:12px;color:#64748b;margin-top:6px;">Saldo no fim do mês <b class="tnum" style="color:${cor(L.pm.fimSaldo)};">${L.pm.contas.length ? R$(L.pm.fimSaldo) : '—'}</b></div>
+          ${L.incompleto ? `<div style="margin-top:6px;font-size:12px;color:#92400e;background:#fef3c7;border-radius:8px;padding:6px 9px;">${L.despOrc > 0.004 ? 'Pouco' : 'Nenhum'} orçamento de despesas cadastrado: a projeção pode estar otimista.</div>` : ''}
           ${L.sazonais.length ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;">${L.sazonais.map(s => `<span style="background:#ffedd5;color:#9a3412;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:600;">${s.nome.replace(/^\S+\s/, '')} ${R$(s.valor)}</span>`).join('')}</div>` : ''}
         </div>
-        ${aberto ? `<div style="padding:0 0 12px;font-size:13px;color:#374151;">
-          ${L.pm.contas.length ? `<div style="font-weight:600;margin:4px 0;">🏦 Saldo das contas</div>
-            ${L.pm.contas.map(x => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${x.c.nome}</span><span>fim <b style="color:${cor(x.fim)};">${R$(x.fim)}</b> · menor <span style="color:${cor(x.menor.saldo)};">${R$(x.menor.saldo)}</span> (${_cfBR(x.menor.data)})</span></div>`).join('')}` : ''}
-          ${L.cartoesM.length ? `<div style="font-weight:600;margin:8px 0 4px;">💳 Faturas já lançadas</div>
-            ${L.cartoesM.map(x => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${x.c.nome}</span><b>${R$(x.total)}</b></div>`).join('')}` : ''}
-          ${L.nParcelas ? `<div style="margin-top:6px;color:#64748b;">Parcelas no mês: ${L.nParcelas} · ${R$(L.totParcelas)}</div>` : ''}
-          ${L.recPend.length ? `<div style="font-weight:600;margin:8px 0 4px;">🔁 Recorrências do mês</div>
-            ${L.recPend.map(r => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${_recNome(r)}</span><span style="color:${r.tipo === 'receita' ? '#059669' : '#dc2626'};">${R$(r.valor)}</span></div>`).join('')}` : ''}
-          ${L.topOrc.length ? `<div style="font-weight:600;margin:8px 0 4px;">📊 Maiores despesas orçadas</div>
-            ${L.topOrc.map(x => `<div style="display:flex;justify-content:space-between;padding:2px 0;"><span>${x.nome}</span><span>${R$(x.valor)}</span></div>`).join('')}` : ''}
+        ${aberto ? `<div style="padding:4px 12px 12px;margin-bottom:12px;background:#f8fafc;border-radius:12px;font-size:13px;color:#475569;">
+          ${tit('Orçamento')}${par('Receitas', R$(L.recOrc))}${par('Despesas', R$(L.despOrc))}
+          ${L.pm.contas.length ? tit('Saldo das contas') + L.pm.contas.map(x => par(`${x.c.nome}<span style="display:block;font-size:12px;color:#64748b;">menor ${R$(x.menor.saldo)} em ${_cfBR(x.menor.data)}</span>`, R$(x.fim), cor(x.fim))).join('') : ''}
+          ${L.cartoesM.length ? tit('Faturas já lançadas') + L.cartoesM.map(x => par(x.c.nome, R$(x.total))).join('') + (L.cartoesM.length > 1 ? par('<b>Total</b>', `<b>${R$(L.totCartoes)}</b>`) : '') : ''}
+          ${L.nParcelas ? par(`Parcelas no mês (${L.nParcelas})`, R$(L.totParcelas)) : ''}
+          ${L.recPend.length ? tit('Recorrências do mês') + L.recPend.map(r => par(_recNome(r), R$(r.valor), r.tipo === 'receita' ? '#1d4ed8' : '#dc2626')).join('') : ''}
+          ${L.topOrc.length ? tit('Maiores despesas orçadas') + L.topOrc.map(x => par(x.nome, R$(x.valor))).join('') : ''}
         </div>` : ''}
       </div>`;
     }).join('')}
-    <div style="font-size:11px;color:#94a3b8;margin-top:8px;">Resultado = receitas orçadas − despesas orçadas${' '}(no mês atual, também menos os imprevistos). Saldo fim do mês = soma das contas correntes projetada com lançamentos, faturas, recorrências e orçamento ainda não realizado.</div>
-  </div>`;
+    <div style="font-size:11px;color:#94a3b8;margin-top:4px;">O valor à direita é a receita orçada menos a despesa orçada (no mês atual, também menos os imprevistos). O saldo soma as contas correntes com lançamentos, faturas, recorrências e o orçamento que falta realizar.</div>`;
+}
+
+// A pauta: cada assunto tem uma pergunta para puxar a conversa e só os dados que ajudam a respondê-la
+function _reuPauta(A) {
+  const doBloco = b => A.itens.filter(i => i.bloco === b).sort((x, y) => (y.nivel === 'des') - (x.nivel === 'des'));
+  const bem = doBloco('bem'), ajustar = doBloco('ajustar'), perigo = doBloco('perigo');
+  const pior = l => l.some(i => i.nivel === 'des') ? 'des' : l.length ? 'ate' : 'ok';
+  const pontos = n => n ? `${n} ponto${n > 1 ? 's' : ''}` : 'tudo certo';
+  const totPagar = A.pagar.reduce((t, p) => t + p.valor, 0);
+  const atrasadas = A.pagar.filter(p => p.vencida).length, falta = A.saldoContas.some(c => c.saldo < c.total);
+  const mesesAlerta = A.linhas.slice(1).filter(L => _reuNivelMes(L) !== 'ok');
+  return [
+    { id: 'mes', titulo: `Como foi ${meses[A.M0.m - 1].toLowerCase()}`, pergunta: 'O que deu certo e queremos repetir?',
+      nivel: 'ok', selo: bem.length ? `${bem.length} ${bem.length > 1 ? 'boas notícias' : 'boa notícia'}` : 'sem destaques',
+      corpo: _reuLista(bem, 'Nada para destacar ainda neste mês.') + (A.sal ? htmlCardSalario(A.sal, meses[A.M0.m - 1]) : '') },
+    { id: 'ajustar', titulo: 'O que precisamos ajustar', pergunta: 'O que mudamos já nesta semana?',
+      nivel: pior(ajustar), selo: pontos(ajustar.length),
+      corpo: _reuLista(ajustar, 'Nada a ajustar.') + `<div id="reu-imprev">${_reuImprevUltimoHtml}</div>` },
+    { id: 'pagar', titulo: 'O que falta pagar', pergunta: 'Tem dinheiro na conta certa para cada pagamento?',
+      nivel: atrasadas || falta ? 'des' : 'ok', selo: totPagar ? R$(totPagar) : 'nada em 15 dias',
+      corpo: `<div style="font-size:12px;color:#64748b;margin-bottom:4px;">De hoje até ${_cfBR(A.ate15)}</div>${_reuHtmlPagar(A)}` },
+    { id: 'perigo', titulo: 'O que está em perigo', pergunta: 'O que fazemos para isso não acontecer?',
+      nivel: pior(perigo), selo: pontos(perigo.length), corpo: _reuLista(perigo, 'Nenhum risco nos próximos 6 meses.') },
+    { id: 'meses', titulo: 'Próximos 6 meses', pergunta: 'Qual mês pede preparo desde já?',
+      nivel: mesesAlerta.some(L => _reuNivelMes(L) === 'des') ? 'des' : mesesAlerta.length ? 'ate' : 'ok',
+      selo: mesesAlerta.length ? `${mesesAlerta.length} ${mesesAlerta.length > 1 ? 'meses' : 'mês'} de atenção` : 'tudo certo', corpo: _reuHtmlMeses(A) },
+  ];
 }
 
 function _reuDesenhar() {
   const el = document.getElementById('reuniao-content');
   const A = _reuDados;
   if (!el || !A) return;
-  const placar = _reuPlacar(A);
-  const bem = A.itens.filter(i => i.bloco === 'bem');
-  const ajustar = A.itens.filter(i => i.bloco === 'ajustar').sort((a, b) => (b.nivel === 'des') - (a.nivel === 'des'));
-  const perigo = A.itens.filter(i => i.bloco === 'perigo').sort((a, b) => (b.nivel === 'des') - (a.nivel === 'des'));
-  const conversar = A.itens.filter(i => i.nivel !== 'ok').sort((a, b) => (b.nivel === 'des') - (a.nivel === 'des'));
-  const dt = new Date(A.hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long', year: 'numeric' });
+  const pauta = _reuPauta(A);
+  const feitos = _reuFeitos().filter(id => pauta.some(p => p.id === id));
+  if (_reuAssunto === undefined) _reuAssunto = pauta.find(p => !feitos.includes(p.id))?.id || null;   // começa no primeiro que falta
+  const dt = new Date(A.hoje + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  const cor = v => v < 0 ? '#fecaca' : 'white';
+  const sinal = v => (v < 0 ? '− ' : '') + R$(Math.abs(v));
+  const M = A.menorProj, temOrc = A.recOrc0 || A.despOrc0;
+  const destaque = (rot, v, nota) => `<div class="quadro-vidro" style="min-width:0;">
+    <div style="font-size:12px;color:#e0e7ff;">${rot}</div>
+    <div class="tnum" style="font-size:clamp(13px,4.6vw,20px);font-weight:700;margin-top:2px;color:${v === null ? 'white' : cor(v)};">${v === null ? '—' : sinal(v)}</div>
+    <div style="font-size:11px;color:#c7d2fe;margin-top:2px;">${nota}</div></div>`;
   el.innerHTML = `
-    <div style="font-size:13px;color:#64748b;margin:-8px 0 12px;">${dt}</div>
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
-      <div style="font-weight:700;font-size:16px;margin-bottom:10px;">🚦 Placar</div>
-      ${placar.map(f => { const [bg, fg, ic] = _REU_COR[f.nivel]; return `<div style="display:flex;gap:8px;align-items:flex-start;padding:7px 0;border-top:1px solid #f1f5f9;"><span>${ic}</span><span style="font-size:14px;color:${fg};font-weight:600;">${f.t}</span></div>`; }).join('')}
+    <div class="card quadro quadro-roxo" id="reu-capa" style="padding:18px 16px 16px;">
+      <div style="font-size:13px;color:#c7d2fe;">${dt.charAt(0).toUpperCase() + dt.slice(1)}</div>
+      <div style="font-size:24px;line-height:1.25;font-weight:700;letter-spacing:-0.4px;margin-top:2px;">${feitos.length === pauta.length ? 'Reunião concluída 🎉' : 'Pauta de hoje'}</div>
+      <div style="display:flex;gap:4px;margin-top:12px;">${pauta.map(p => `<span style="flex:1;height:6px;border-radius:3px;background:${feitos.includes(p.id) ? '#6ee7b7' : 'rgba(255,255,255,0.22)'};"></span>`).join('')}</div>
+      <div id="reu-progresso" style="font-size:12px;color:#c7d2fe;margin-top:6px;">${feitos.length} de ${pauta.length} assuntos conversados</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px;">
+        ${destaque(`${meses[A.M0.m - 1]} no orçado`, temOrc ? A.resDepois0 : null, temOrc ? (A.totImprev0 > 0.004 ? 'já descontando os imprevistos' : 'receitas menos despesas') : 'sem orçamento no mês')}
+        ${destaque('Menor saldo previsto', M ? M.menor.saldo : null, M ? `${_cfEsc(M.c.nome)}, ${_cfBR(M.menor.data)}` : 'sem projeção')}
+      </div>
     </div>
-    ${_reuBloco('✅ O que está bem', bem, 'Nada para destacar ainda neste mês.')}
-    ${A.sal ? htmlCardSalario(A.sal, meses[A.M0.m - 1]) : ''}
-    ${_reuBloco('⚠️ O que precisamos ajustar', ajustar, 'Nada a ajustar. 👏')}
-    ${_reuBloco('🔴 Em perigo', perigo, 'Nenhum risco nos próximos 6 meses.')}
-    ${_reuHtmlMeses(A)}
-    <div id="reu-imprev">${_reuImprevUltimoHtml}</div>
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
-      <div style="font-weight:700;font-size:16px;margin-bottom:10px;">💬 Para conversar</div>
-      ${conversar.length ? `<ol style="margin:0;padding-left:20px;">${conversar.map(i => `<li style="padding:4px 0;font-size:14px;color:#374151;">${_REU_COR[i.nivel][2]} ${i.texto}</li>`).join('')}</ol>`
-        : '<div style="font-size:13px;color:#94a3b8;">Nenhum ponto pendente. Reunião rápida hoje! 🎉</div>'}
-    </div>`;
+    ${pauta.map((p, i) => {
+      const aberto = _reuAssunto === p.id, feito = feitos.includes(p.id);
+      const [bg, fg] = _REU_COR[p.nivel];
+      const ultimo = !pauta.some(x => x.id !== p.id && !feitos.includes(x.id));
+      return `<section class="card quadro" id="reu-${p.id}" style="margin-bottom:10px;scroll-margin-top:calc(var(--topo-app, 72px) + 10px);">
+        <button type="button" aria-expanded="${aberto}" onclick="reuAbrirAssunto('${p.id}')" style="width:100%;display:flex;align-items:center;gap:12px;background:none;border:none;padding:14px 16px;text-align:left;cursor:pointer;">
+          <span style="flex:none;width:32px;height:32px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700;background:${feito ? '#059669' : aberto ? '#4f46e5' : '#eef2ff'};color:${feito || aberto ? 'white' : '#4338ca'};">${feito ? '✓' : i + 1}</span>
+          <span style="flex:1;min-width:0;">
+            <span style="display:block;font-size:15px;font-weight:700;color:#1e293b;">${p.titulo}</span>
+            <span style="display:inline-block;margin-top:4px;background:${bg};color:${fg};border-radius:999px;padding:1px 9px;font-size:12px;font-weight:600;">${p.selo}</span>
+          </span>
+          <span style="font-size:13px;color:#94a3b8;">${aberto ? '▾' : '▸'}</span>
+        </button>
+        ${aberto ? `<div class="reu-corpo" style="padding:0 16px 16px;">
+          <div style="background:#eef2ff;color:#312e81;border-radius:12px;padding:11px 13px;font-size:14px;font-weight:600;margin-bottom:14px;">💬 ${p.pergunta}</div>
+          ${p.corpo}
+          <button type="button" onclick="reuMarcarAssunto('${p.id}')" class="${feito ? 'btn-secondary' : 'btn-primary'}" style="width:100%;margin-top:16px;font-weight:600;">${feito ? 'Desmarcar assunto' : ultimo ? 'Conversado, concluir reunião' : 'Conversado, próximo assunto'}</button>
+        </div>` : ''}
+      </section>`;
+    }).join('')}`;
+}
+
+function reuAbrirAssunto(id) {
+  _reuAssunto = _reuAssunto === id ? null : id;
+  _reuDesenhar();
+  if (_reuAssunto) document.getElementById('reu-' + id)?.scrollIntoView({ block: 'start' });
+}
+
+// Marca como conversado e abre o próximo que falta; no último, volta ao topo
+function reuMarcarAssunto(id) {
+  const feitos = _reuFeitos();
+  if (feitos.includes(id)) { _reuGravarFeitos(feitos.filter(x => x !== id)); _reuDesenhar(); return; }
+  _reuGravarFeitos([...feitos, id]);
+  const ids = _reuPauta(_reuDados).map(p => p.id), agora = _reuFeitos(), i = ids.indexOf(id);
+  _reuAssunto = [...ids.slice(i + 1), ...ids.slice(0, i)].find(x => !agora.includes(x)) || null;
+  _reuDesenhar();
+  document.getElementById(_reuAssunto ? 'reu-' + _reuAssunto : 'reu-capa')?.scrollIntoView({ block: _reuAssunto ? 'start' : 'center' });
 }
 
 function reuAlternarMes(ym) {
@@ -9408,8 +9460,7 @@ function _reuImprevHtml(R) {
 }
 let _reuImprevUltimoHtml = '';
 async function _reuImprevPreencher(ano) {
-  const box = document.getElementById('reu-imprev');
-  if (!box) return;
+  // O assunto que mostra o gráfico pode estar fechado: guarda o resultado para quando abrir
   try {
     const R = await _reuImprevCarregar(ano);
     const alvo = document.getElementById('reu-imprev');
@@ -9417,7 +9468,9 @@ async function _reuImprevPreencher(ano) {
     if (alvo) alvo.innerHTML = _reuImprevUltimoHtml;
   } catch (e) {
     console.warn('Gráfico de imprevistos', e);
-    box.innerHTML = '';
+    _reuImprevUltimoHtml = '';
+    const alvo = document.getElementById('reu-imprev');
+    if (alvo) alvo.innerHTML = '';
   }
 }
 
@@ -11427,28 +11480,36 @@ async function htmlCardProjecaoContas() {
   const mesPassado = linhas[0]?.f.mesPassado, mesFuturo = linhas[0]?.f.mesFuturo;
   const totHoje = linhas.reduce((t, l) => t + (l.hoje || 0), 0);
   const totProj = linhas.reduce((t, l) => t + l.f.saldoPrevisto, 0);
-  const cor = v => v < 0 ? '#dc2626' : '#0f766e';
   const nome = n => n.replace(/\s*(corrente|conta)$/i, '').replace(/\s+—.*$/, '');
-  const rotProj = mesPassado ? 'Saldo final' : `Projeção em ${ultimo}`;
+  const rotProj = mesPassado ? 'Saldo final' : `Em ${ultimo}`;
+  linhas.forEach((l, i) => { l.cor = _CORES_CARTAO[i % _CORES_CARTAO.length]; });
+  const positivas = linhas.filter(l => l.hoje > 0), somaPos = positivas.reduce((t, l) => t + l.hoje, 0) || 1;
+  const num = v => Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const grade = 'display:grid;grid-template-columns:minmax(0,1fr) 84px 84px;column-gap:8px;align-items:center;';
+  const total = (rot, v, cinza) => `<div><div style="font-size:12px;color:#64748b;">${rot}</div>
+    <div class="tnum" style="font-size:clamp(17px,5.2vw,20px);font-weight:700;letter-spacing:-0.3px;color:${cinza ? '#94a3b8' : v < 0 ? '#dc2626' : '#1d4ed8'};">${cinza ? '—' : R$(v)}</div></div>`;
   return `
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;">
-      <div style="font-weight:700;font-size:15px;margin-bottom:8px;">🏦 Projeção das contas · ${meses[mesAtual - 1]}</div>
-      <div style="display:grid;grid-template-columns:1fr auto auto;gap:4px 12px;align-items:center;font-size:13px;">
-        <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">Conta</div>
-        <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;text-align:right;">Hoje</div>
-        <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;text-align:right;">${rotProj}</div>
-        ${linhas.map(l => `
-          <div onclick="abrirResultadoNoRelatorio('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;display:flex;align-items:center;gap:6px;min-width:0;">
-            <span style="width:8px;height:8px;border-radius:50%;flex-shrink:0;background:${l.f.selo.cor};" title="${l.f.selo.rotulo}"></span>
-            <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600;color:#374151;">${nome(l.c.nome)}</span>
-          </div>
-          <div onclick="abrirResultadoNoRelatorio('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;color:${cor(l.hoje)};white-space:nowrap;">${R$(l.hoje || 0)}</div>
-          <div onclick="abrirResultadoNoRelatorio('${l.c.id}')" style="cursor:pointer;padding:6px 0;border-top:1px solid #f1f5f9;text-align:right;font-weight:700;color:${cor(l.f.saldoPrevisto)};white-space:nowrap;">${mesFuturo ? '—' : R$(l.f.saldoPrevisto)}</div>`).join('')}
-        <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;font-weight:800;">Total</div>
-        <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;text-align:right;font-weight:800;color:${cor(totHoje)};white-space:nowrap;">${R$(totHoje)}</div>
-        <div style="padding:8px 0 0;border-top:2px solid #e2e8f0;text-align:right;font-weight:800;color:${cor(totProj)};white-space:nowrap;">${mesFuturo ? '—' : R$(totProj)}</div>
+    <div class="card quadro" id="quadro-contas">
+      <div style="padding:16px 16px 12px;">
+        <div class="quadro-tit">🏦 Dinheiro nas contas</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px;">${total('Hoje', totHoje)}${total(rotProj, totProj, mesFuturo)}</div>
+        <div role="img" aria-label="Divisão do saldo de hoje entre as contas" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:#eef2ff;margin-top:10px;">
+          ${positivas.map(l => `<span title="${_cfEsc(l.c.nome)}: ${R$(l.hoje)}" style="width:${(l.hoje / somaPos * 100).toFixed(2)}%;min-width:3px;background:${l.cor};"></span>`).join('')}
+        </div>
       </div>
-      <div style="font-size:11px;color:#94a3b8;margin-top:8px;">A projeção usa o que já foi lançado, as faturas e o orçamento ainda não realizado com a conta prevista de cada valor. Toque numa conta para ver o detalhe.</div>
+      <div style="padding:8px 16px 14px;border-top:1px solid #f1f5f9;">
+        <div style="${grade}font-size:11px;color:#94a3b8;padding-bottom:4px;"><span></span><span style="text-align:right;">Hoje</span><span style="text-align:right;">${rotProj}</span></div>
+        ${linhas.map(l => `
+          <div role="button" onclick="abrirResultadoNoRelatorio('${l.c.id}')" style="${grade}cursor:pointer;padding:8px 0;border-top:1px solid #f8fafc;font-size:13px;">
+            <div style="display:flex;align-items:center;gap:7px;min-width:0;color:#475569;">
+              <span style="flex:none;width:9px;height:9px;border-radius:3px;background:${l.cor};"></span>
+              <span style="min-width:0;">${_cfEsc(nome(l.c.nome))}${l.f.selo.nivel === 'fav' ? '' : `<span style="display:block;font-size:11px;font-weight:600;color:${l.f.selo.cor};">${l.f.selo.rotulo}</span>`}</span>
+            </div>
+            <div class="tnum" style="text-align:right;color:${l.hoje < 0 ? '#dc2626' : '#475569'};">${num(l.hoje)}</div>
+            <div class="tnum" style="text-align:right;font-weight:600;color:${mesFuturo ? '#94a3b8' : l.f.saldoPrevisto < 0 ? '#dc2626' : '#1e293b'};">${mesFuturo ? '—' : num(l.f.saldoPrevisto)}</div>
+          </div>`).join('')}
+        ${mesPassado || mesFuturo ? '' : '<div style="font-size:11px;color:#94a3b8;margin-top:6px;">A previsão soma o que já foi lançado, as faturas e o orçamento que falta realizar. Toque numa conta para ver o detalhe.</div>'}
+      </div>
     </div>`;
 }
 
@@ -11513,30 +11574,6 @@ function htmlCardFluxo(f, listaContas = []) {
 function rotuloResultado(f) { return f.mesPassado ? 'Resultado do mês' : 'Resultado do mês (previsto)'; }
 
 // Card resumido (Início)
-function htmlCardSituacao(f) {
-  const sinal = v => (v >= 0 ? '+ ' : '− ') + R$(Math.abs(v));
-  const ultimo = `${ultimoDiaDoMes(anoAtual, mesAtual)}/${String(mesAtual).padStart(2, '0')}`;
-  return `
-    <div class="card" style="padding:14px 16px;margin-bottom:14px;cursor:pointer;border-left:4px solid ${f.selo.cor};" onclick="abrirResultadoNoRelatorio('${f.conta.id}')">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
-        <span style="font-weight:700;font-size:15px;">🧭 Situação de ${meses[mesAtual-1]}</span>
-        ${_pillSelo(f.selo)}
-      </div>
-      <div style="font-size:12px;color:#64748b;margin:4px 0 10px;">${f.selo.motivo}</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-        <div>
-          <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">${rotuloResultado(f)}</div>
-          <div style="font-size:16px;font-weight:700;color:${f.resultado >= 0 ? '#059669' : '#dc2626'};">${sinal(f.resultado)}</div>
-        </div>
-        <div>
-          <div style="font-size:11px;color:#94a3b8;text-transform:uppercase;letter-spacing:.4px;">${f.mesPassado ? 'Saldo final' : f.mesFuturo ? 'Projeção de saldo' : 'Projeção de saldo em ' + ultimo}</div>
-          <div style="font-size:16px;font-weight:700;color:${f.saldoPrevisto >= 0 ? '#059669' : '#dc2626'};">${f.mesFuturo ? '—' : R$(f.saldoPrevisto)}</div>
-        </div>
-      </div>
-      <div style="font-size:12px;color:#94a3b8;margin-top:8px;">${f.conta.nome} · ver detalhes ▶</div>
-    </div>`;
-}
-
 function abrirResultadoNoRelatorio(contaId) {
   relResConta = contaId;
   relMes = mesAtual; relAno = anoAtual;
