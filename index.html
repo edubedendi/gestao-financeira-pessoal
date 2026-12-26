@@ -985,6 +985,7 @@
 
 <!-- Modal Holerite -->
 <div id="modal-holerite" class="modal-overlay hidden"><div class="modal-box" id="modal-holerite-box"></div></div>
+<div id="modal-holerite-papel" class="modal-overlay hidden"><div class="modal-box" id="modal-holerite-papel-box" style="max-width:760px;"></div></div>
 
 <!-- Modal Patrimônio (bem, dívida, valor, venda): conteúdo montado em _patModal -->
 <div id="modal-patrimonio" class="modal-overlay hidden"><div class="modal-box" id="modal-patrimonio-box"></div></div>
@@ -12498,7 +12499,9 @@ function _holCartao(h) {
         ${desc ? linhas('desconto', '#1e293b', '− ') + total('Descontos', '− ' + R$(desc), '#dc2626') : ''}
         ${t.adiantado ? '<div style="font-size:12px;color:#64748b;margin-bottom:10px;">Pagamento adiantado: o valor cheio vem num holerite seguinte, que desconta esta parte.</div>' : ''}
         ${h.observacao ? `<div style="font-size:12px;color:#64748b;margin-bottom:10px;">${_cfEsc(h.observacao)}</div>` : ''}
-        <button type="button" class="btn-secondary" style="width:100%;" onclick="abrirModalHolerite('${h.id}')">✏️ Editar</button>
+        <div style="display:grid;grid-template-columns:2fr 1fr;gap:8px;">
+          <button type="button" class="btn-primary" style="width:100%;" onclick="abrirHoleritePapel('${h.id}')">📄 Ver como no papel</button>
+          <button type="button" class="btn-secondary" style="width:100%;" onclick="abrirModalHolerite('${h.id}')">✏️ Editar</button></div>
       </div>
     </details>`;
 }
@@ -12625,15 +12628,66 @@ async function renderizarHolerite() {
   if (lista.length) { _holEscolherPadrao(); _holPintarMes(); }
 }
 
+// ---------- O holerite com o desenho do papel ----------
+// Empresa, cargo, bases e link do original ficam em holerites.detalhes; código e referência, em cada item
+function _holPapel(h) {
+  const d = h.detalhes || {}, borda = '1px solid #111', n = v => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const bruto = _holSoma(h.itens, 'provento'), desc = _holSoma(h.itens, 'desconto');
+  const campo = (rot, v, extra = '') => v == null || v === '' ? '' : `<div style="min-width:0;${extra}"><div style="font-size:.78em;font-weight:700;">${rot}</div><div>${_cfEsc(v)}</div></div>`;
+  const cel = (c, al, ult) => `<td style="padding:.2em .4em;text-align:${al};vertical-align:top;${ult ? '' : `border-right:${borda};`}${al === 'left' ? '' : 'white-space:nowrap;'}">${c}</td>`;
+  const linhas = h.itens.map(i => [_cfEsc(i.codigo), _cfEsc(i.nome.toUpperCase()), _cfEsc(i.referencia), i.tipo === 'provento' ? n(i.valor) : '', i.tipo === 'desconto' ? n(i.valor) : '']);
+  while (linhas.length < 16) linhas.push(['&nbsp;', '', '', '', '']);
+  const bases = [['Salário base', d.salario_base], ['Sal. contr. INSS', d.base_inss], ['Base cálc. FGTS', d.base_fgts], ['FGTS do mês', h.fgts], ['Base cálc. IRRF', d.base_irrf], ['Faixa IRRF', d.faixa_irrf]].filter(([, v]) => v != null);
+  return `
+    <div id="hol-papel" style="background:white;color:#111;border:${borda};font-family:Arial,Helvetica,sans-serif;font-size:clamp(10px,2.7vw,13px);line-height:1.35;">
+      <div style="display:flex;justify-content:space-between;gap:1em;padding:.6em .6em .8em;border-bottom:${borda};">
+        <div style="min-width:0;"><div>${_cfEsc(d.empresa || 'Holerite')}</div><div>${_cfEsc(d.endereco)}</div>${d.cnpj ? `<div>CNPJ ${_cfEsc(d.cnpj)}</div>` : ''}</div>
+        <div style="flex:none;font-weight:700;"><div style="font-size:1.15em;">Mês/Ano: ${_cfEsc(d.mes_ano || `${String(h.mes).padStart(2, '0')}/${h.ano}`)}</div><div>Data do Pagto: ${_patDataBR(h.data_pagamento)}</div><div>${_holTipo(h.tipo).rot}</div></div>
+      </div>
+      ${d.nome ? `<div style="display:flex;flex-wrap:wrap;gap:.4em 1.4em;padding:.5em .6em;border-bottom:${borda};">
+        ${campo('Código', d.matricula)}${campo('Nome do colaborador', d.nome, 'font-weight:700;')}${campo('Data admissão', d.admissao)}${campo('CBO', d.cbo)}${campo('Departamento', d.departamento)}${campo('Cargo', d.cargo)}
+        ${(d.campos || []).map(([r, v]) => campo(_cfEsc(r), v)).join('')}</div>` : ''}
+      <table style="width:100%;border-collapse:collapse;">
+        <thead><tr style="border-bottom:${borda};font-size:.78em;">${['CÓD.', 'DESCRIÇÃO', 'REFER.', 'VENCIMENTOS', 'DESCONTOS'].map((t, i) => `<th scope="col" style="padding:.3em .4em;text-align:${i < 2 ? 'left' : 'right'};${i < 4 ? `border-right:${borda};` : ''}">${t}</th>`).join('')}</tr></thead>
+        <tbody>${linhas.map((l, k) => `<tr style="background:${k % 2 ? 'white' : '#d9d9d9'};">${l.map((c, i) => cel(c, i < 2 ? 'left' : 'right', i === 4)).join('')}</tr>`).join('')}</tbody>
+      </table>
+      <div style="display:grid;grid-template-columns:1fr auto auto;border-top:${borda};">
+        <div style="grid-row:span 2;padding:.5em .6em;font-size:.9em;">${_cfEsc(d.mensagem)}</div>
+        <div style="padding:.3em .6em;text-align:right;border-left:${borda};"><div style="font-size:.78em;font-weight:700;">Total de vencimentos</div><b>${n(bruto)}</b></div>
+        <div style="padding:.3em .6em;text-align:right;border-left:${borda};"><div style="font-size:.78em;font-weight:700;">Total de descontos</div><b>${n(desc)}</b></div>
+        <div style="padding:.5em .6em;border-left:${borda};border-top:${borda};font-weight:700;font-style:italic;white-space:nowrap;">VALOR LÍQUIDO</div>
+        <div id="hol-papel-liquido" style="padding:.5em .6em;text-align:right;border-left:${borda};border-top:${borda};background:#d9d9d9;font-weight:700;font-style:italic;font-size:1.1em;">${n(_holLiquido(h))}</div>
+      </div>
+      ${bases.length ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(7.6em,1fr));gap:.4em .6em;padding:.5em .6em;border-top:${borda};">${bases.map(([r, v]) => campo(r, n(v))).join('')}</div>` : ''}
+    </div>`;
+}
+
+function abrirHoleritePapel(id) {
+  const k = _hol.lista.findIndex(x => x.id === id), h = _hol.lista[k];
+  if (!h) return;
+  const link = h.detalhes?.original, seta = (x, rot, sinal) => `<button type="button" aria-label="${rot}" title="${rot}" ${x ? `onclick="abrirHoleritePapel('${x.id}')"` : 'disabled'} style="background:#f1f5f9;border:none;border-radius:8px;width:40px;height:36px;font-size:18px;cursor:pointer;${x ? '' : 'opacity:.35;'}">${sinal}</button>`;
+  document.getElementById('modal-holerite-papel-box').innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
+      ${seta(_hol.lista[k + 1], 'Holerite anterior', '‹')}
+      <h3 style="flex:1;min-width:0;margin:0;font-size:16px;font-weight:700;text-align:center;">${_holTipo(h.tipo).rot}<div style="font-size:12px;font-weight:400;color:#64748b;">${meses[h.mes - 1]} de ${h.ano}</div></h3>
+      ${seta(_hol.lista[k - 1], 'Próximo holerite', '›')}
+      <button type="button" aria-label="Fechar" onclick="fecharModal('modal-holerite-papel')" style="background:none;border:none;font-size:22px;cursor:pointer;color:#94a3b8;">✕</button>
+    </div>
+    ${_holPapel(h)}
+    <div style="font-size:12px;color:#64748b;margin:10px 0 14px;">Cópia montada pelo app para consulta. O documento que vale é o PDF da empresa.</div>
+    ${/^https:\/\//.test(link || '') ? `<a class="btn-primary" href="${_cfEsc(link)}" target="_blank" rel="noopener" style="display:block;text-align:center;text-decoration:none;box-sizing:border-box;">📎 ${link.includes('mail.google.com') ? 'Abrir o e-mail com o PDF original' : 'Abrir o PDF original'}</a>` : ''}`;
+  abrirModal('modal-holerite-papel');
+}
+
 // ---------- Lançar e editar ----------
 function abrirModalHolerite(id) {
   if (!_hol) return;
   const h = id ? _hol.lista.find(x => x.id === id) : null;
   if (id && !h) return;
-  if (h) _holForm = { id: h.id, itens: h.itens.map(i => ({ nome: i.nome, tipo: i.tipo, valor: i.valor })) };
+  if (h) _holForm = { id: h.id, itens: h.itens.map(i => ({ nome: i.nome, tipo: i.tipo, valor: i.valor, codigo: i.codigo, referencia: i.referencia })) };
   else {   // novo: já traz os nomes dos itens do último salário, sem os valores
     const ultimo = _hol.lista.find(x => x.tipo === 'salario');
-    _holForm = { id: null, itens: ultimo ? ultimo.itens.map(i => ({ nome: i.nome, tipo: i.tipo, valor: '' })) : [{ nome: 'Horas normais', tipo: 'provento', valor: '' }, { nome: 'INSS', tipo: 'desconto', valor: '' }, { nome: 'IRRF', tipo: 'desconto', valor: '' }] };
+    _holForm = { id: null, itens: ultimo ? ultimo.itens.map(i => ({ nome: i.nome, tipo: i.tipo, valor: '', codigo: i.codigo })) : [{ nome: 'Horas normais', tipo: 'provento', valor: '' }, { nome: 'INSS', tipo: 'desconto', valor: '' }, { nome: 'IRRF', tipo: 'desconto', valor: '' }] };
   }
   const ant = new Date(anoAtual, mesAtual - 2, 1);   // o salário pago neste mês é o do mês anterior
   const comp = h ? `${h.ano}-${String(h.mes).padStart(2, '0')}` : `${ant.getFullYear()}-${String(ant.getMonth() + 1).padStart(2, '0')}`;
@@ -12695,12 +12749,16 @@ async function salvarHolerite() {
   if (itens.some(i => !i.nome)) { toast('Dê um nome a cada item com valor', 'erro'); return; }
   const fgts = parseFloat(document.getElementById('hol-fgts').value);
   const dados = { ano: Number(comp.slice(0, 4)), mes: Number(comp.slice(5)), tipo: document.getElementById('hol-tipo').value, data_pagamento: data, fgts: isNaN(fgts) ? null : fgts };
+  if (!_holForm.id) {   // novo: empresa e colaborador vêm do último; bases, mensagem e PDF são de cada holerite
+    const u = _hol.lista.find(x => x.detalhes)?.detalhes;
+    if (u) dados.detalhes = Object.fromEntries(['empresa', 'endereco', 'cnpj', 'matricula', 'nome', 'admissao', 'cbo', 'cargo', 'departamento'].filter(k => u[k]).map(k => [k, u[k]]));
+  }
   const { data: h, error } = _holForm.id ? await sb.from('holerites').update(dados).eq('id', _holForm.id).select().single()
     : await sb.from('holerites').insert({ user_id: await _patUid(), ...dados }).select().single();
   if (error) { toast(error.code === '23505' ? 'Este holerite já está lançado' : 'Erro ao salvar: ' + error.message, 'erro'); return; }
   // Grava os itens novos antes de apagar os antigos: se falhar, nada se perde
   const antigos = _holForm.id ? _hol.lista.find(x => x.id === h.id).itens.map(i => i.id) : [];
-  const { error: e1 } = await sb.from('holerite_itens').insert(itens.map((i, k) => ({ holerite_id: h.id, nome: i.nome, tipo: i.tipo, valor: i.valor, ordem: k + 1 })));
+  const { error: e1 } = await sb.from('holerite_itens').insert(itens.map((i, k) => ({ holerite_id: h.id, nome: i.nome, tipo: i.tipo, valor: i.valor, codigo: i.codigo || null, referencia: i.referencia || null, ordem: k + 1 })));
   if (e1) {
     if (!_holForm.id) await sb.from('holerites').delete().eq('id', h.id);
     toast('Erro ao salvar os itens: ' + e1.message, 'erro'); return;
