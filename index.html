@@ -12444,13 +12444,12 @@ function _holFaltando() {
 
 function _holCartao(h) {
   const t = _holTipo(h.tipo), ext = _holNoExtrato(h), bruto = _holSoma(h.itens, 'provento'), desc = _holSoma(h.itens, 'desconto');
-  const aberto = h.data_pagamento.slice(0, 7) === `${anoAtual}-${String(mesAtual).padStart(2, '0')}`;
   const linhas = (tipo, cor, sinal) => h.itens.filter(i => i.tipo === tipo).map(i => `
     <div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.8;color:#475569;"><span>${_cfEsc(i.nome)}</span>
       <span style="white-space:nowrap;font-variant-numeric:tabular-nums;color:${cor};">${sinal}${R$(i.valor)}</span></div>`).join('');
   const total = (rot, v, cor) => `<div style="display:flex;justify-content:space-between;font-size:13px;font-weight:700;color:${cor};border-top:1px solid #f1f5f9;margin:4px 0 10px;padding-top:4px;"><span>${rot}</span><span>${v}</span></div>`;
   return `
-    <details class="card" ${aberto ? 'open' : ''} style="padding:14px 16px;margin-bottom:10px;">
+    <details class="card" open style="padding:14px 16px;margin-bottom:10px;">
       <summary style="display:flex;justify-content:space-between;align-items:center;gap:10px;cursor:pointer;list-style:none;">
         <span style="min-width:0;"><span style="display:block;font-size:14px;font-weight:600;">${t.icone} ${t.rot}</span>
           <span style="display:block;font-size:12px;color:#64748b;margin-top:2px;">${meses[h.mes - 1]}${h.ano === anoAtual ? '' : ' de ' + h.ano} · pago em ${_patDataBR(h.data_pagamento).slice(0, 5)}</span></span>
@@ -12486,6 +12485,95 @@ function _holQuadroIR(lista) {
     </details>`;
 }
 
+// ---------- Mês a mês: gráfico, comparação e os recibos do mês escolhido ----------
+let _holSel = null;   // { mes: 'AAAA-MM' mostrado, com: 'AAAA-MM' comparado, tela: mês do topo quando foi escolhido }
+const _HOL_CURTO = { 'Horas extras e DSR': 'Horas extras', 'Imposto de renda': 'Imposto', '13º salário': '13º', 'Plano de saúde': 'Saúde', 'Outros descontos': 'Outros' };   // cabem na tabela do celular
+const _holChaveMes = h => h.data_pagamento.slice(0, 7);
+const _holMesesComDados = () => [...new Set(_hol.lista.map(_holChaveMes))].sort();
+const _holNomeMes = k => meses[Number(k.slice(5)) - 1];
+const _holMesCurto = k => _holNomeMes(k).slice(0, 3) + (k.startsWith(anoAtual + '-') ? '' : '/' + k.slice(2, 4));
+
+// O dinheiro de cada mês: o adiantamento conta no mês em que foi pago e sai do mês em que é descontado
+function _holMes(k) {
+  const g = {}, d = {}, soma = (m, n, v) => { m[n] = _patCent((m[n] || 0) + v); };
+  for (const h of _hol.lista.filter(x => _holChaveMes(x) === k)) {
+    if (_holTipo(h.tipo).adiantado) { soma(g, h.tipo === 'ferias' ? 'Férias' : '13º salário', _holLiquido(h)); continue; }
+    for (const i of h.itens) {
+      if (_holDevolucao(i)) soma(g, _holDecimo(i) ? '13º salário' : 'Férias', -Number(i.valor));
+      else soma(i.tipo === 'provento' ? g : d, _holGrupo(i), Number(i.valor));
+    }
+  }
+  const total = m => _patCent(Object.values(m).reduce((t, v) => t + v, 0));
+  return { g, d, totG: total(g), totD: total(d), liquido: _patCent(total(g) - total(d)) };
+}
+
+function _holEscolherPadrao() {
+  const tela = `${anoAtual}-${String(mesAtual).padStart(2, '0')}`, todos = _holMesesComDados(), doAno = todos.filter(k => k.startsWith(anoAtual + '-'));
+  if (_holSel?.tela !== tela || !doAno.includes(_holSel.mes)) _holSel = { tela, mes: doAno.includes(tela) ? tela : doAno[doAno.length - 1], com: null };
+  if (!todos.includes(_holSel.com) || _holSel.com === _holSel.mes) _holSel.com = todos[todos.indexOf(_holSel.mes) - 1] || todos[1] || null;
+}
+function holVerMes(k) { _holSel.mes = k; _holSel.com = null; _holEscolherPadrao(); _holPintarMes(); }
+function holCompararCom(k) { _holSel.com = k; _holPintarMes(); }
+
+function _holGrafico() {
+  const lista = Array.from({ length: 12 }, (_, i) => `${anoAtual}-${String(i + 1).padStart(2, '0')}`), com = new Set(_holMesesComDados());
+  const dados = lista.map(k => com.has(k) ? _holMes(k) : null), max = Math.max(...dados.map(m => m ? m.totG : 0)) || 1, alt = 130;
+  const barra = (v, cor, raio) => `<span style="display:block;height:${Math.max(0, v / max * alt).toFixed(1)}px;background:${cor};border-radius:${raio};"></span>`;
+  return `
+    <div style="display:flex;gap:14px;font-size:12px;color:#475569;margin:8px 0 10px;">
+      <span><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#4338ca;margin-right:5px;"></span>Recebi</span>
+      <span><span style="display:inline-block;width:9px;height:9px;border-radius:3px;background:#f87171;margin-right:5px;"></span>Descontaram</span>
+      <span style="margin-left:auto;color:#64748b;">número: recebi, em mil</span></div>
+    <div style="display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:2px;align-items:end;">
+      ${lista.map((k, i) => {
+        const m = dados[i], sel = k === _holSel.mes, rot = `<span style="display:block;font-size:11px;margin-top:5px;color:${sel ? '#3730a3' : '#64748b'};font-weight:${sel ? 700 : 400};">${_holNomeMes(k).slice(0, 3)}</span>`;
+        if (!m) return `<span style="text-align:center;padding:4px 0;">${rot}</span>`;
+        return `<button type="button" onclick="holVerMes('${k}')" aria-pressed="${sel}" aria-label="${_holNomeMes(k)}: recebi ${R$(m.liquido)}, descontaram ${R$(m.totD)}" style="border:none;font-family:inherit;border-radius:8px;padding:4px 3px;cursor:pointer;text-align:center;background:${sel ? '#e0e7ff' : 'transparent'};">
+          <span style="display:block;font-size:11px;margin-bottom:3px;color:${sel ? '#3730a3' : '#475569'};font-weight:${sel ? 700 : 400};">${(m.liquido / 1000).toFixed(1).replace('.', ',')}</span>
+          ${barra(m.totD, '#f87171', '4px 4px 0 0')}<span style="display:block;height:2px;"></span>${barra(m.liquido, '#4338ca', m.totD ? '0 0 3px 3px' : '4px 4px 3px 3px')}${rot}</button>`;
+      }).join('')}
+    </div>`;
+}
+
+function _holComparacao() {
+  const a = _holMes(_holSel.mes), b = _holSel.com ? _holMes(_holSel.com) : null;
+  const n = v => (v < 0 ? '−' : '') + Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // Azul = melhor para o bolso; vermelho = pior
+  const dif = (x, y, desconto) => { const v = _patCent(x - y); return v ? `<span style="color:${(v > 0) !== !!desconto ? '#1d4ed8' : '#dc2626'};">${v > 0 ? '+' : ''}${n(v)}</span>` : '<span style="color:#64748b;">igual</span>'; };
+  const linha = (rot, x, y, desc, forte, cor) => `<tr style="${forte ? 'font-weight:700;' : ''}">
+      <th scope="row" style="text-align:left;font-weight:inherit;padding:5px 6px 5px 0;color:${forte ? '#1e293b' : '#475569'};${forte ? 'border-top:1px solid #e2e8f0;' : ''}">${cor ? `<span style="display:inline-block;width:8px;height:8px;border-radius:3px;background:${cor};margin-right:6px;"></span>` : ''}${rot}</th>
+      ${[b ? n(y) : '', n(x), b ? dif(x, y, desc) : ''].filter(Boolean).map(c => `<td style="text-align:right;white-space:nowrap;padding:5px 0 5px 6px;font-variant-numeric:tabular-nums;${forte ? 'border-top:1px solid #e2e8f0;' : ''}">${c}</td>`).join('')}</tr>`;
+  const grupo = (ordem, campo, desc) => ordem.filter(([g]) => a[campo][g] || b?.[campo][g]).map(([g, cor]) => linha(_HOL_CURTO[g] || g, a[campo][g] || 0, b?.[campo][g] || 0, desc, false, cor)).join('');
+  const varia = b ? _patCent(a.liquido - b.liquido) : 0;
+  return `
+    <div style="background:linear-gradient(135deg,#312e81,#4f46e5);color:white;border-radius:12px;padding:14px 16px;margin-top:14px;">
+      <div style="font-size:13px;color:#e0e7ff;">Recebi em ${_holNomeMes(_holSel.mes).toLowerCase()} de ${_holSel.mes.slice(0, 4)}</div>
+      <div id="hol-mes-liquido" style="font-size:28px;line-height:1.2;font-weight:700;letter-spacing:-0.6px;white-space:nowrap;">${_patSinal(a.liquido)}</div>
+      ${b ? `<div style="font-size:13px;color:#c7d2fe;margin-top:2px;">${varia ? `${R$(Math.abs(varia))} a ${varia > 0 ? 'mais' : 'menos'} que em` : 'Igual a'} ${_holNomeMes(_holSel.com).toLowerCase()}${_holSel.com.slice(0, 4) === _holSel.mes.slice(0, 4) ? '' : ' de ' + _holSel.com.slice(0, 4)}</div>` : ''}
+    </div>
+    ${b ? `<label style="display:flex;align-items:center;gap:8px;margin:14px 0 4px;font-size:13px;white-space:nowrap;">Comparar com
+      <select id="hol-comparar" onchange="holCompararCom(this.value)" style="flex:1;">${_holMesesComDados().filter(k => k !== _holSel.mes).reverse().map(k => `<option value="${k}" ${k === _holSel.com ? 'selected' : ''}>${_holNomeMes(k)} de ${k.slice(0, 4)}</option>`).join('')}</select></label>` : ''}
+    <table id="hol-tabela" style="width:100%;border-collapse:collapse;font-size:12.5px;color:#1e293b;margin-top:8px;">
+      <thead><tr style="font-size:12px;color:#64748b;"><th></th>${(b ? [_holMesCurto(_holSel.com), _holMesCurto(_holSel.mes), 'Diferença'] : [_holMesCurto(_holSel.mes)]).map(t => `<th scope="col" style="text-align:right;font-weight:600;padding:4px 0 4px 6px;">${t}</th>`).join('')}</tr></thead>
+      <tbody>${grupo(_HOL_GANHOS, 'g', false)}${linha('Ganhei', a.totG, b?.totG, false, true)}
+        ${grupo(_HOL_DESCONTOS, 'd', true)}${linha('Descontaram', a.totD, b?.totD, true, true)}
+        ${linha('Recebi', a.liquido, b?.liquido, false, true)}</tbody>
+    </table>
+    ${[_holSel.mes, _holSel.com].some(k => _hol.lista.some(h => _holChaveMes(h) === k && (_holTipo(h.tipo).adiantado || h.itens.some(_holDevolucao)))) ? '<div style="font-size:12px;color:#64748b;margin-top:8px;">Férias e 13º pagos adiantado contam no mês em que o dinheiro entrou.</div>' : ''}`;
+}
+
+function _holPintarMes() {
+  const recibos = _hol.lista.filter(h => _holChaveMes(h) === _holSel.mes);
+  document.getElementById('hol-mes').innerHTML = `
+    <div class="card" style="padding:14px 16px;margin-bottom:12px;">
+      <div style="font-weight:700;font-size:15px;">📊 Mês a mês</div>
+      ${_holGrafico()}
+      ${_holComparacao()}
+    </div>
+    <div style="font-weight:700;font-size:15px;margin:18px 2px 10px;">${recibos.length > 1 ? 'Holerites pagos' : 'Holerite pago'} em ${_holNomeMes(_holSel.mes).toLowerCase()}</div>
+    ${recibos.map(_holCartao).join('')}`;
+}
+
 async function renderizarHolerite() {
   const el = document.getElementById('holerite-content');
   if (!_hol) el.innerHTML = '<div class="spinner"></div>';
@@ -12494,9 +12582,10 @@ async function renderizarHolerite() {
   const lista = _hol.lista.filter(h => h.data_pagamento.startsWith(anoAtual + '-')), faltam = _holFaltando();
   const aviso = faltam.length ? `<div class="card" style="padding:12px 16px;margin-bottom:12px;font-size:13px;color:#b45309;">Falta o holerite de ${faltam.join(' e de ')}. Os totais de ${anoAtual} estão sem ${faltam.length > 1 ? 'eles' : 'ele'}.</div>` : '';
   el.innerHTML = lista.length
-    ? _holQuadro(lista) + aviso + `<div style="font-weight:700;font-size:15px;margin:18px 2px 10px;">Pagamentos de ${anoAtual}</div>` + lista.map(_holCartao).join('') + _holQuadroIR(lista)
+    ? _holQuadro(lista) + aviso + '<div id="hol-mes"></div>' + _holQuadroIR(lista)
       + '<div style="font-size:12px;color:#64748b;padding:0 4px 14px;">O holerite é só registro. Quem entra no saldo é o salário lançado pelo extrato.</div>'
     : aviso + `<div class="card" style="padding:32px 16px;text-align:center;font-size:14px;color:#64748b;">Nenhum holerite pago em ${anoAtual}.</div>`;
+  if (lista.length) { _holEscolherPadrao(); _holPintarMes(); }
 }
 
 // ---------- Lançar e editar ----------
