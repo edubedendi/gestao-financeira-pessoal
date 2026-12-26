@@ -115,6 +115,8 @@ create table if not exists public.holerite_itens (
   tipo text not null,
   valor numeric(12,2) not null,
   ordem integer default 0,
+  codigo text,
+  referencia text,
   constraint holerite_itens_pkey PRIMARY KEY (id),
   constraint holerite_itens_tipo_check CHECK ((tipo = ANY (ARRAY['provento'::text, 'desconto'::text])))
 );
@@ -130,6 +132,7 @@ create table if not exists public.holerites (
   tipo text not null default 'salario',
   data_pagamento date not null,
   fgts numeric(12,2),
+  detalhes jsonb,
   constraint holerites_pkey PRIMARY KEY (id),
   constraint holerites_recibo_key UNIQUE (user_id, ano, mes, tipo, data_pagamento),
   constraint holerites_tipo_check CHECK (tipo in ('salario', 'complemento', 'ferias', 'decimo_adiant', 'decimo')),
