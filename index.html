@@ -1537,7 +1537,7 @@ function abrirModal(id) { document.getElementById(id).classList.remove('hidden')
 // e o botão fica desabilitado com "Salvando…".
 // ============================================================
 const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancamentoRateio','salvarFavorecido','salvarGrupo',
-  'salvarCartao','salvarConta','salvarHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
+  'salvarCartao','salvarConta','salvarHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','sonhoSalvar','sonhoConfirmarRealizado','sonhoReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','desfazerRegraDoImport','aplicarMes','excluirSelecionados',
   'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento','salvarEditarRecorrencia','imprevSalvarPct'];
@@ -12592,7 +12592,7 @@ const _PAT_TIPOS = [
   { tipo: 'outro',   icone: '📦', rot: 'Outros bens',  um: 'Outro bem' },
   { tipo: 'divida',  icone: '💳', rot: 'Dívidas',      um: 'Dívida' }
 ];
-let _pat = null;   // { itens, movs, hoje }
+let _pat = null;   // { itens, lancs, sonhos, hoje }
 const _patIcone = t => (_PAT_TIPOS.find(x => x.tipo === t) || {}).icone || '📦';
 const _patCent = v => Math.round(v * 100) / 100;
 const _patSinal = v => (v < 0 ? '− ' : '') + R$(Math.abs(v));
@@ -12601,15 +12601,17 @@ async function _patUid() { return (await sb.auth.getUser()).data.user.id; }
 
 async function _patCarregar() {
   await Promise.all([carregarContas(), carregarCartoes()]);
-  const [itens, valores, lancs] = await Promise.all([
+  const [itens, valores, sonhos, lancs] = await Promise.all([
     _cfTodos(() => sb.from('patrimonio').select('*').order('id')),
     _cfTodos(() => sb.from('patrimonio_valores').select('*').order('id')),
+    _cfTodos(() => sb.from('sonhos').select('*').order('id')),
     _cfTodos(() => sb.from('lancamentos').select('valor,tipo,data,data_compra,observacao,conta_id,cartao_id,recorrencia_id').order('id'))
   ]);
   valores.sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : 0);
   itens.forEach(i => { i.valores = valores.filter(v => v.patrimonio_id === i.id); });
   itens.sort((a, b) => (_patConsiderado(b) ?? -1) - (_patConsiderado(a) ?? -1) || a.nome.localeCompare(b.nome));
-  _pat = { itens, lancs, hoje: _orcADataIso(new Date()) };
+  sonhos.sort((a, b) => a.ordem - b.ordem);
+  _pat = { itens, lancs, sonhos, hoje: _orcADataIso(new Date()) };
 }
 
 // Último valor informado até a data (sem data = o mais recente). null = ainda não informado
@@ -12717,7 +12719,7 @@ async function renderizarPatrimonio() {
     return linha(_cfEsc(i.nome), sub, v === null ? '<span style="color:#4f46e5;font-weight:400;">informar valor</span>' : _patSinal(div ? -v : v), `role="button" onclick="patAbrir('${i.id}')"`, div && v ? '#dc2626' : '#1e293b');
   };
 
-  let html = _patQuadro(f);
+  let html = _patQuadro(f) + _sonhosQuadro(f);
   for (const t of _PAT_TIPOS.filter(x => x.tipo !== 'divida')) {
     const lst = ativos.filter(i => i.tipo === t.tipo);
     if (lst.length) html += `<div class="card" style="padding:14px 16px;margin-bottom:12px;">${cab(`${t.icone} ${t.rot}`, R$(f[t.tipo]))}${lst.map(linhaItem).join('')}</div>`;
@@ -12781,6 +12783,145 @@ function _patGrafico() {
   };
   area.querySelectorAll('rect[data-i]').forEach(r => ['mouseenter', 'click'].forEach(ev => r.addEventListener(ev, () => mostrar(Number(r.dataset.i)))));
   mostrar(ult);
+}
+
+// ---------- Nossos sonhos: o que queremos realizar. Não entra no patrimônio líquido ----------
+const _SONHO_CORES = ['#4338ca', '#0891b2', '#d97706', '#8b5cf6', '#059669', '#db2777'];
+const _sonho = id => _pat.sonhos.find(s => s.id === id);
+const _sonhosFila = () => _pat.sonhos.filter(s => !s.realizado_em);
+const _sonhoCusto = s => Number(s.valor_ate ?? s.valor ?? 0);   // custo em faixa: a conta usa o maior valor
+const _sonhoPreco = s => s.valor == null ? '<span style="color:#4f46e5;font-weight:400;">informar valor</span>'
+  : s.valor_ate == null ? R$(s.valor) : `${R$(s.valor)}<br>a ${R$(s.valor_ate)}`;
+
+function _sonhosQuadro(f) {
+  const fila = _sonhosFila(), feitos = _pat.sonhos.filter(s => s.realizado_em).sort((a, b) => a.realizado_em < b.realizado_em ? 1 : -1);
+  const total = _patCent(fila.reduce((t, s) => t + _sonhoCusto(s), 0)), sobra = _patCent(f.livre - total);
+  const semValor = fila.filter(s => s.valor == null).length, faixa = fila.some(s => s.valor_ate != null);
+  const cor = i => _SONHO_CORES[i % _SONHO_CORES.length];
+  const notas = [faixa ? 'Nos sonhos com faixa de preço, conta o maior valor.' : '', semValor ? `Falta informar o valor de ${semValor} ${semValor === 1 ? 'sonho' : 'sonhos'}.` : ''].filter(Boolean).join(' ');
+  return `
+    <div class="card" id="pat-sonhos" style="margin-bottom:12px;overflow:hidden;border-radius:16px;">
+      <div style="padding:16px 16px 14px;">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:2px 10px;">
+          <span style="font-size:14px;font-weight:600;white-space:nowrap;color:#475569;">✨ Nossos sonhos</span>
+          ${total ? `<span id="sonhos-total" style="font-size:clamp(17px,5.2vw,20px);font-weight:700;letter-spacing:-0.3px;white-space:nowrap;color:#1d4ed8;">${R$(total)}</span>` : ''}
+        </div>
+        ${total ? `<div role="img" aria-label="Quanto custa cada sonho" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:#eef2ff;margin:10px 0 4px;">
+          ${fila.map((s, i) => _sonhoCusto(s) ? `<span title="${_cfEsc(s.nome)}: ${R$(_sonhoCusto(s))}" style="width:${(_sonhoCusto(s) / total * 100).toFixed(2)}%;min-width:3px;background:${cor(i)};"></span>` : '').join('')}
+        </div>` : ''}
+        ${fila.map((s, i) => `
+        <div role="button" onclick="sonhoAbrir('${s.id}')" style="display:flex;align-items:flex-start;gap:10px;padding:10px 0;cursor:pointer;${i ? 'border-top:1px solid #f1f5f9;' : ''}">
+          <span style="flex:none;width:22px;height:22px;border-radius:7px;background:${cor(i)};color:white;font-size:12px;font-weight:700;display:flex;align-items:center;justify-content:center;">${i + 1}</span>
+          <div style="flex:1;min-width:0;overflow-wrap:anywhere;"><div style="font-size:14px;color:#1e293b;">${_cfEsc(s.nome)}</div>
+            ${s.para_quem || s.motivo ? `<div style="font-size:12px;color:#64748b;">${[s.para_quem, s.motivo].filter(Boolean).map(_cfEsc).join(' · ')}</div>` : ''}</div>
+          <span style="white-space:nowrap;text-align:right;font-size:14px;line-height:1.4;font-weight:600;color:#1e293b;font-variant-numeric:tabular-nums;">${_sonhoPreco(s)}</span>
+        </div>`).join('') || '<div style="font-size:13px;color:#64748b;margin-top:8px;">Nenhum sonho na lista. O que vocês querem realizar?</div>'}
+        <button type="button" onclick="sonhoEditar(null)" style="margin-top:6px;background:none;border:none;padding:4px 0;color:#4f46e5;font-size:13px;cursor:pointer;">+ Sonho</button>
+        ${feitos.length ? `<details style="margin-top:6px;border-top:1px solid #f1f5f9;padding-top:10px;"><summary style="font-size:13px;color:#64748b;cursor:pointer;">Sonhos realizados (${feitos.length})</summary>
+          ${feitos.map(s => `<div role="button" onclick="sonhoAbrir('${s.id}')" style="display:flex;justify-content:space-between;gap:10px;padding:8px 0;font-size:14px;cursor:pointer;">
+            <div style="min-width:0;overflow-wrap:anywhere;">🎉 ${_cfEsc(s.nome)}<div style="font-size:12px;color:#64748b;">em ${_patDataBR(s.realizado_em)}</div></div>
+            <span style="white-space:nowrap;font-weight:600;">${s.valor_realizado == null ? '' : R$(s.valor_realizado)}</span></div>`).join('')}</details>` : ''}
+      </div>
+      ${total ? `<div style="background:linear-gradient(135deg,#312e81,#4f46e5);color:white;padding:16px;">
+        <div style="font-size:14px;font-weight:600;color:#c7d2fe;">Se realizarmos ${fila.length === 1 ? 'este sonho' : 'todos'} hoje</div>
+        <div style="font-size:13px;color:#e0e7ff;margin-top:8px;">${sobra < 0 ? 'Ainda faltariam em dinheiro' : 'Sobrariam em dinheiro'}</div>
+        <div id="sonhos-sobra" style="font-size:clamp(24px,7.2vw,30px);line-height:1.2;font-weight:700;letter-spacing:-0.5px;white-space:nowrap;color:${sobra < 0 ? '#fecaca' : 'white'};">${R$(Math.abs(sobra))}</div>
+        <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">Contas e investimentos − dívidas − sonhos.${notas ? ' ' + notas : ''}</div>
+      </div>` : ''}
+    </div>`;
+}
+
+function sonhoAbrir(id) {
+  const s = _sonho(id);
+  if (!s) return;
+  if (!s.realizado_em) { sonhoEditar(id); return; }
+  _patModal(`🎉 ${_cfEsc(s.nome)}`, `
+    <div style="background:#f1f5f9;border-radius:10px;padding:12px;font-size:14px;margin-bottom:14px;">Realizado em <b>${_patDataBR(s.realizado_em)}</b>${s.valor_realizado == null ? '' : ` por <b>${R$(s.valor_realizado)}</b>`}.</div>
+    <button class="btn-secondary" style="width:100%;margin-bottom:12px;" onclick="sonhoReabrir('${s.id}')">↩ Voltar para a lista de sonhos</button>
+    <button class="btn-danger" style="width:100%;" onclick="sonhoExcluir('${s.id}')">🗑 Excluir</button>`);
+}
+
+function sonhoEditar(id) {
+  if (!_pat) return;
+  const s = id ? _sonho(id) : null, fila = _sonhosFila();
+  const n = fila.length + (s ? 0 : 1), pos = s ? fila.indexOf(s) + 1 : n;
+  _patModal(s ? '✨ ' + _cfEsc(s.nome) : 'Novo sonho', `
+    <div style="display:grid;gap:12px;">
+      ${_patCampo('Qual é o sonho', `<input type="text" id="sonho-nome" placeholder="Ex: Viagem em família" value="${_cfEsc(s?.nome)}" />`)}
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+        ${_patCampo('Quanto custa (R$)', `<input type="number" id="sonho-valor" step="0.01" min="0" placeholder="0,00" value="${s?.valor ?? ''}" />`)}
+        ${_patCampo('Até (opcional)', `<input type="number" id="sonho-ate" step="0.01" min="0" placeholder="0,00" value="${s?.valor_ate ?? ''}" />`)}
+      </div>
+      ${_patCampo('Para quem (opcional)', `<input type="text" id="sonho-quem" value="${_cfEsc(s?.para_quem)}" />`)}
+      ${_patCampo('Por que queremos (opcional)', `<input type="text" id="sonho-motivo" value="${_cfEsc(s?.motivo)}" />`)}
+      ${_patCampo('Prioridade', `<select id="sonho-pos">${Array.from({ length: n }, (_, k) => `<option value="${k + 1}" ${k + 1 === pos ? 'selected' : ''}>${k + 1}º da fila</option>`).join('')}</select>`)}
+    </div>
+    <button class="btn-primary" style="margin:18px 0 10px;" onclick="sonhoSalvar(${s ? `'${s.id}'` : 'null'})">Salvar</button>
+    ${s ? `<button class="btn-secondary" style="width:100%;margin-bottom:12px;" onclick="sonhoRealizar('${s.id}')">🎉 Realizamos este sonho</button>
+    <button class="btn-danger" style="width:100%;" onclick="sonhoExcluir('${s.id}')">🗑 Excluir</button>` : ''}`);
+}
+
+// Ordem que coloca o sonho na posição pedida sem precisar regravar os outros
+function _sonhoOrdem(outros, pos) {
+  const antes = outros[pos - 2], depois = outros[pos - 1];
+  if (!antes && !depois) return 1;
+  if (!antes) return Number(depois.ordem) - 1;
+  if (!depois) return Number(antes.ordem) + 1;
+  return (Number(antes.ordem) + Number(depois.ordem)) / 2;
+}
+
+function _sonhoFim(error, ok) {
+  if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  toast(ok, 'ok');
+  fecharModal('modal-patrimonio');
+  renderizarPatrimonio();
+}
+
+async function sonhoSalvar(id) {
+  const nome = _patVal('sonho-nome'), txt = _patVal('sonho-valor'), txtAte = _patVal('sonho-ate');
+  if (!nome) { toast('Informe qual é o sonho', 'erro'); return; }
+  let valor = txt ? parseFloat(txt) : null, ate = txtAte ? parseFloat(txtAte) : null;
+  if ([valor, ate].some(v => v !== null && (isNaN(v) || v < 0))) { toast('Informe um valor válido', 'erro'); return; }
+  if (valor === null) { valor = ate; ate = null; }
+  if (ate !== null && ate < valor) { toast('O valor "até" precisa ser maior que o primeiro', 'erro'); return; }
+  if (ate === valor) ate = null;
+  const dados = { nome, valor, valor_ate: ate, para_quem: _patVal('sonho-quem') || null, motivo: _patVal('sonho-motivo') || null };
+  const fila = _sonhosFila(), pos = Number(_patVal('sonho-pos'));
+  if (!id || fila.findIndex(s => s.id === id) + 1 !== pos) dados.ordem = _sonhoOrdem(fila.filter(s => s.id !== id), pos);
+  const { error } = id ? await sb.from('sonhos').update(dados).eq('id', id)
+    : await sb.from('sonhos').insert({ user_id: await _patUid(), ...dados });
+  _sonhoFim(error, 'Salvo!');
+}
+
+function sonhoRealizar(id) {
+  const s = _sonho(id);
+  _patModal('🎉 Sonho realizado', `
+    <div style="font-size:14px;margin-bottom:12px;"><b>${_cfEsc(s.nome)}</b></div>
+    <div style="display:grid;gap:12px;">
+      ${_patCampo('Quanto custou (R$, opcional)', `<input type="number" id="sonho-custou" step="0.01" min="0" placeholder="0,00" value="${s.valor_ate == null ? s.valor ?? '' : ''}" />`)}
+      ${_patCampo('Realizado em', `<input type="date" id="sonho-data" max="${_pat.hoje}" value="${_pat.hoje}" />`)}
+    </div>
+    <div style="font-size:12px;color:#64748b;margin-top:10px;">Isto só tira o sonho da lista. O pagamento é lançado como sempre e, se virou um bem, cadastre em "+ Bem".</div>
+    <button class="btn-primary" style="margin-top:18px;" onclick="sonhoConfirmarRealizado('${s.id}')">Realizamos!</button>`);
+}
+
+async function sonhoConfirmarRealizado(id) {
+  const data = _patVal('sonho-data'), txt = _patVal('sonho-custou'), v = txt ? parseFloat(txt) : null;
+  if (!data || data > _pat.hoje) { toast('Informe uma data até hoje', 'erro'); return; }
+  if (v !== null && (isNaN(v) || v < 0)) { toast('Informe um valor válido', 'erro'); return; }
+  const { error } = await sb.from('sonhos').update({ realizado_em: data, valor_realizado: v }).eq('id', id);
+  _sonhoFim(error, 'Sonho realizado! 🎉');
+}
+
+async function sonhoReabrir(id) {
+  const { error } = await sb.from('sonhos').update({ realizado_em: null, valor_realizado: null }).eq('id', id);
+  _sonhoFim(error, 'Voltou para a lista');
+}
+
+async function sonhoExcluir(id) {
+  if (!confirm(`Excluir o sonho "${_sonho(id).nome}"?`)) return;
+  const { error } = await sb.from('sonhos').delete().eq('id', id);
+  _sonhoFim(error, 'Excluído');
 }
 
 // ---------- Janelas: abrir, editar, atualizar valor, vender ou quitar ----------
