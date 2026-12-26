@@ -127,8 +127,12 @@ create table if not exists public.holerites (
   ano integer not null,
   observacao text,
   created_at timestamp with time zone default now(),
+  tipo text not null default 'salario',
+  data_pagamento date not null,
+  fgts numeric(12,2),
   constraint holerites_pkey PRIMARY KEY (id),
-  constraint holerites_user_id_mes_ano_key UNIQUE (user_id, mes, ano),
+  constraint holerites_recibo_key UNIQUE (user_id, ano, mes, tipo, data_pagamento),
+  constraint holerites_tipo_check CHECK (tipo in ('salario', 'complemento', 'ferias', 'decimo_adiant', 'decimo')),
   constraint holerites_mes_check CHECK (((mes >= 1) AND (mes <= 12)))
 );
 alter table public.holerites enable row level security;
