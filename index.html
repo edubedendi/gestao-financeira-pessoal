@@ -78,6 +78,8 @@
     .item-row { display: flex; align-items: center; justify-content: space-between; padding: 12px 0; border-bottom: 1px solid #f1f5f9; }
     .item-row:last-child { border-bottom: none; }
     .quadro { border-radius: 16px; overflow: hidden; margin-bottom: 14px; }
+    .emp-grupo summary::-webkit-details-marker { display: none; }
+    .emp-grupo[open] .emp-seta { transform: rotate(180deg); }
     .quadro-tit { font-size: 14px; font-weight: 600; color: #475569; }
     .quadro-roxo { background: linear-gradient(135deg,#312e81,#4f46e5); color: white; }
     .quadro-vidro { background: rgba(255,255,255,0.12); border-radius: 12px; padding: 12px 14px; }
@@ -4131,6 +4133,84 @@ function _htmlQuadroFaturas({ colunas, linhas }) {
     </div>`;
 }
 
+// Quadro de empenho no Início: dinheiro nas contas − o que já está comprometido = livre de verdade.
+// Usa a mesma fotografia da aba Patrimônio (_patFoto): "Já empenhado" = "O que devo" e o livre é o mesmo de lá.
+// Entram dívidas, contas com data marcada (compromisso) e compras do cartão a vencer. As contas do mês ficam fora: saem do salário.
+const _EMP_COR = { divida: '#b91c1c', cartao: '#f87171', conta: '#d97706' };
+function _empItens(f) {
+  const itens = _pat.itens.filter(i => i.tipo === 'divida' && !i.encerrado_em).map(i => ({
+    cor: i.compromisso ? _EMP_COR.conta : _EMP_COR.divida, conta: !!i.compromisso, nome: i.nome, valor: _patValorEm(i), data: i.vence_em || '', soMes: i.vence_so_mes,
+    sub: [!i.vence_em ? 'sem data prevista' : i.vence_so_mes ? 'sem dia definido' : `até ${_cfBR(i.vence_em)}`, i.observacao].filter(Boolean).join(' · '), clique: `patAbrir('${i.id}')`
+  }));
+  const porMes = {};
+  f.cartaoLancs.forEach(l => { (porMes[l.data.slice(0, 7)] ||= []).push(l); });
+  Object.values(porMes).forEach(ls => {
+    const datas = [...new Set(ls.map(l => l.data))].sort();
+    itens.push({ cor: _EMP_COR.cartao, nome: 'Faturas dos cartões', valor: _patCent(ls.reduce((t, l) => t - efeitoSaldo(l), 0)), data: datas[0],
+      sub: `${datas.length > 1 ? 'a partir de' : 'vence'} ${_cfBR(datas[0])} · compras já feitas`, clique: "navegarPara('cartoes')" });
+  });
+  return itens.sort((a, b) => (a.data || '9') < (b.data || '9') ? -1 : 1);
+}
+// Atrasados, os dois primeiros meses, o restante junto e, no fim, o que não tem data
+function _empGrupos(itens) {
+  const hoje = _pat.hoje, grupos = [], atras = itens.filter(i => i.data && i.data < hoje), semData = itens.filter(i => !i.data);
+  const futuros = itens.filter(i => i.data >= hoje), yms = [...new Set(futuros.map(i => i.data.slice(0, 7)))];
+  const nome = ym => meses[Number(ym.slice(5)) - 1] + (ym > `${Number(hoje.slice(0, 4)) + 1}${hoje.slice(4, 7)}` ? ' de ' + ym.slice(0, 4) : '');
+  const doMes = ym => futuros.filter(i => i.data.slice(0, 7) === ym);
+  if (atras.length) grupos.push({ nome: 'Atrasado', itens: atras, atrasado: true });
+  yms.slice(0, 2).forEach(ym => grupos.push({ nome: nome(ym), itens: doMes(ym) }));
+  const resto = yms.slice(2);
+  if (resto.length) grupos.push({ nome: resto.length === 1 ? nome(resto[0]) : `${nome(resto[0])} a ${nome(resto[resto.length - 1]).toLowerCase()}`, itens: resto.flatMap(doMes) });
+  if (semData.length) grupos.push({ nome: 'Sem data', itens: semData });
+  return grupos;
+}
+function _htmlQuadroEmpenho() {
+  const f = _patFoto(_pat.hoje), itens = _empItens(f);
+  const soma = l => _patCent(l.reduce((t, i) => t + (i.valor || 0), 0));
+  const reserva = _patCent(f.contas.filter(c => c.papel === 'emergencia').reduce((t, c) => t + c.saldo, 0));
+  const tenho = _patCent(f.totContas), emp = _patCent(f.dividas), contasData = soma(itens.filter(i => i.conta));
+  const escala = Math.max(tenho, emp) || 1;   // as duas barras na mesma escala
+  const bloco = (rot, id, total, cor, sinal, fundo, partes) => { partes = partes.filter(p => Math.abs(p[1]) > 0.004); return `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;">
+        <span class="quadro-tit">${rot}</span><span id="${id}" class="quadro-val" style="color:${total ? cor : '#1e293b'};">${total ? sinal : ''}${_patSinal(total)}</span>
+      </div>
+      <div role="img" aria-label="${rot}: ${partes.map(p => `${p[0]} ${R$(p[1])}`).join(', ') || 'nada'}" style="display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:${fundo};margin:10px 0;">
+        ${partes.filter(p => p[1] > 0).map(p => `<span title="${p[0]}: ${R$(p[1])}" style="width:${(p[1] / escala * 100).toFixed(2)}%;min-width:3px;background:${p[2]};"></span>`).join('')}
+      </div>
+      ${partes.map(p => `<div style="display:flex;align-items:center;gap:8px;font-size:13px;line-height:1.75;color:#475569;">
+        <span style="flex:none;width:9px;height:9px;border-radius:3px;background:${p[2]};"></span><span style="flex:1;min-width:0;">${p[0]}</span>
+        <span class="tnum" style="white-space:nowrap;color:#1e293b;">${_patSinal(p[1])}</span></div>`).join('')}`; };
+  const linha = i => `
+        <div role="button" onclick="${i.clique}" style="display:flex;align-items:center;gap:8px;padding:7px 0;font-size:13px;cursor:pointer;">
+          <span style="flex:none;width:9px;height:9px;border-radius:3px;background:${i.cor};"></span>
+          <span style="flex:1;min-width:0;"><span style="display:block;color:#1e293b;">${_cfEsc(i.nome)}</span><span style="display:block;font-size:12px;color:#64748b;">${_cfEsc(i.sub)}</span></span>
+          <span class="tnum" style="white-space:nowrap;font-weight:600;${i.valor === null ? 'color:#4f46e5;' : ''}">${i.valor === null ? 'informar valor' : _patSinal(i.valor)}</span><span style="flex:none;width:10px;color:#94a3b8;">›</span>
+        </div>`;
+  const grupos = _empGrupos(itens);
+  return `
+    <div class="card quadro" id="quadro-empenho">
+      <div style="padding:16px 16px 14px;">${bloco('Tenho em dinheiro', 'emp-tenho', tenho, tenho < 0 ? '#dc2626' : '#1d4ed8', '', '#eef2ff', [[reserva ? 'Contas e investimentos livres' : 'Contas e investimentos', _patCent(tenho - reserva), '#8b5cf6'], ['Reserva de emergência', reserva, '#0891b2']])}</div>
+      <div style="padding:16px 16px 14px;border-top:1px solid #f1f5f9;">
+        ${bloco('Já empenhado', 'emp-total', emp, '#dc2626', emp > 0 ? '− ' : '', '#fef2f2', [['Dívidas', _patCent(f.divida - contasData), _EMP_COR.divida], ['Cartão a vencer', _patCent(f.cartao), _EMP_COR.cartao], ['Contas com data marcada', contasData, _EMP_COR.conta]])}
+        ${grupos.length ? '<div style="font-size:12px;color:#64748b;margin:12px 0 6px;">Quando sai</div>' : '<div style="font-size:13px;color:#64748b;">Nenhum compromisso em aberto 🎉</div>'}
+        ${grupos.map((g, k) => `<details class="emp-grupo" ${k === 0 || g.atrasado ? 'open' : ''} style="border-top:1px solid #f1f5f9;">
+          <summary style="display:flex;gap:8px;padding:10px 0;font-size:13px;font-weight:600;cursor:pointer;list-style:none;color:${g.atrasado ? '#dc2626' : '#475569'};"><span style="flex:1;">${g.nome}</span><span class="tnum" style="color:#1e293b;">${_patSinal(soma(g.itens))}</span><span class="emp-seta" style="width:10px;color:#94a3b8;">▾</span></summary>
+          ${g.itens.map(linha).join('')}
+        </details>`).join('')}
+        <button type="button" onclick="patEditar(null, 'divida', true)" style="display:block;width:100%;text-align:left;background:none;border:none;border-top:1px solid #f1f5f9;padding:10px 0 0;color:#4f46e5;font-size:13px;cursor:pointer;">+ Compromisso</button>
+      </div>
+      <div class="quadro-roxo" style="padding:18px 16px 16px;">
+        <div style="font-size:14px;font-weight:600;color:#c7d2fe;">Livre de verdade</div>
+        <div id="emp-livre" class="quadro-num" style="margin-top:6px;color:${_corNoRoxo(f.livre)};">${_patSinal(f.livre)}</div>
+        <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">Dinheiro nas contas hoje − tudo o que já está empenhado</div>
+        ${reserva > 0 ? `<div class="quadro-vidro" style="margin-top:14px;">
+          <div style="font-size:13px;color:#e0e7ff;">Sem mexer na reserva de emergência</div>
+          <div id="emp-sem-reserva" class="tnum" style="font-size:22px;line-height:1.25;font-weight:700;color:${_corNoRoxo(f.livre - reserva)};">${_patSinal(_patCent(f.livre - reserva))}</div>
+        </div>` : ''}
+      </div>
+    </div>`;
+}
+
 async function renderizarDashboard() {
   const el = document.getElementById('dashboard-content');
   el.innerHTML = '<div class="spinner"></div>';
@@ -4272,11 +4352,15 @@ async function renderizarDashboard() {
   // Projeção de todas as contas (mesmo cálculo da situação, conta a conta)
   try { htmlContas = await htmlCardProjecaoContas(); } catch (e) { console.error('Projeção das contas:', e); }
 
+  let htmlEmpenho = '';
+  try { await _patCarregar(); htmlEmpenho = _htmlQuadroEmpenho(); } catch (e) { console.error('Empenho:', e); }
+
   let htmlRecPend = '';
   try { htmlRecPend = await htmlCardRecorrenciasALancar(); } catch (e) { console.warn('Recorrências a lançar', e); }
 
   el.innerHTML = `
     ${_htmlQuadroMes({ receitas, despesas, orcRec: dashMetaRec, orcDesp: dashPlanDesp, f: situacao })}
+    ${htmlEmpenho}
     ${_htmlConviteReuniao()}
     ${htmlPend}
     ${htmlRecPend}
@@ -12688,11 +12772,12 @@ function _patFoto(dia) {
   }
   // Contas: mesma conta de saldoContaAte (receita soma, o resto subtrai, sem o detalhe do holerite)
   const lista = [...(contas || []), ...contasEncerradas];
-  f.contas = lista.map(c => ({ nome: c.nome, encerrada: !!c.encerrada_em, saldo: _patCent(Number(c.saldo_inicial || 0) + lancs
+  f.contas = lista.map(c => ({ nome: c.nome, encerrada: !!c.encerrada_em, papel: papelReserva(c), saldo: _patCent(Number(c.saldo_inicial || 0) + lancs
     .filter(l => l.conta_id === c.id && l.data <= dia && l.observacao !== '__hol__').reduce((t, l) => t + efeitoSaldo(l), 0)) }));
   f.totContas = f.contas.reduce((t, c) => t + c.saldo, 0);
   // Cartão: o que já tinha sido comprado até o dia e vence depois dele (recorrência futura ainda não é dívida)
   const cartao = lancs.filter(l => l.cartao_id && l.data > dia && !l.recorrencia_id && l.tipo !== 'transferencia' && (!l.data_compra || l.data_compra <= dia));
+  f.cartaoLancs = cartao;
   f.cartao = cartao.reduce((t, l) => t - efeitoSaldo(l), 0);
   f.cartaoAte = cartao.reduce((m, l) => l.data > m ? l.data : m, '');
   f.bens = f.imovel + f.veiculo + f.outro;
@@ -12761,7 +12846,7 @@ async function renderizarPatrimonio() {
     </div>`;
   const linhaItem = i => {
     const v = _patConsiderado(i), u = i.valores[i.valores.length - 1], div = i.tipo === 'divida', desc = _patDesconto(i);
-    const sub = [i.credor ? 'devo a ' + i.credor : '', i.observacao, u ? [u.origem, _patDataBR(u.data)].filter(Boolean).join(' · ') : '', u && desc ? `${R$(u.valor)} menos ${_patPctTxt(desc)}` : ''].filter(Boolean).map(_cfEsc).join(' · ');
+    const sub = [i.credor ? 'devo a ' + i.credor : '', div && i.vence_em ? 'pagar ' + _patPrevisto(i) : '', i.observacao, u ? [u.origem, _patDataBR(u.data)].filter(Boolean).join(' · ') : '', u && desc ? `${R$(u.valor)} menos ${_patPctTxt(desc)}` : ''].filter(Boolean).map(_cfEsc).join(' · ');
     return linha(_cfEsc(i.nome), sub, v === null ? '<span style="color:#4f46e5;font-weight:400;">informar valor</span>' : _patSinal(div ? -v : v), `role="button" onclick="patAbrir('${i.id}')"`, div && v ? '#dc2626' : '#1e293b');
   };
 
@@ -12787,7 +12872,7 @@ async function renderizarPatrimonio() {
     <div class="card" style="padding:14px 16px;margin-bottom:12px;"><div style="font-weight:700;font-size:15px;margin-bottom:6px;">📈 Evolução mês a mês</div><div id="pat-grafico" style="position:relative;"></div></div>`;
   if (fechados.length) html += `
     <details class="card" style="padding:14px 16px;margin-bottom:12px;"><summary style="font-weight:700;font-size:15px;cursor:pointer;">Vendidos e quitados (${fechados.length})</summary>
-      ${fechados.map(i => linha(`${_patIcone(i.tipo)} ${_cfEsc(i.nome)}`, `${i.tipo === 'divida' ? 'quitada' : 'vendido'} em ${_patDataBR(i.encerrado_em)}`, i.valor_encerramento == null ? '' : R$(i.valor_encerramento), `role="button" onclick="patAbrir('${i.id}')"`)).join('')}
+      ${fechados.map(i => linha(`${_patIcone(i.tipo)} ${_cfEsc(i.nome)}`, `${i.tipo !== 'divida' ? 'vendido' : i.compromisso ? 'pago' : 'quitada'} em ${_patDataBR(i.encerrado_em)}`, i.valor_encerramento == null ? '' : R$(i.valor_encerramento), `role="button" onclick="patAbrir('${i.id}')"`)).join('')}
     </details>`;
   el.innerHTML = html;
   _patGrafico();
@@ -13024,12 +13109,16 @@ function _patModal(titulo, corpo) {
     </div>${corpo}`;
   abrirModal('modal-patrimonio');
 }
+// Data prevista de pagamento: "até 13/01/2027" ou, quando só se sabe o mês, "em janeiro" (gravado como o último dia do mês)
+const _patPrevisto = i => !i.vence_em ? '' : i.vence_so_mes ? `em ${meses[Number(i.vence_em.slice(5, 7)) - 1].toLowerCase()} de ${i.vence_em.slice(0, 4)}` : `até ${_patDataBR(i.vence_em)}`;
 const _patCampo = (rot, input) => `<div><label>${rot}</label>${input}</div>`;
+// As janelas abrem tanto do Patrimônio quanto do Início (quadro de empenho)
+const _patAtualizar = () => paginaAtual === 'dashboard' ? renderizarDashboard() : renderizarPatrimonio();
 const _patItem = id => _pat.itens.find(i => i.id === id);
 const _patVal = id => document.getElementById(id)?.value.trim() || '';
 function _patCamposValor(valor, div) {
   return _patCampo(div ? 'Quanto falta pagar (R$)' : 'Valor (R$)', `<input type="number" id="pat-valor" step="0.01" min="0" placeholder="0,00" value="${valor ?? ''}" />`)
-    + _patCampo('Data', `<input type="date" id="pat-data" max="${_pat.hoje}" value="${_pat.hoje}" />`)
+    + _patCampo('Data deste valor', `<input type="date" id="pat-data" max="${_pat.hoje}" value="${_pat.hoje}" />`)
     + _patCampo('De onde veio o valor (opcional)', `<input type="text" id="pat-origem" placeholder="${div ? 'Ex: extrato do banco, combinado' : 'Ex: FIPE, avaliação, escritura'}" />`);
 }
 
@@ -13043,12 +13132,12 @@ function patAbrir(id) {
       <span style="white-space:nowrap;"><b>${R$(v.valor)}</b> <button type="button" title="Apagar este valor" aria-label="Apagar o valor de ${_patDataBR(v.data)}" onclick="patExcluirValor('${v.id}')" style="background:none;border:none;color:#94a3b8;cursor:pointer;padding:2px 4px;">✕</button></span>
     </div>`).join('');
   _patModal(`${_patIcone(i.tipo)} ${_cfEsc(i.nome)}`, `
-    ${fechado ? `<div style="background:#f1f5f9;border-radius:10px;padding:12px;font-size:14px;margin-bottom:14px;">${div ? 'Quitada' : 'Vendido'} em <b>${_patDataBR(i.encerrado_em)}</b>${i.valor_encerramento == null ? '' : ` por <b>${R$(i.valor_encerramento)}</b>`}. Não entra mais no total.</div>
-      <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patReabrir('${i.id}')">↩ Desfazer ${div ? 'a quitação' : 'a venda'}</button>` : `
+    ${fechado ? `<div style="background:#f1f5f9;border-radius:10px;padding:12px;font-size:14px;margin-bottom:14px;">${!div ? 'Vendido' : i.compromisso ? 'Pago' : 'Quitada'} em <b>${_patDataBR(i.encerrado_em)}</b>${i.valor_encerramento == null ? '' : ` por <b>${R$(i.valor_encerramento)}</b>`}. Não entra mais no total.</div>
+      <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patReabrir('${i.id}')">↩ Desfazer ${!div ? 'a venda' : i.compromisso ? 'o pagamento' : 'a quitação'}</button>` : `
       <div style="display:grid;gap:12px;">${_patCamposValor(_patValorEm(i), div)}</div>
       ${_patDesconto(i) ? `<div style="font-size:12px;color:#64748b;margin-top:8px;">Informe o valor cheio. O total considera ${_patPctTxt(_patDesconto(i))} a menos, de negociação${_patValorEm(i) === null ? '' : `: <b>${R$(_patConsiderado(i))}</b>`}. Para mudar, toque em Editar.</div>` : ''}
       <button class="btn-primary" style="margin:16px 0 10px;" onclick="patSalvarValor('${i.id}')">Atualizar valor</button>
-      <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patEncerrar('${i.id}')">${div ? '✅ Quitei esta dívida' : '🤝 Vendi este bem'}</button>`}
+      <button class="btn-secondary" style="width:100%;margin-bottom:14px;" onclick="patEncerrar('${i.id}')">${!div ? '🤝 Vendi este bem' : i.compromisso ? '✅ Já paguei' : '✅ Quitei esta dívida'}</button>`}
     ${hist ? `<div style="font-size:13px;font-weight:700;margin-bottom:4px;">Histórico de valores</div>${hist}` : ''}
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px;">
       <button class="btn-secondary" onclick="patEditar('${i.id}')">✏️ Editar</button>
@@ -13056,15 +13145,17 @@ function patAbrir(id) {
     </div>`);
 }
 
-function patEditar(id, tipoPadrao = 'imovel') {
+function patEditar(id, tipoPadrao = 'imovel', compromisso = false) {
   if (!_pat) return;
   const i = id ? _patItem(id) : null, tipo = i?.tipo || tipoPadrao, div = tipo === 'divida';
-  const opcoes = _PAT_TIPOS.filter(t => (t.tipo === 'divida') === div);
-  _patModal(i ? 'Editar' : div ? 'Nova dívida' : 'Novo bem', `
+  const opcoes = _PAT_TIPOS.filter(t => (t.tipo === 'divida') === div), ehConta = i ? !!i.compromisso : compromisso;
+  _patModal(i ? 'Editar' : !div ? 'Novo bem' : ehConta ? 'Novo compromisso' : 'Nova dívida', `
     <div style="display:grid;gap:12px;">
-      ${div ? '<input type="hidden" id="pat-tipo" value="divida" />' : _patCampo('Tipo', `<select id="pat-tipo" ${i ? '' : 'onchange="patTipoMudou()"'}>${opcoes.map(t => `<option value="${t.tipo}" ${t.tipo === tipo ? 'selected' : ''}>${t.icone} ${t.um}</option>`).join('')}</select>`)}
-      ${_patCampo('Nome', `<input type="text" id="pat-nome" placeholder="${div ? 'Ex: Financiamento do carro' : 'Ex: Casa, Carro'}" value="${_cfEsc(i?.nome)}" />`)}
-      ${div ? _patCampo('Para quem deve (opcional)', `<input type="text" id="pat-credor" value="${_cfEsc(i?.credor)}" />`) : ''}
+      ${div ? '<input type="hidden" id="pat-tipo" value="divida" />' + _patCampo('O que é', `<select id="pat-compromisso"><option value="">💳 Dívida</option><option value="1" ${ehConta ? 'selected' : ''}>📌 Conta com data marcada</option></select>`) : _patCampo('Tipo', `<select id="pat-tipo" ${i ? '' : 'onchange="patTipoMudou()"'}>${opcoes.map(t => `<option value="${t.tipo}" ${t.tipo === tipo ? 'selected' : ''}>${t.icone} ${t.um}</option>`).join('')}</select>`)}
+      ${_patCampo('Nome', `<input type="text" id="pat-nome" placeholder="${!div ? 'Ex: Casa, Carro' : ehConta ? 'Ex: IPVA, matrícula, seguro' : 'Ex: Financiamento do carro'}" value="${_cfEsc(i?.nome)}" />`)}
+      ${div ? _patCampo('Para quem deve (opcional)', `<input type="text" id="pat-credor" value="${_cfEsc(i?.credor)}" />`)
+        + _patCampo('Quando vai pagar (opcional)', `<input type="date" id="pat-vence" value="${i?.vence_em || ''}" />
+          <span style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px;color:#475569;"><input type="checkbox" id="pat-vence-mes" ${i?.vence_so_mes ? 'checked' : ''} style="width:auto;" /> <span onclick="document.getElementById('pat-vence-mes').click()">Só sei o mês, o dia não</span></span>`) : ''}
       ${_patCampo('Observação (opcional)', `<input type="text" id="pat-obs" value="${_cfEsc(i?.observacao)}" />`)}
       ${div ? '' : _patCampo('Desconto de negociação (%)', `<input type="text" inputmode="decimal" id="pat-desconto" data-percentual value="${String(i ? _patDesconto(i) : tipo === 'veiculo' ? _PAT_DESCONTO_VEICULO : 0).replace('.', ',')}" />`)}
       ${i ? '' : _patCamposValor(null, div)}
@@ -13094,6 +13185,11 @@ async function patSalvar(id) {
     const desc = _patVal('pat-desconto') ? _orcAParse(_patVal('pat-desconto')) : 0;
     if (!(desc >= 0 && desc <= 100)) { toast('Informe um desconto de 0 a 100%', 'erro'); return; }
     dados.desconto_pct = desc;
+  } else {
+    const vence = _patVal('pat-vence'), soMes = !!vence && document.getElementById('pat-vence-mes').checked;
+    dados.compromisso = _patVal('pat-compromisso') === '1';
+    dados.vence_so_mes = soMes;
+    dados.vence_em = !vence ? null : soMes ? _cfFimMes(Number(vence.slice(0, 4)), Number(vence.slice(5, 7))) : vence;
   }
   if (id) {
     const { error } = await sb.from('patrimonio').update(dados).eq('id', id);
@@ -13105,12 +13201,12 @@ async function patSalvar(id) {
     if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
     if (v.valor !== null) {
       const { error: eV } = await _patGravarValor(novo.id, v);
-      if (eV) { toast('Cadastrado, mas o valor não foi salvo: ' + eV.message, 'erro'); fecharModal('modal-patrimonio'); renderizarPatrimonio(); return; }
+      if (eV) { toast('Cadastrado, mas o valor não foi salvo: ' + eV.message, 'erro'); fecharModal('modal-patrimonio'); _patAtualizar(); return; }
     }
   }
   toast('Salvo!', 'ok');
   fecharModal('modal-patrimonio');
-  renderizarPatrimonio();
+  _patAtualizar();
 }
 
 async function patSalvarValor(id) {
@@ -13120,7 +13216,7 @@ async function patSalvarValor(id) {
   if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
   toast('Valor atualizado!', 'ok');
   fecharModal('modal-patrimonio');
-  renderizarPatrimonio();
+  _patAtualizar();
 }
 
 async function patExcluirValor(valorId) {
@@ -13128,7 +13224,7 @@ async function patExcluirValor(valorId) {
   const { error } = await sb.from('patrimonio_valores').delete().eq('id', valorId);
   if (error) { toast('Erro ao apagar: ' + error.message, 'erro'); return; }
   fecharModal('modal-patrimonio');
-  renderizarPatrimonio();
+  _patAtualizar();
 }
 
 async function patExcluir(id) {
@@ -13139,7 +13235,7 @@ async function patExcluir(id) {
   if (error) { toast('Erro ao excluir: ' + error.message, 'erro'); return; }
   toast('Excluído', 'ok');
   fecharModal('modal-patrimonio');
-  renderizarPatrimonio();
+  _patAtualizar();
 }
 
 async function _patMarcarLancamento(lancId, fora) {
@@ -13162,17 +13258,18 @@ async function patEncerrar(id) {
     campoLanc = _patCampo('Lançamento que recebeu o dinheiro', `<select id="pat-lanc" onchange="patEscolherLanc()"><option value="">Nenhum (não está no app)</option>${_patReceitas.map(l =>
       `<option value="${l.id}">${_patDataBR(l.data)} · ${R$(l.valor)} · ${_cfEsc(l.categorias?.nome || l.descricao)}</option>`).join('')}</select>`);
   }
-  _patModal(div ? 'Quitar dívida' : 'Registrar venda', `
+  _patModal(!div ? 'Registrar venda' : i.compromisso ? 'Marcar como pago' : 'Quitar dívida', `
     <div style="font-size:14px;margin-bottom:12px;">${_patIcone(i.tipo)} <b>${_cfEsc(i.nome)}</b></div>
     <div style="display:grid;gap:12px;">
       ${campoLanc}
       ${div ? '' : _patCampo('Valor da venda (R$)', '<input type="number" id="pat-venda" step="0.01" min="0" placeholder="0,00" />')}
-      ${_patCampo(div ? 'Quitada em' : 'Vendido em', `<input type="date" id="pat-enc-data" max="${_pat.hoje}" value="${_pat.hoje}" />`)}
+      ${_patCampo(!div ? 'Vendido em' : i.compromisso ? 'Pago em' : 'Quitada em', `<input type="date" id="pat-enc-data" max="${_pat.hoje}" value="${_pat.hoje}" />`)}
       ${div ? '' : `<label id="pat-fora-linha" class="hidden" style="display:flex;gap:8px;align-items:flex-start;color:#1e293b;font-size:14px;cursor:pointer;">
         <input type="checkbox" id="pat-fora" checked style="width:auto;margin-top:3px;" />
         <span>Não contar como receita do mês<br><span style="font-size:12px;color:#64748b;font-weight:400;">O dinheiro continua no Extrato e no saldo da conta. Só sai do resultado do mês.</span></span></label>`}
     </div>
-    <button class="btn-primary" style="margin-top:18px;" onclick="patConfirmarEncerrar('${i.id}')">${div ? 'Quitar' : 'Registrar venda'}</button>`);
+    ${div ? '<div style="font-size:12px;color:#64748b;margin-top:10px;">O saldo da conta só diminui quando o pagamento estiver no Extrato. Confira se ele já foi lançado ou importado.</div>' : ''}
+    <button class="btn-primary" style="margin-top:18px;" onclick="patConfirmarEncerrar('${i.id}')">${!div ? 'Registrar venda' : i.compromisso ? 'Já paguei' : 'Quitar'}</button>`);
 }
 function patEscolherLanc() {
   const l = _patReceitas.find(x => x.id === _patVal('pat-lanc'));
@@ -13195,9 +13292,9 @@ async function patConfirmarEncerrar(id) {
   const { error } = await sb.from('patrimonio').update(dados).eq('id', id);
   if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
   const ok = !fora || await _patMarcarLancamento(dados.lancamento_id, true);
-  if (ok) toast(i.tipo === 'divida' ? 'Dívida quitada!' : 'Venda registrada!', 'ok');
+  if (ok) toast(i.tipo !== 'divida' ? 'Venda registrada!' : i.compromisso ? 'Pago! Saiu do empenho' : 'Dívida quitada!', 'ok');
   fecharModal('modal-patrimonio');
-  renderizarPatrimonio();
+  _patAtualizar();
 }
 
 async function patReabrir(id) {
@@ -13207,7 +13304,7 @@ async function patReabrir(id) {
   if (error) { toast('Erro ao desfazer: ' + error.message, 'erro'); return; }
   toast('Voltou para o total', 'ok');
   fecharModal('modal-patrimonio');
-  renderizarPatrimonio();
+  _patAtualizar();
 }
 
 // ============================================================
