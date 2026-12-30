@@ -1489,7 +1489,7 @@ function abrirModal(id) { document.getElementById(id).classList.remove('hidden')
 // e o botão fica desabilitado com "Salvando…".
 // ============================================================
 const _FUNCOES_GRAVACAO = ['salvarCategoria','salvarLancamento','salvarLancamentoRateio','salvarFavorecido','salvarGrupo',
-  'salvarCartao','salvarConta','salvarHolerite','excluirHolerite','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','sonhoSalvar','sonhoSalvarGut','sonhoConfirmarRealizado','sonhoReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
+  'salvarCartao','salvarConta','salvarHolerite','excluirHolerite','resSalvar','salvarOrcamento','patSalvar','patSalvarValor','patConfirmarEncerrar','patReabrir','sonhoSalvar','sonhoSalvarGut','sonhoConfirmarRealizado','sonhoReabrir','salvarMesesRec','pularRecorrencia','alternarAutomaticoRec',
   'confirmarImportacao','confirmarPagamentoFatura','confirmarAdiarParcelas','confirmarCancelarRecorrencia',
   'confirmarExcluirParcelasDaqui','confirmarRealocacao','criarRegraDoImport','desfazerRegraDoImport','aplicarMes','excluirSelecionados',
   'cfConfirmarManter','cfIgnorarSugestao','orcIncluirFixo','orcAjustarFixo','orcIncluirTodosFixos','orcASalvar','orcAMontar','salvarTransferencia','excluirTransferencia','salvarAtualizarSaldo','excluirOrcamento','salvarEditarRecorrencia','imprevSalvarPct'];
@@ -12311,15 +12311,16 @@ function _holGrupo(i) {
 }
 
 async function _holCarregar() {
-  const [lista, itens, receitas] = await Promise.all([
+  const [lista, itens, receitas, resc] = await Promise.all([
     _cfTodos(() => sb.from('holerites').select('*').order('id')),
     _cfTodos(() => sb.from('holerite_itens').select('*').order('id')),
-    _cfTodos(() => sb.from('lancamentos').select('data,valor,observacao').eq('tipo', 'receita').order('id'))
+    _cfTodos(() => sb.from('lancamentos').select('data,valor,observacao').eq('tipo', 'receita').order('id')),
+    sb.from('rescisao_config').select('*').maybeSingle()
   ]);
   itens.sort((a, b) => a.ordem - b.ordem);
   lista.forEach(h => { h.itens = itens.filter(i => i.holerite_id === h.id); });
   lista.sort((a, b) => a.data_pagamento < b.data_pagamento ? 1 : a.data_pagamento > b.data_pagamento ? -1 : 0);
-  _hol = { lista, receitas: receitas.filter(l => l.observacao !== '__hol__') };
+  _hol = { lista, receitas: receitas.filter(l => l.observacao !== '__hol__'), rescisao: resc.data, rescisaoErro: !!resc.error };
 }
 
 // Totais do ano. O adiantamento sai dos ganhos porque o holerite seguinte traz o valor cheio e desconta o que já foi pago.
@@ -12537,10 +12538,272 @@ async function renderizarHolerite() {
   const lista = _hol.lista.filter(h => h.data_pagamento.startsWith(anoAtual + '-')), faltam = _holFaltando();
   const aviso = faltam.length ? `<div class="card" style="padding:12px 16px;margin-bottom:12px;font-size:13px;color:#b45309;">Falta o holerite de ${faltam.join(' e de ')}. Os totais de ${anoAtual} estão sem ${faltam.length > 1 ? 'eles' : 'ele'}.</div>` : '';
   el.innerHTML = lista.length
-    ? _holQuadro(lista) + aviso + '<div id="hol-mes"></div>' + _holQuadroIR(lista)
+    ? _holQuadro(lista) + aviso + '<div id="hol-rescisao"></div><div id="hol-mes"></div>' + _holQuadroIR(lista)
       + '<div style="font-size:12px;color:#64748b;padding:0 4px 14px;">O holerite é só registro. Quem entra no saldo é o salário lançado pelo extrato.</div>'
-    : aviso + `<div class="card" style="padding:32px 16px;text-align:center;font-size:14px;color:#64748b;">Nenhum holerite pago em ${anoAtual}.</div>`;
+    : aviso + `<div class="card" style="padding:32px 16px;text-align:center;font-size:14px;color:#64748b;">Nenhum holerite pago em ${anoAtual}.</div><div id="hol-rescisao"></div>`;
+  _resPintar();
   if (lista.length) { _holEscolherPadrao(); _holPintarMes(); }
+}
+
+// ---------- Se eu sair da empresa: rescisão estimada pelos holerites ----------
+// Dois casos: pedido de demissão e dispensa sem justa causa. Nada é digitado: salário, médias, férias,
+// 13º, FGTS e dependentes saem dos holerites. Só o que o holerite não traz fica em rescisao_config.
+// Tabela nova do governo: acrescentar o ano aqui. Sem ela, vale a última e a tela avisa.
+const _RES_TABELAS = {
+  2026: {
+    inss: [[1621, 0.075], [2902.84, 0.09], [4354.27, 0.12], [8475.55, 0.14]],
+    ir: [[2428.80, 0, 0], [2826.65, 0.075, 182.16], [3751.05, 0.15, 394.16], [4664.68, 0.225, 675.49], [Infinity, 0.275, 908.73]],
+    dependente: 189.59, simplificado: 607.20,
+    reducao: v => v <= 5000 ? Infinity : v <= 7350 ? 978.62 - 0.133145 * v : 0,   // Lei 15.270/2025
+    seguro: m => Math.max(1621, m <= 2222.17 ? m * 0.8 : m <= 3703.99 ? 1777.74 + (m - 2222.17) * 0.5 : 2518.65)
+  }
+};
+const _RES_HORAS = 220;   // horas do mês, usadas no holerite para achar o valor da hora
+let _res = { caso: 'empresa', data: null, avisoCumprido: true, ajustes: false };   // data nula = hoje
+
+// Datas em UTC, para o horário de verão não tirar nem pôr um dia
+const _resD = iso => new Date(iso + 'T00:00:00Z');
+const _resIso = d => d.toISOString().slice(0, 10);
+const _resDia = (d, n) => new Date(d.getTime() + n * 86400000);
+const _resMes = (d, n) => { const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, 1)); x.setUTCDate(Math.min(d.getUTCDate(), new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate())); return x; };
+const _resHoje = () => { const h = new Date(); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`; };
+const _resComp = h => h.ano * 12 + h.mes - 1;                                      // mês do holerite como número corrido
+const _resCompD = d => d.getUTCFullYear() * 12 + d.getUTCMonth();
+const _resCompIso = k => `${Math.floor(k / 12)}-${String(k % 12 + 1).padStart(2, '0')}`;
+
+// Anos e meses completos entre a admissão e o fim (incluído); 15 dias ou mais contam como mês
+function _resTempo(adm, fim) {
+  const f = _resDia(fim, 1); let meses = 0;
+  while (_resMes(adm, meses + 1) <= f) meses++;
+  const sobra = Math.round((f - _resMes(adm, meses)) / 86400000), total = meses + (sobra >= 15 ? 1 : 0);
+  return { anos: Math.floor(meses / 12), anosFerias: Math.floor(total / 12), avos: total % 12 };
+}
+// Meses do ano com 15 dias ou mais de contrato (avos do 13º)
+function _resAvos13(ano, ini, fim) {
+  let n = 0;
+  for (let m = 0; m < 12; m++) {
+    const a = Math.max(Date.UTC(ano, m, 1), ini), b = Math.min(Date.UTC(ano, m + 1, 0), fim);
+    if ((b - a) / 86400000 + 1 >= 15) n++;
+  }
+  return n;
+}
+
+// INSS corta os centavos de cada faixa, como no holerite
+function _resInss(v, t) {
+  let ant = 0, s = 0;
+  for (const [ate, aliq] of t.inss) { if (v > ant) s += Math.floor((Math.min(v, ate) - ant) * aliq * 100 + 1e-6) / 100; ant = ate; }
+  return _patCent(s);
+}
+function _resIr(v, inss, dep, t) {
+  const base = v - Math.max(inss + dep * t.dependente, t.simplificado), f = t.ir.find(x => base <= x[0]);
+  const imposto = Math.max(0, base * f[1] - f[2]);
+  return _patCent(Math.max(0, imposto - Math.min(imposto, Math.max(0, t.reducao(v)))));
+}
+
+function _resSalario(h) {
+  if (h.detalhes?.salario_base) return Number(h.detalhes.salario_base);
+  return _patCent(h.itens.filter(i => i.tipo === 'provento' && /^horas (normais|ferias)/.test(_holSem(i.nome))).reduce((t, i) => t + Number(i.valor), 0));
+}
+// Extras viram horas (e voltam pelo salário de hoje); o DSR fica em reais. É assim que a empresa faz a média do 13º e das férias.
+function _resVariaveis(lista) {
+  let horas = 0, dsr = 0;
+  for (const h of lista) for (const i of h.itens) {
+    if (i.tipo !== 'provento') continue;
+    const n = _holSem(i.nome);
+    if (/^horas? extra/.test(n) && h.tipo === 'salario') horas += Number(i.valor) / ((_resSalario(h) || 1) / _RES_HORAS);
+    else if (/dsr/.test(n)) dsr += Number(i.valor);
+  }
+  return { horas, dsr };
+}
+
+// Tudo que não depende do caso escolhido
+function _resBase() {
+  const lista = _hol?.lista || [], sal = lista.filter(h => h.tipo === 'salario').sort((a, b) => _resComp(b) - _resComp(a));
+  const adm = (lista.find(h => h.detalhes?.admissao)?.detalhes.admissao || '').split('/').reverse().join('-');
+  if (!sal.length || !/^\d{4}-\d{2}-\d{2}$/.test(adm)) return null;
+  const ultimo = sal[0], salario = _resSalario(ultimo), minimo = _resCompIso(_resComp(ultimo) + 1) + '-01';
+  if (!salario) return null;
+  // Dependentes: o imposto retido no último holerite só fecha com o número certo
+  let dep = 0;
+  const v = re => ultimo.itens.filter(i => i.tipo === 'desconto' && re.test(_holSem(i.nome))).reduce((t, i) => t + Number(i.valor), 0);
+  const irrf = v(/^irrf$/), inss = v(/^inss$/), baseIr = Number(ultimo.detalhes?.base_irrf) || ultimo.itens.filter(i => i.tipo === 'provento').reduce((t, i) => t + Number(i.valor), 0);
+  const tab = _resTabela(ultimo.ano), topo = tab.ir[tab.ir.length - 1];
+  if (irrf) dep = Math.min(10, Math.max(0, Math.round((baseIr - inss - (irrf + topo[2]) / topo[1]) / tab.dependente)));
+  const outros = _patCent(ultimo.itens.filter(i => i.tipo === 'desconto' && !_holDevolucao(i) && !/inss|irrf/.test(_holSem(i.nome))).reduce((t, i) => t + Number(i.valor), 0));
+  // Dias de férias já tirados (ou vendidos): pelo recibo de férias e pelos holerites do mês; vale o maior
+  const dias = l => Math.round(l.reduce((t, h) => t + h.itens.filter(i => i.tipo === 'provento' && /^horas ferias|^abono pecuniario(?!.*1\/3)/.test(_holSem(i.nome)))
+    .reduce((s, i) => s + (h.tipo === 'salario' && parseFloat(String(i.referencia || '').replace(',', '.')) || Number(i.valor) / ((_resSalario(h) || salario) / 30)), 0), 0));
+  return { lista, sal, adm: _resD(adm), ultimo, salario, minimo, dep, outros, diasFerias: Math.max(dias(sal), dias(lista.filter(h => h.tipo === 'ferias'))) };
+}
+const _resTabelaAno = ano => Math.max(...Object.keys(_RES_TABELAS).map(Number).filter(a => a <= ano), Math.min(...Object.keys(_RES_TABELAS).map(Number)));
+const _resTabela = ano => _RES_TABELAS[_resTabelaAno(ano)];
+
+// Depósitos do FGTS mês a mês até o mês anterior à saída; o que falta de holerite é estimado pelo salário
+function _resFgts(b, saida) {
+  const dep = [], cfg = _hol.rescisao || {}, fim = _resCompD(saida);
+  b.lista.forEach(h => { if (Number(h.fgts)) dep.push({ k: _resComp(h), v: Number(h.fgts) }); });
+  const tem = new Set(b.sal.map(_resComp)), perto = k => _resSalario(b.sal.reduce((m, h) => Math.abs(_resComp(h) - k) < Math.abs(_resComp(m) - k) ? h : m));
+  const faltam = [];
+  for (let k = _resCompD(b.adm); k < fim; k++) if (!tem.has(k)) { faltam.push(k); dep.push({ k, v: perto(k) * 0.08 }); }
+  let falta13 = false;
+  for (let a = b.adm.getUTCFullYear(); a < saida.getUTCFullYear(); a++) {
+    const do13 = b.lista.filter(h => h.ano === a && /^decimo/.test(h.tipo));
+    if (do13.some(h => h.tipo === 'decimo') && do13.some(h => h.tipo === 'decimo_adiant')) continue;
+    const total = _resAvos13(a, b.adm, _resD(a + '-12-31')) / 12 * perto(a * 12 + 11) * 0.08, tenho = do13.reduce((t, h) => t + Number(h.fgts || 0), 0);
+    if (total > tenho) { falta13 = true; dep.push({ k: a * 12 + 11, v: total - tenho }); }
+  }
+  // Com o saldo do extrato, só soma o que foi depositado depois dele (o depósito cai até o dia 20 do mês seguinte)
+  const real = cfg.fgts_saldo != null && cfg.fgts_data && cfg.fgts_data <= _resIso(saida);
+  const soma = dep.filter(d => !real || _resCompIso(d.k + 1) + '-20' > cfg.fgts_data).reduce((t, d) => t + d.v, 0);
+  return { saldo: _patCent((real ? Number(cfg.fgts_saldo) : 0) + soma), real, faltam, falta13 };
+}
+
+function _resCalcular(b, saidaIso, caso, avisoCumprido) {
+  const empresa = caso === 'empresa', saida = _resD(saidaIso), ano = saida.getUTCFullYear(), t = _resTabela(ano), cfg = _hol.rescisao || {}, c = _patCent;
+  const diasAviso = empresa ? Math.min(90, 30 + 3 * _resTempo(b.adm, saida).anos) : 0, fim = _resDia(saida, diasAviso);   // o aviso pago conta como tempo de serviço
+  const media = (l, div) => { const x = _resVariaveis(l), n = div || l.filter(h => h.tipo === 'salario').length; return n ? c(x.horas / n * b.salario / _RES_HORAS + x.dsr / n) : 0; };
+  const entre = (a, z) => b.lista.filter(h => _resComp(h) >= a && _resComp(h) <= z);
+  const ganhos = [], descontos = [], por = (l, nome, sub, v) => { if (c(v) > 0) l.push({ nome, sub, v: c(v) }); };
+
+  // Saldo de salário
+  const dia = saida.getUTCDate(), ultimoDia = _resDia(saida, 1).getUTCDate() === 1, nDias = ultimoDia ? 30 : Math.min(30, dia), saldo = c(b.salario / 30 * nDias);
+  por(ganhos, 'Salário do mês da saída', `${nDias} dia${nDias > 1 ? 's' : ''} trabalhado${nDias > 1 ? 's' : ''}`, saldo);
+
+  // Aviso prévio
+  const k = _resCompD(saida), medAviso = media(entre(_resComp(b.ultimo) - 11, _resComp(b.ultimo)));
+  const aviso = empresa ? c((b.salario + medAviso) / 30 * diasAviso) : 0;
+  por(ganhos, 'Aviso prévio', `${diasAviso} dias, pagos sem trabalhar`, aviso);
+
+  // 13º do ano da saída (e do seguinte, se o aviso passar da virada)
+  let inss13 = 0, ir13 = 0, decimo = 0;
+  for (let a = ano; a <= fim.getUTCFullYear(); a++) {
+    const avos = _resAvos13(a, b.adm, fim), trab = _resAvos13(a, b.adm, saida), doAno = b.lista.filter(h => h.ano === a);
+    const total = c(avos / 12 * (b.salario + media(entre(a * 12, a * 12 + 11), trab || avos || 1)));
+    const itens13 = l => l.flatMap(h => h.itens).filter(_holDecimo), soma = (l, tipo, re) => l.filter(i => i.tipo === tipo && (!re || re.test(_holSem(i.nome)))).reduce((s, i) => s + Number(i.valor), 0);
+    const cheio = itens13(doAno.filter(h => h.tipo !== 'decimo_adiant')), temSegunda = doAno.some(h => h.tipo === 'decimo');
+    const pago = c(soma(cheio, 'provento') + (temSegunda ? 0 : soma(itens13(doAno.filter(h => h.tipo === 'decimo_adiant')), 'provento'))), dif = c(total - pago);
+    if (Math.abs(dif) < 1) continue;   // já pago no holerite (centavos de arredondamento)
+    if (dif < 0) { por(descontos, `13º de ${a} recebido a mais`, `direito a ${avos}/12`, -dif); continue; }
+    por(ganhos, `13º de ${a}`, `${avos}/12${pago ? ', menos o que já recebi' : ''}`, dif);
+    const i = _resInss(total, t);
+    inss13 += Math.max(0, i - soma(cheio, 'desconto', /inss/)); ir13 += Math.max(0, _resIr(total, i, b.dep, t) - soma(cheio, 'desconto', /irrf/)); decimo += dif;
+  }
+
+  // Férias: períodos completos não tirados e o período em andamento, sempre com 1/3
+  const tempo = _resTempo(b.adm, fim), mesAdm = _resCompD(b.adm);
+  let tirados = b.diasFerias;
+  for (let p = 0; p < tempo.anosFerias; p++) {
+    const usa = Math.min(30, tirados), resta = 30 - usa; tirados -= usa;
+    if (!resta) continue;
+    const v = resta / 30 * (b.salario + media(entre(mesAdm + p * 12, mesAdm + p * 12 + 11))), dobra = saida >= _resMes(b.adm, (p + 2) * 12);
+    por(ganhos, 'Férias vencidas + 1/3', `${resta} dias que faltam tirar${dobra ? ', em dobro pelo atraso' : ''}`, v * 4 / 3 * (dobra ? 2 : 1));
+  }
+  const diasProp = Math.max(0, tempo.avos * 2.5 - tirados);
+  por(ganhos, 'Férias proporcionais + 1/3', `${tempo.avos}/12 do período atual`, diasProp / 30 * (b.salario + media(entre(mesAdm + tempo.anosFerias * 12, k))) * 4 / 3);
+
+  // Descontos. Aviso indenizado e férias pagas na rescisão não têm INSS nem imposto
+  const inss = _resInss(saldo, t), ir = _resIr(saldo, inss, b.dep, t);
+  por(descontos, 'INSS', decimo ? 'do salário e do 13º' : 'do salário', inss + inss13);
+  por(descontos, 'Imposto de renda', ir13 ? 'do salário e do 13º' : 'do salário', ir + ir13);
+  por(descontos, 'Plano de saúde e outros', 'iguais aos do último holerite', b.outros);
+  if (!empresa && !avisoCumprido) por(descontos, 'Aviso prévio não cumprido', '30 dias de salário', b.salario);
+  const soma = l => c(l.reduce((s, x) => s + x.v, 0)), bruto = soma(ganhos), desc = soma(descontos);
+
+  // FGTS: a multa não conta o depósito sobre o aviso indenizado (TST, OJ 42 da SDI-1)
+  const f = _resFgts(b, saida), semAviso = c(f.saldo + (saldo + decimo) * 0.08), fgts = c(semAviso + aviso * 0.08), multa = empresa ? c(semAviso * 0.4) : 0;
+  const sacar = empresa ? c(multa + (cfg.saque_aniversario ? 0 : fgts)) : 0;
+
+  // Seguro-desemprego: meses com carteira nos 36 anteriores à saída, juntando o emprego anterior
+  let parcelas = 0, parcela = 0;
+  if (empresa) {
+    const janela = _resMes(saida, -36), ini = cfg.emprego_anterior_desde && _resD(cfg.emprego_anterior_desde) < b.adm ? _resD(cfg.emprego_anterior_desde) : b.adm;
+    const m = _resTempo(ini > janela ? ini : janela, saida), n = m.anosFerias * 12 + m.avos;
+    parcelas = n >= 24 ? 5 : n >= 12 ? 4 : 0;
+    const tres = b.sal.slice(0, 3);
+    parcela = c(t.seguro(tres.reduce((s, h) => s + _holSoma(h.itens.filter(i => !/ferias|\b13/.test(_holSem(i.nome))), 'provento'), 0) / tres.length));
+  }
+  const liquido = c(bruto - desc);
+  return { empresa, ganhos, descontos, bruto, desc, liquido, fgts, multa, sacar, f, total: c(liquido + sacar), parcelas, parcela, seguro: c(parcelas * parcela), diasAviso, medAviso, preso: !!cfg.saque_aniversario };
+}
+
+function _resPintar() {
+  const el = document.getElementById('hol-rescisao');
+  if (!el) return;
+  const b = _resBase();
+  if (!b) { el.innerHTML = ''; return; }
+  const hoje = _resHoje(), escolhida = _res.data || hoje, data = escolhida < b.minimo ? b.minimo : escolhida;
+  const casos = { eu: _resCalcular(b, data, 'eu', _res.avisoCumprido), empresa: _resCalcular(b, data, 'empresa') }, r = casos[_res.caso];
+  const cartao = (id, rot, sub) => { const x = casos[id], on = _res.caso === id; return `
+    <button type="button" id="res-${id}" aria-pressed="${on}" onclick="resCaso('${id}')" style="font-family:inherit;text-align:left;cursor:pointer;border-radius:14px;padding:12px;min-width:0;border:2px solid ${on ? '#4f46e5' : '#e2e8f0'};background:${on ? '#eef2ff' : 'white'};">
+      <span style="display:block;font-size:13px;font-weight:700;color:#1e293b;">${rot}</span><span style="display:block;font-size:12px;color:#64748b;">${sub}</span>
+      <span style="display:block;font-size:clamp(17px,5vw,24px);font-weight:700;letter-spacing:-0.4px;white-space:nowrap;margin-top:8px;color:${x.total < 0 ? '#dc2626' : '#1d4ed8'};">${_patSinal(x.total)}</span>
+      <span style="display:block;font-size:12px;color:#64748b;">${x.empresa ? 'rescisão e FGTS' : 'rescisão'}</span></button>`; };
+  const linha = (x, sinal) => `<div style="display:flex;justify-content:space-between;gap:10px;font-size:13px;line-height:1.45;padding:5px 0;color:#475569;">
+      <span style="min-width:0;">${x.nome}<span style="display:block;font-size:12px;color:#64748b;">${x.sub}</span></span><span style="white-space:nowrap;color:#1e293b;font-variant-numeric:tabular-nums;">${sinal}${R$(x.v)}</span></div>`;
+  const bloco = (rot, total, cor, sinal, corpo) => `<div style="padding:14px 16px 10px;border-top:1px solid #f1f5f9;">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:4px;"><span style="font-size:14px;font-weight:600;color:#475569;">${rot}</span>
+        <span style="font-size:clamp(17px,5.2vw,20px);font-weight:700;letter-spacing:-0.3px;white-space:nowrap;color:${cor};">${sinal}${R$(total)}</span></div>${corpo}</div>`;
+  const faixa = (rot, v, sub) => `<div style="background:rgba(255,255,255,0.12);border-radius:12px;padding:12px 14px;margin-top:10px;">
+      <div style="font-size:13px;color:#e0e7ff;">${rot}</div><div style="font-size:20px;line-height:1.3;font-weight:700;letter-spacing:-0.3px;white-space:nowrap;">${v}</div><div style="font-size:12px;color:#c7d2fe;margin-top:2px;">${sub}</div></div>`;
+  const nomeK = k => `${meses[k % 12].toLowerCase()} de ${Math.floor(k / 12)}`, cfg = _hol.rescisao || {}, anoTab = _resTabelaAno(+data.slice(0, 4)), fechados = b.sal.length;
+  // Mês trabalhado inteiro que ainda não tem holerite: é salário normal, fora da rescisão
+  const abertos = []; for (let k = _resComp(b.ultimo) + 1; k < _resCompD(_resD(data)); k++) abertos.push(nomeK(k));
+  const faltaFgts = [...r.f.faltam.filter(k => k < _resComp(b.ultimo)).map(nomeK), ...(r.f.falta13 ? ['13º de anos anteriores'] : [])];
+  const notas = [
+    `Salário de ${R$(b.salario)}, do holerite de ${nomeK(_resComp(b.ultimo))}, mais a média de horas extras e DSR (${R$(casos.empresa.medAviso)} por mês nos últimos 12).`,
+    `Férias já tiradas: ${b.diasFerias} dias. Dependentes no imposto: ${b.dep}, como a empresa usa hoje.`,
+    r.empresa ? 'Aviso prévio e férias pagos na rescisão não têm INSS nem imposto de renda.' : 'Conta com o aviso de 30 dias já trabalhado até a data escolhida, a não ser que você marque que não vai cumprir.',
+    r.f.real ? `FGTS: saldo do extrato de ${_patDataBR(cfg.fgts_data)} mais os depósitos seguintes.` : `FGTS: soma dos depósitos dos holerites, sem os juros da Caixa.${faltaFgts.length ? ` Falta holerite de ${faltaFgts.join(', ')}; usei uma estimativa pelo salário.` : ''}`,
+    abertos.length ? `O salário de ${abertos.join(' e de ')} é pago à parte e não está aqui.` : '',
+    anoTab < +data.slice(0, 4) ? `INSS, imposto e seguro-desemprego pela tabela de ${anoTab}, até a de ${data.slice(0, 4)} entrar no app.` : ''
+  ].filter(Boolean);
+  el.innerHTML = `
+    <div class="card" id="hol-res-quadro" style="margin-bottom:12px;overflow:hidden;border-radius:16px;">
+      <div style="padding:16px;">
+        <div style="font-weight:700;font-size:15px;">🚪 Se eu sair da empresa</div>
+        <div style="font-size:12px;color:#64748b;margin-top:2px;">Estimativa pelos seus ${fechados} holerites de salário. Muda sozinha a cada holerite novo.</div>
+        <div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0;font-size:13px;"><label for="res-data">Último dia de trabalho</label>
+          <input type="date" id="res-data" value="${data}" min="${b.minimo}" onchange="resData(this.value)" style="flex:1;min-width:140px;width:auto;margin:0;" />
+          ${_res.data ? '<button type="button" class="btn-leve" onclick="resData(null)">Hoje</button>' : ''}</div>
+        <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">${cartao('eu', 'Eu me desligo', 'pedido de demissão')}${cartao('empresa', 'A empresa me desliga', 'sem justa causa')}</div>
+        ${r.empresa ? '' : `<label style="display:flex;align-items:center;gap:8px;font-size:13px;margin-top:12px;cursor:pointer;"><input type="checkbox" id="res-aviso" ${_res.avisoCumprido ? '' : 'checked'} onchange="resAviso(!this.checked)" style="width:auto;margin:0;" /> Não vou cumprir o aviso prévio de 30 dias</label>`}
+      </div>
+      ${bloco('O que a empresa paga', r.bruto, '#1d4ed8', '', r.ganhos.map(x => linha(x, '')).join(''))}
+      ${bloco('O que descontam', r.desc, '#dc2626', '− ', r.descontos.map(x => linha(x, '− ')).join(''))}
+      <div style="background:linear-gradient(135deg,#312e81,#4f46e5);color:white;padding:18px 16px 16px;">
+        <div style="font-size:14px;font-weight:600;color:#c7d2fe;">${r.empresa ? 'O que eu recebo se a empresa me desligar' : 'O que eu recebo se eu me desligar'}</div>
+        <div id="res-total" style="font-size:clamp(28px,8.6vw,38px);line-height:1.15;font-weight:700;letter-spacing:-0.8px;white-space:nowrap;margin-top:6px;">${_patSinal(r.total)}</div>
+        ${r.empresa ? `
+        <div style="font-size:12px;color:#c7d2fe;margin-top:3px;">rescisão de ${_patSinal(r.liquido)} mais FGTS de ${R$(r.sacar)}</div>
+        ${faixa('FGTS que posso sacar', R$(r.sacar), r.preso ? `só a multa de 40%. O saldo de ${R$(r.fgts)} fica preso pelo saque-aniversário` : `saldo de ${R$(r.fgts)} mais multa de 40%, ${R$(r.multa)}`)}
+        ${r.parcelas ? faixa('E ainda o seguro-desemprego', `${r.parcelas} × ${R$(r.parcela)}`, `uma parcela por mês, ${R$(r.seguro)} no total, fora da soma acima`) : ''}`
+        : faixa('FGTS que fica guardado', R$(r.fgts), 'pedindo demissão não dá para sacar, e não há multa nem seguro-desemprego')}
+      </div>
+      <details style="padding:12px 16px;"><summary style="font-size:13px;font-weight:600;cursor:pointer;">Como o app chegou nesse valor</summary>
+        <ul style="margin:8px 0 0;padding-left:18px;font-size:12.5px;line-height:1.55;color:#475569;list-style:disc;">${notas.map(n => `<li>${n}</li>`).join('')}</ul></details>
+      <details id="res-ajustes" ${_res.ajustes ? 'open' : ''} ontoggle="_res.ajustes=this.open" style="padding:12px 16px;border-top:1px solid #f1f5f9;"><summary style="font-size:13px;font-weight:600;cursor:pointer;">O que o holerite não mostra</summary>
+        ${_hol.rescisaoErro ? '<div style="font-size:12.5px;color:#b45309;margin-top:8px;">Não consegui ler o que você salvou aqui. A conta está sem esses dados.</div>' : ''}
+        <div style="margin-top:10px;display:grid;gap:10px;">
+          ${_patCampo('Saldo para fins rescisórios, no extrato do app FGTS', `<input type="number" id="res-fgts" step="0.01" min="0" placeholder="vazio = soma dos holerites" value="${cfg.fgts_saldo ?? ''}" />`)}
+          ${_patCampo('Data desse extrato', `<input type="date" id="res-fgts-data" max="${hoje}" value="${cfg.fgts_data || ''}" />`)}
+          ${_patCampo('Emprego anterior com carteira, desde (para o seguro-desemprego)', `<input type="date" id="res-anterior" value="${cfg.emprego_anterior_desde || ''}" />`)}
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;margin:0;cursor:pointer;"><input type="checkbox" id="res-saque" ${cfg.saque_aniversario ? 'checked' : ''} style="width:auto;margin:0;" /> Aderi ao saque-aniversário do FGTS</label>
+          <button type="button" class="btn-primary" onclick="resSalvar()">Salvar</button></div></details>
+    </div>`;
+  el.querySelectorAll('input[type=number]').forEach(calcPreparar);
+}
+function resCaso(c) { _res.caso = c; _resPintar(); }
+function resData(v) { _res.data = v || null; _resPintar(); }
+function resAviso(v) { _res.avisoCumprido = v; _resPintar(); }
+async function resSalvar() {
+  const v = id => document.getElementById(id).value || null, saldo = parseFloat(v('res-fgts')), data = v('res-fgts-data');
+  if (!isNaN(saldo) && !data) { toast('Informe a data do extrato do FGTS', 'erro'); return; }
+  const dados = { fgts_saldo: isNaN(saldo) ? null : saldo, fgts_data: isNaN(saldo) ? null : data, emprego_anterior_desde: v('res-anterior'), saque_aniversario: document.getElementById('res-saque').checked };
+  const { error } = await sb.from('rescisao_config').upsert({ user_id: await _patUid(), ...dados }, { onConflict: 'user_id' });
+  if (error) { toast('Erro ao salvar: ' + error.message, 'erro'); return; }
+  _hol.rescisao = dados; _hol.rescisaoErro = false;
+  toast('Salvo!', 'ok');
+  _resPintar();
 }
 
 // ---------- O holerite com o desenho do papel ----------
