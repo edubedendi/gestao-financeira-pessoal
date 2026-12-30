@@ -644,6 +644,7 @@ select cron.schedule('resumo-semanal', '0 19 * * 0', '
 
 -- ==== RESCISÃO ESTIMADA (ver 2026-rescisao.sql) ====
 create table if not exists public.rescisao_config (
+  id uuid not null default gen_random_uuid(),   -- o backup semanal ordena por id
   user_id uuid not null default auth.uid() references auth.users(id) on delete cascade,
   fgts_saldo numeric(12,2),
   fgts_data date,
