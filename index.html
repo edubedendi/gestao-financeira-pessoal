@@ -2782,7 +2782,9 @@ async function aplicarMes() {
 // ============================================================
 async function carregarCategorias() {
   const { data } = await sb.from('categorias').select('*').order('nome');
-  categorias = data || [];
+  if (!data) return;   // falha de rede: fica a lista anterior, para não esvaziar a importação aberta
+  categorias = data;
+  _impAtualizarListas();
 }
 
 // ============================================================
@@ -2790,7 +2792,9 @@ async function carregarCategorias() {
 // ============================================================
 async function carregarFavorecidos() {
   const { data } = await sb.from('favorecidos').select('*').order('nome');
-  favorecidos = data || [];
+  if (!data) return;   // falha de rede: fica a lista anterior, para não esvaziar a importação aberta
+  favorecidos = data;
+  _impAtualizarListas();
 }
 
 function popularSelectFavorecidos(selectId, valorAtual = '') {
@@ -2959,6 +2963,7 @@ function renderEmojiGridFavorecido() {
 }
 
 function abrirModalFavorecido(id = null) {
+  window._favCallback = null; window._favModoRapido = false;   // sobra de um cadastro cancelado
   document.getElementById('fav-id').value = id || '';
   document.getElementById('modal-fav-titulo').textContent = id ? 'Editar Favorecido' : 'Novo Favorecido';
   if (id) {
@@ -2975,7 +2980,6 @@ function abrirModalFavorecido(id = null) {
 async function abrirModalFavorecidoRapido() {
   // Abre o modal de favorecido a partir do modal de lançamento
   // Ao salvar, volta e popula o select automaticamente
-  window._favCallback = null;   // cadastro aberto na importação e cancelado não pode receber este
   abrirModalFavorecido(null);
   window._favModoRapido = true;
 }
@@ -3032,7 +3036,9 @@ async function excluirFavorecido() {
 // ============================================================
 async function carregarGrupos() {
   const { data } = await sb.from('grupos').select('*').order('created_at', { ascending: false });
-  grupos = data || [];
+  if (!data) return;   // falha de rede: fica a lista anterior, para não esvaziar a importação aberta
+  grupos = data;
+  _impAtualizarListas();
 }
 
 function popularSelectGrupos(selectId, valorAtual = '') {
@@ -3049,6 +3055,7 @@ function popularSelectGrupos(selectId, valorAtual = '') {
 }
 
 function abrirModalGrupo(id = null) {
+  window._grupoCallback = null; window._grupoModoRapido = false;   // sobra de um cadastro cancelado
   document.getElementById('grupo-id').value = id || '';
   document.getElementById('modal-grupo-titulo').textContent = id ? 'Editar Grupo' : 'Novo Grupo';
   if (id) {
@@ -5702,6 +5709,19 @@ function _impEscreverLinha(i, l, soCategorizacao = false) {
   setFavCombo(`tr-fav-${i}`, favorecidos.some(f => f.id === l.fav) ? l.fav : '');
   por('forma', l.forma);
   document.getElementById(`tr-regra-${i}`).innerHTML = l.badge;
+}
+
+// Um cadastro mudou com a importação montada: refaz as listas de todas as linhas, sem perder o que já foi escolhido.
+// Contas e cartões só mudam com a importação minimizada, e continuarImportacao remonta tudo.
+function _impAtualizarListas() {
+  if (!_imp) return;
+  _imp.transacoes.forEach((t, i) => {
+    const l = _impLerLinha(i);
+    popularSelectGrupos(`tr-grupo-${i}`, l.grupo);
+    _impEscreverLinha(i, l);
+  });
+  _impAtualizarLinhas();
+  _impSalvarLogo();
 }
 
 // O que ainda falta preencher numa linha (vazio = pronta para importar)
@@ -13818,8 +13838,8 @@ function fecharTopicoConfig() {
 function abrirModalCategoriaRapido() {
   // Abre o modal de categoria a partir do modal de lançamento
   const tipoLanc = getTipoLancamento();
-  window._catModoRapido = true;
   abrirModalCategoria(tipoLanc);
+  window._catModoRapido = true;
 }
 
 function abrirModalSubcategoriaRapido() {
@@ -13827,72 +13847,53 @@ function abrirModalSubcategoriaRapido() {
   const catId = document.getElementById('lanc-categoria').value;
   if (!catId) { toast('Selecione uma categoria primeiro', 'erro'); return; }
   const tipoLanc = getTipoLancamento();
-  window._catModoRapido = true;
   // Abre o modal de nova subcategoria com o pai já selecionado
   abrirNovaSubcategoria(catId, tipoLanc);
+  window._catModoRapido = true;
 }
 
-// Abre modal de novo favorecido a partir de um card de importação
+// Cadastros abertos pelo "+" de uma linha da importação. Ao salvar, a lista nova já entrou em todas
+// as linhas (_impAtualizarListas); aqui só se escolhe o item na linha de origem.
 function abrirFavParaImport(i) {
-  window._favModoRapido = false;
-  window._favCallback = async (novoId) => {
-    await carregarFavorecidos();
+  abrirModalFavorecido(null);
+  window._favCallback = (novoId) => {
     setFavCombo(`tr-fav-${i}`, novoId);
     _impMarcarManual(i);
   };
-  abrirModalFavorecido(null);
 }
 
-// Abre modal de novo grupo a partir de um card de importação
 function abrirGrupoParaImport(i) {
-  window._grupoCallback = async (novoId) => {
-    await carregarGrupos();
+  abrirModalGrupo(null);
+  window._grupoCallback = (novoId) => {
     popularSelectGrupos(`tr-grupo-${i}`, novoId);
     _impSalvar();
   };
-  abrirModalGrupo(null);
 }
 
-// Abre modal de nova categoria a partir de um card de importação
+function _escolherCategoriaCriada(i, novaId) {
+  const nova = categorias.find(c => c.id === novaId);
+  const sel = document.getElementById(`tr-cat-${i}`);
+  if (!nova || !sel) return;
+  const pai = nova.parent_id ? categorias.find(c => c.id === nova.parent_id) : nova;
+  // Criada com outro tipo (receita numa linha de despesa): entra só nesta linha
+  if (pai && ![...sel.options].some(o => o.value === pai.id)) sel.add(new Option(`${pai.icone || ''} ${pai.nome}`, pai.id));
+  // Categoria nova já nasce com uma subcategoria de mesmo nome: escolhe as duas
+  _selecionarCategoriaImport(i, nova.parent_id ? novaId : window._subCriadaJunto || novaId);
+  window._subCriadaJunto = null;
+  _impMarcarManual(i);
+}
+
 function abrirCatParaImport(i) {
-  window._catCallback = async (novaId, isSubcat, parentId) => {
-    await carregarCategorias();
-    const sel = document.getElementById(`tr-cat-${i}`);
-    if (!sel) return;
-    sel.innerHTML = '<option value="">Sem categoria</option>' +
-      categorias.filter(c => !c.parent_id).map(c => `<option value="${c.id}">${c.icone||''} ${c.nome}</option>`).join('');
-    if (!isSubcat) {
-      sel.value = novaId;
-      atualizarSubcatImport(i);
-      _impMarcarManual(i);
-    } else if (parentId) {
-      sel.value = parentId;
-      atualizarSubcatImport(i);
-      setTimeout(() => {
-        const subSel = document.getElementById(`tr-subcat-${i}`);
-        if (subSel) subSel.value = novaId;
-        _impMarcarManual(i);
-      }, 50);
-    }
-  };
-  abrirModalCategoria('despesa');
+  abrirModalCategoria(document.getElementById(`tr-tipo-${i}`).value);   // receita ou despesa, como a linha
+  window._catCallback = (novaId) => _escolherCategoriaCriada(i, novaId);
 }
 
-// Abre modal de nova subcategoria a partir de um card de importação
 function abrirSubcatParaImport(i) {
   const catId = document.getElementById(`tr-cat-${i}`)?.value;
   if (!catId) { toast('Selecione uma categoria primeiro', 'erro'); return; }
   const cat = categorias.find(c => c.id === catId);
-  window._catCallback = async (novaId, isSubcat, parentId) => {
-    await carregarCategorias();
-    atualizarSubcatImport(i);
-    setTimeout(() => {
-      const subSel = document.getElementById(`tr-subcat-${i}`);
-      if (subSel) subSel.value = novaId;
-      _impMarcarManual(i);
-    }, 50);
-  };
   abrirNovaSubcategoria(catId, cat?.tipo || 'despesa');
+  window._catCallback = (novaId) => _escolherCategoriaCriada(i, novaId);
 }
 
 // Ajusta a caixa "fora do controle": se o pai já está marcado, a subcategoria herda
@@ -13931,6 +13932,7 @@ function _prepararForaControle(marcado, parentId, fundoAtual = '') {
 }
 
 function abrirModalCategoria(tipoDefault = 'despesa') {
+  window._catCallback = null; window._catModoRapido = false; window._subCriadaJunto = null;   // sobra de um cadastro cancelado
   document.getElementById('cat-id').value = '';
   document.getElementById('modal-cat-titulo').textContent = 'Nova Categoria';
   document.getElementById('cat-nome').value = '';
@@ -13946,6 +13948,7 @@ function abrirModalCategoria(tipoDefault = 'despesa') {
 }
 
 function abrirNovaSubcategoria(parentId, tipo) {
+  window._catCallback = null; window._catModoRapido = false; window._subCriadaJunto = null;   // sobra de um cadastro cancelado
   document.getElementById('cat-id').value = '';
   document.getElementById('modal-cat-titulo').textContent = 'Nova Subcategoria';
   document.getElementById('cat-nome').value = '';
@@ -13978,6 +13981,7 @@ function abrirNovaSubcategoria(parentId, tipo) {
 }
 
 async function editarCategoria(id) {
+  window._catCallback = null; window._catModoRapido = false; window._subCriadaJunto = null;   // sobra de um cadastro cancelado
   const c = categorias.find(x => x.id === id);
   if (!c) return;
   document.getElementById('cat-id').value = id;
