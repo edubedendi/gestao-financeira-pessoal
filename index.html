@@ -6869,15 +6869,15 @@ async function confirmarImportacao(total) {
       const obsT = '__transf__' + [notaT, descBanco ? 'banco: ' + descBanco : ''].filter(Boolean).map(x => ' · ' + x).join('');
       const g = crypto.randomUUID();
       transfs.push(
-        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: v, conta_id: origem, descricao: `Transferência para ${_nomeConta(destino)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false },
-        { user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: -v, conta_id: destino, descricao: `Transferência de ${_nomeConta(origem)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false });
+        { id: crypto.randomUUID(), user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: v, conta_id: origem, descricao: `Transferência para ${_nomeConta(destino)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false },
+        { id: crypto.randomUUID(), user_id: uid, transf_grupo_id: g, data: dataT, tipo: 'transferencia', valor: -v, conta_id: destino, descricao: `Transferência de ${_nomeConta(origem)}`, observacao: obsT, forma_pagamento: 'pix', imprevisto: false });
       continue;
     }
     if (tipo === 'pgtofatura') {
       const fat = _impFaturas.find(f => f.chave === document.getElementById(`tr-fatura-${i}`).value);
       if (!fat || !contaIdImport) { toast('Pagamento de fatura: escolha a conta do extrato e a fatura', 'erro'); return; }
       // Mesmo formato do botão Pagar fatura: é assim que as outras telas reconhecem a fatura paga
-      pgtos.push({ user_id: uid, data: document.getElementById(`tr-data-${i}`).value, tipo: 'transferencia', valor: Math.abs(parseFloat(document.getElementById(`tr-valor-${i}`).value)),
+      pgtos.push({ id: crypto.randomUUID(), user_id: uid, data: document.getElementById(`tr-data-${i}`).value, tipo: 'transferencia', valor: Math.abs(parseFloat(document.getElementById(`tr-valor-${i}`).value)),
         conta_id: contaIdImport, descricao: _descPgtoFatura(fat), observacao: '__pgtofatura__', forma_pagamento: 'debito', imprevisto: false });
       continue;
     }
@@ -6918,6 +6918,7 @@ async function confirmarImportacao(total) {
   const _base = Date.now();
   inserts.forEach((l, k) => { l.created_at = new Date(_base + k * 10).toISOString(); });
   transfs.concat(pgtos).forEach((l, k) => { l.created_at = new Date(_base + (inserts.length + k) * 10).toISOString(); });
+  // Num lote, coluna que só algumas linhas têm vai como null nas outras: todas precisam levar o id
   const { error } = await sb.from('lancamentos').insert(inserts.concat(transfs, pgtos));
   if (error) { toast('Erro ao importar', 'erro'); return; }
   const semLigar = (await Promise.all(ligadas.map(x => sb.from('anotacoes').update({ lancamento_id: x.lancamento }).eq('id', x.anotacao).is('lancamento_id', null)))).filter(x => x.error).length;
